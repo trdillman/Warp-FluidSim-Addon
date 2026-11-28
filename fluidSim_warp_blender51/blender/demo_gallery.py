@@ -340,10 +340,6 @@ class FLUIDSIM_OT_load_demo(_Operator):
             )
             return {"CANCELLED"}
 
-        backend_warning = _apply_demo_surface_backend(demo)
-        if backend_warning:
-            self.report({"WARNING"}, backend_warning)
-
         current_scene = getattr(context, "scene", None)
         was_empty = is_scene_empty(current_scene)
 
@@ -394,6 +390,10 @@ class FLUIDSIM_OT_load_demo(_Operator):
         if wanted_backend:
             # Carried on the scene so the request survives switching away and back.
             imported_scene[surface_backend.SCENE_KEY] = wanted_backend
+        # Only now that the scene is in: a failed import leaves the backend as it was.
+        backend_warning = _apply_demo_surface_backend(demo)
+        if backend_warning:
+            self.report({"WARNING"}, backend_warning)
 
         # Activate the new scene in the active window
         if hasattr(context, "window") and context.window is not None:

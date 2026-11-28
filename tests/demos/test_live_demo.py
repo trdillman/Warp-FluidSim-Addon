@@ -146,3 +146,8 @@ def test_boot_script_properties_exist_on_the_add_on():
                  "stat_particles:", "stat_step_ms:"):
         assert name in props, name
     assert os.path.isfile(ld.BOOT_SCRIPT)
+
+
+def test_the_ship_switch_is_set_both_ways_for_the_nets_showcase_build():
+    source = (REPO / "tools" / "demos" / "live_demo.py").read_text(encoding="utf-8")
+    assert 'build_env["NETS_SHOWCASE_SHIP"] = "1" if' in source

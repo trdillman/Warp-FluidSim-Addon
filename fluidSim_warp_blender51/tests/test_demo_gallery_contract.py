@@ -440,3 +440,10 @@ def test_the_backend_follows_the_scene_when_the_artist_switches_back(monkeypatch
 def test_admitting_a_solver_applies_the_scene_backend():
     source = (Path(demo_gallery.__file__).parent / "scene_bridge.py").read_text(encoding="utf-8")
     assert "surface_backend.apply_for_scene(scene)" in source
+
+
+def test_the_backend_is_switched_only_after_the_demo_scene_is_imported():
+    source = Path(demo_gallery.__file__).read_text(encoding="utf-8")
+    body = source[source.index("class FLUIDSIM_OT_load_demo"):]
+    assert body.index("data_to.scenes = data_from.scenes") < body.index(
+        "_apply_demo_surface_backend(demo)")

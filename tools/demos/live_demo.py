@@ -270,8 +270,8 @@ def main(argv=None) -> int:
             if args.demo == "nets_showcase":
                 build_env["NETS_SHOWCASE_PRESET"] = args.preset or "draft"
                 # The tracked copy is the draft; the hero is built beside it, untracked.
-                if (args.preset or "draft") == "draft":
-                    build_env["NETS_SHOWCASE_SHIP"] = "1"
+                # Set both ways so a value inherited from the shell cannot mismatch the preset.
+                build_env["NETS_SHOWCASE_SHIP"] = "1" if (args.preset or "draft") == "draft" else "0"
             builder_env = builder_environment(profile / "build", build_env)
             _run(build_builder_command(blender, args.demo, profile / "build" / "warp-site"),
                  builder_env)
