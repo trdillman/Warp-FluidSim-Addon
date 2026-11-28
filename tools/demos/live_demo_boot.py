@@ -12,11 +12,18 @@ import time
 import traceback
 from pathlib import Path
 
+import sys
+
 import addon_utils
 import bpy
 
 CONFIG = json.loads(Path(os.environ["FLUIDSIM_LIVE_DEMO_CONFIG"]).read_text(encoding="utf-8"))
 REPORT = Path(CONFIG["report"])
+WARP_PATH = Path(CONFIG["warp_path"])
+# The add-on only appends its Warp to the search path, so a Warp already installed in
+# Blender's own site-packages would win. Put ours first.
+if WARP_PATH.is_dir() and str(WARP_PATH) not in sys.path[:1]:
+    sys.path.insert(0, str(WARP_PATH))
 PROFILE = Path(CONFIG["profile"]).resolve()
 HEARTBEAT_SECONDS = 5.0
 MAX_WAIT_FOR_WINDOW = 60.0
@@ -58,6 +65,33 @@ def view_area():
     return None
 
 
+def pick_shading(space, wanted):
+    """Blender 5.2 rejects some shading names its own enum list still shows, so try in order."""
+    tried = []
+    for name in dict.fromkeys([wanted, "RENDERED", "SOLID"]):
+        try:
+            space.shading.type = name
+            status["shading"] = name
+            if name != wanted:
+                status["shading_note"] = f"{wanted} was refused; using {name}"
+            return name
+        except TypeError as exc:
+            tried.append(f"{name}: {exc}")
+    raise RuntimeError("no viewport shading accepted: " + "; ".join(tried))
+
+
+def check_warp():
+    """Fail loudly unless the certified Warp (not Blender's own older one) is the one loaded."""
+    import warp
+    status["warp_version"] = getattr(warp, "__version__", None)
+    status["warp_file"] = str(getattr(warp, "__file__", ""))
+    loaded = Path(status["warp_file"]).resolve()
+    if WARP_PATH.is_dir() and WARP_PATH.resolve() not in loaded.parents:
+        raise RuntimeError(
+            f"Warp {status['warp_version']} loaded from {loaded}, not from the launcher's "
+            f"copy in {WARP_PATH}")
+
+
 def prepare(window, area, region):
     module_name = find_addon_module()
     status["addon_module"] = module_name
@@ -84,6 +118,7 @@ def prepare(window, area, region):
         if not surface.SURFACE_NETS_AVAILABLE:
             raise RuntimeError("this demo needs the Surface Nets backend, which the installed Warp does not provide")
 
+    check_warp()
     prefs = bpy.context.preferences.addons[module_name].preferences
     if hasattr(prefs, "deck_mode"):
         prefs.deck_mode = "ON"
@@ -98,7 +133,7 @@ def prepare(window, area, region):
     status["frame_end"] = scene.frame_end
 
     space = area.spaces.active
-    space.shading.type = CONFIG["shading"]
+    space.shading.type = pick_shading(space, CONFIG["shading"])
     space.show_region_ui = True
     if CONFIG["camera_view"] and scene.camera is not None:
         space.region_3d.view_perspective = "CAMERA"

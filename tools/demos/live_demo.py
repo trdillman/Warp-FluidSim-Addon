@@ -76,10 +76,56 @@ def blender_command(blender: Path, blend: Path, boot: Path) -> list[str]:
     return [str(blender), "--offline-mode", str(blend), "--python", str(boot)]
 
 
-def build_builder_command(blender: Path, demo: str) -> list[str]:
-    # --python-use-system-env lets Blender's Python see the PYTHONPATH that holds Warp.
+def warp_first_expression(warp_site: Path) -> str:
+    """Python that puts the launcher's Warp ahead of anything else Blender can import.
+
+    A Blender install can carry its own (older) Warp in its site-packages, and the
+    add-on only appends its certified copy to the search path, so the older one wins
+    unless ours is put in front. PYTHONPATH alone is not enough.
+    """
+    return f"import sys; sys.path.insert(0, {str(warp_site)!r})"
+
+
+def warp_site_for(profile: Path) -> Path:
+    """Where the installed extension keeps its Warp inside the temporary profile."""
+    return profile / "extensions" / ".user" / REPOSITORY_ID / EXTENSION_ID / ".local"
+
+
+def build_builder_command(blender: Path, demo: str, warp_site: Path) -> list[str]:
+    # --python-use-system-env also lets Blender's Python see PYTHONPATH.
     return [str(blender), "--python-use-system-env", "--background", "--factory-startup",
-            "--offline-mode", "--python", str(REPO / "tools" / "demos" / "build_demo_scenes.py"), "--", demo]
+            "--offline-mode", "--python-expr", warp_first_expression(warp_site),
+            "--python", str(REPO / "tools" / "demos" / "build_demo_scenes.py"), "--", demo]
+
+
+def provision_warp(target: Path, attempts: int = 3, pause: float = 5.0) -> None:
+    """Unpack the locked Warp, retrying: the ~135 MB download can time out near the end."""
+    sys.path.insert(0, str(REPO))
+    try:
+        from tools.release import build_extension as be
+    finally:
+        sys.path.pop(0)
+    sys.path.insert(0, str(be.TOOL_ROOT))
+    try:
+        import fetch_warp_wheels
+    finally:
+        sys.path.pop(0)
+    for attempt in range(1, attempts + 1):
+        try:
+            be._provision_smoke_warp(target)
+            return
+        except Exception as exc:  # noqa: BLE001
+            # A half-finished download leaves a .part file that blocks the next try.
+            for leftover in fetch_warp_wheels.WHEEL_DIR.glob("*.part"):
+                try:
+                    leftover.unlink()
+                except OSError:
+                    pass
+            if attempt == attempts:
+                raise
+            print(f"Warp download failed ({exc!r}); retrying {attempt}/{attempts - 1}...",
+                  flush=True)
+            time.sleep(pause)
 
 
 def launch_environment(demo: str, profile: Path, config: Path, base=None) -> dict[str, str]:
@@ -109,14 +155,14 @@ def builder_environment(build_profile: Path, base: dict[str, str]) -> dict[str, 
     env = be._blender_process_environment(
         base, profile_dir=build_profile, allow_source_imports=True)
     warp_site = build_profile / "warp-site"
-    be._provision_smoke_warp(warp_site)
+    provision_warp(warp_site)
     existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(warp_site) + (os.pathsep + existing if existing else "")
     return env
 
 
 def write_config(path: Path, *, demo: str, report: Path, profile: Path,
-                 shading: str, camera_view: bool) -> None:
+                 shading: str, camera_view: bool, warp_path: Path | None = None) -> None:
     path.write_text(json.dumps({
         "demo": demo,
         "report": str(report),
@@ -125,6 +171,7 @@ def write_config(path: Path, *, demo: str, report: Path, profile: Path,
         "repository_id": REPOSITORY_ID,
         "shading": shading,
         "camera_view": camera_view,
+        "warp_path": str(warp_path or warp_site_for(profile)),
         "expected_env": DEMO_ENV.get(demo, {}),
     }, indent=2), encoding="utf-8")
 
@@ -152,12 +199,7 @@ def install_package(blender: Path, package: Path, profile: Path, env: dict[str, 
     """Install the zip into the temp profile's own extension repository and switch it on."""
     repo_dir = profile / "extension-repo"
     repo_dir.mkdir(parents=True, exist_ok=True)
-    sys.path.insert(0, str(REPO))
-    try:
-        from tools.release import build_extension as be
-    finally:
-        sys.path.pop(0)
-    be._provision_smoke_warp(
+    provision_warp(
         Path(env["BLENDER_USER_EXTENSIONS"]) / ".user" / REPOSITORY_ID / EXTENSION_ID / ".local")
     prefix = [str(blender), "--background", "--offline-mode"]
     _run([*prefix, "--command", "extension", "repo-add", REPOSITORY_ID,
@@ -176,7 +218,9 @@ def parse_args(argv=None):
     parser.add_argument("--preset", choices=("hero", "draft"),
                         help="nets_showcase only: build the 1 mm hero or the 2 mm draft")
     parser.add_argument("--shading", choices=("MATERIAL", "SOLID", "RENDERED"),
-                        default="MATERIAL", help="viewport shading (default MATERIAL)")
+                        default="MATERIAL",
+                        help="viewport shading; falls back to RENDERED then SOLID when this "
+                             "Blender does not offer it (default MATERIAL)")
     parser.add_argument("--no-camera-view", action="store_true",
                         help="stay in the free viewport instead of looking through the camera")
     parser.add_argument("--keep-profile", action="store_true",
@@ -212,8 +256,9 @@ def main(argv=None) -> int:
             build_env.update(DEMO_ENV.get(args.demo, {}))
             if args.preset:
                 build_env["NETS_SHOWCASE_PRESET"] = args.preset
-            _run(build_builder_command(blender, args.demo),
-                 builder_environment(profile / "build", build_env))
+            builder_env = builder_environment(profile / "build", build_env)
+            _run(build_builder_command(blender, args.demo, profile / "build" / "warp-site"),
+                 builder_env)
         if not blend.is_file():
             print(f"error: {blend} does not exist. "
                   f"Run again with --build to create it.", file=sys.stderr)

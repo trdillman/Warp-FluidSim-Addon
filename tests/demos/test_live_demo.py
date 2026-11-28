@@ -55,9 +55,32 @@ def test_blender_starts_normally_so_the_installed_extension_is_on():
 
 
 def test_builder_command_lets_blender_see_pythonpath():
-    command = ld.build_builder_command(Path("blender"), "upres_cove")
+    command = ld.build_builder_command(Path("blender"), "upres_cove", Path("warp-site"))
     assert "--python-use-system-env" in command
     assert command.index("--python-use-system-env") < command.index("--python")
+    # Warp goes first on the search path before the builder script runs.
+    assert command.index("--python-expr") < command.index("--python")
+    assert "sys.path.insert(0," in command[command.index("--python-expr") + 1]
+
+
+def test_warp_download_is_retried_and_leftovers_cleared(tmp_path, monkeypatch):
+    from tools.release import build_extension as be
+
+    calls = []
+
+    def flaky(target):
+        calls.append(target)
+        if len(calls) < 3:
+            raise TimeoutError("read timed out")
+
+    monkeypatch.setattr(be, "_provision_smoke_warp", flaky)
+    monkeypatch.setattr(ld.time, "sleep", lambda _s: None)
+    ld.provision_warp(tmp_path / "w", attempts=3)
+    assert len(calls) == 3
+    monkeypatch.setattr(be, "_provision_smoke_warp",
+                        lambda target: (_ for _ in ()).throw(TimeoutError("x")))
+    with pytest.raises(TimeoutError):
+        ld.provision_warp(tmp_path / "w", attempts=2)
 
 
 def test_nets_showcase_switches_the_surface_backend_on():
@@ -102,7 +125,8 @@ def test_boot_script_forces_live_realtime_playback_with_the_deck_on():
     for needle in ("fs.live = True", "cache_playback_enabled = False",
                    "cache_enabled = False", "deck_shown = True", "animation_play",
                    "addon_in_temp_profile", "live_stopped", "os.replace",
-                   "SURFACE_NETS_AVAILABLE", "Live Simulation did not start"):
+                   "SURFACE_NETS_AVAILABLE", "Live Simulation did not start",
+                   "pick_shading", "check_warp", "sys.path.insert(0, str(WARP_PATH))"):
         assert needle in source, needle
 
 
