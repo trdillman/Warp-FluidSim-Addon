@@ -385,6 +385,15 @@ def test_unique_scene_name_avoids_collisions(monkeypatch):
     assert demo_gallery._unique_scene_name("Mine", own) == "Mine"
 
 
+def _pretend_surface_nets_is_available(monkeypatch):
+    """The switch itself is under test, not which Warp this machine has installed."""
+    try:
+        surface = importlib.import_module(f"{PACKAGE}.sim.surface")
+    except Exception:  # noqa: BLE001 - no Warp here: the gallery already assumes available
+        return
+    monkeypatch.setattr(surface, "SURFACE_NETS_AVAILABLE", True)
+
+
 def test_nets_showcase_switches_the_surface_backend_on_and_off(monkeypatch):
     """The backend is an environment value a .blend cannot hold, so loading sets it."""
     surface_backend = demo_gallery.surface_backend
@@ -394,6 +403,7 @@ def test_nets_showcase_switches_the_surface_backend_on_and_off(monkeypatch):
     monkeypatch.delenv(env, raising=False)
     monkeypatch.setattr(surface_backend, "_set_by_addon", False)
     monkeypatch.setattr(surface_backend, "_previous", None)
+    _pretend_surface_nets_is_available(monkeypatch)
     assert DEMO_CATALOG["nets_showcase"]["surface_backend"] == "nets"
 
     assert demo_gallery._apply_demo_surface_backend(DEMO_CATALOG["nets_showcase"]) is None

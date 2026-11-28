@@ -23,9 +23,6 @@ DEMOS = os.path.join(REPO, "demos")
 SCENES = ("dam_break", "crown_splash", "chromatic_vortex", "paddle_stir",
           "buoyancy_ladder", "water_wheel",
           "viscosity_race", "deep_plunge", "capillary_droplet", "nets_showcase")
-# The Surface Nets mesh is picked by an environment value a .blend cannot store, so the
-# check sets it (as the Demo Gallery does when the demo is loaded) around that demo only.
-SCENE_ENV = {"nets_showcase": {"FLUIDSIM_SURFACE_BACKEND": "nets"}}
 NETS_LIVE_FRAMES = 3
 EXPECTED_AUTO_SEEDS = {
     "crown_splash": {"Crown Pool Seed", "Crown Droplet Seed"},
@@ -598,14 +595,20 @@ def check_capillary_droplet(scene, ds):
 
 
 def check_nets_showcase(scene, ds):
-    """The shipped 2 mm draft: Surface Nets is the render mesh, the pool is intact,
-    and a few live frames publish a changing surface."""
+    """The shipped 2 mm draft: Surface Nets is the render mesh (requested by the scene
+    itself, with no environment help), the glass front wall is drawn as wire so the
+    liquid shows, the pool is intact, and a few live frames publish a changing surface."""
     meta = load_meta("nets_showcase")
     checks = {
         "shipped_preset_is_draft": meta.get("preset") == "draft",
         "voxel_matches_meta": bool(
             ds and abs(float(ds.voxel_size) - float(meta["voxel_size"])) < 1.0e-9),
         "narrow_band_off": bool(ds and not ds.narrow_band_enabled),
+        # The mesh request is saved on the scene, so reopening the file alone is enough.
+        "scene_asks_for_surface_nets": scene.get("fluidsim_surface_backend") == "nets",
+        "glass_front_wall_is_wire": all(
+            getattr(bpy.data.objects.get(name), "display_type", None) == "WIRE"
+            for name in ("Nets Trough Front",)),
         "uses_surface_nets": False,
         "particles_match_meta": False,
     }
@@ -861,16 +864,7 @@ def main():
         raise SystemExit(f"DEMO-BLEND-CHECK-FAIL (unknown scenes: {', '.join(unknown)})")
     results = []
     for name in (requested or SCENES):
-        previous = {key: os.environ.get(key) for key in SCENE_ENV.get(name, {})}
-        os.environ.update(SCENE_ENV.get(name, {}))
-        try:
-            results.append(check_scene(name))
-        finally:
-            for key, value in previous.items():
-                if value is None:
-                    os.environ.pop(key, None)
-                else:
-                    os.environ[key] = value
+        results.append(check_scene(name))
     passed = all(
         item["exists"] and item["opened"] and all(item["checks"].values())
         for item in results

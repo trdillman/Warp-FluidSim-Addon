@@ -2110,8 +2110,10 @@ def author_nets_showcase():
         _colliders.tag_collider(obj, friction=data.friction, restitution=0.0)
         if data.name in ns.GLASS_WALLS:
             # Out of the build's preview, which would see only the wall; the
-            # render stage shows it again as clear glass.
+            # render stage shows it again as clear glass. Drawn as wire in the
+            # viewport, where it would otherwise hide the liquid behind it.
             obj.hide_render = True
+            obj.display_type = "WIRE"
     add_camera_light(scene, ns.CAMERA_LOCATION, (0.0, 0.0, 0.0))
     look_at(scene.camera, ns.CAMERA_TARGET)
     scene.camera.data.lens = ns.CAMERA_LENS
@@ -2263,6 +2265,9 @@ def build_nets_showcase():
         "build_mean_step_ms": float(np.mean(series["step_ms"])),
     }, directory=out_dir)
     use_material_shading(scene)
+    # The mesh request travels with the scene: the solver reads it when it starts, so a
+    # file opened directly (no gallery, no launcher) still gets Surface Nets.
+    scene["fluidsim_surface_backend"] = ns.BACKEND
     # The hero stays out of demos/: check_demo_blends.py fails on any undeclared .blend.
     save_playable("nets_showcase", scene, ns.FRAMES, seed_particles=first,
                   directory=out_dir, fresh_solver=True)
