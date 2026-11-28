@@ -16,11 +16,11 @@ The extension needs the certified Warp; it is fetched once (checksum locked) int
 the temporary profile, the same way the release smoke test does it.
 Needs a CUDA GPU, like every FluidSim run.
 
-Opt-in demos (``tsunami_parthenon``, ``upres_cove``, ``nets_showcase``) are not
-tracked ``.blend`` files. Their scene is built first with ``--build`` (or already
-exists in ``artifacts/review_demos``). ``nets_showcase`` also needs the Surface
-Nets backend, which this script switches on; ``--preset draft`` builds the 2 mm
-version, which plays far faster than the 1 mm hero.
+Opt-in demos (``tsunami_parthenon``, ``upres_cove``) and the 1 mm hero of
+``nets_showcase`` (``--preset hero``) are not tracked ``.blend`` files. Their scene
+is built first with ``--build`` (or already exists). ``nets_showcase`` needs the
+Surface Nets backend, which this script switches on; the tracked 2 mm draft plays
+far faster than the 1 mm hero.
 """
 
 from __future__ import annotations
@@ -43,9 +43,9 @@ REPOSITORY_ID = "fluidsim_live"
 SHIPPED = (
     "dam_break", "crown_splash", "paddle_stir", "chromatic_vortex",
     "buoyancy_ladder", "water_wheel", "viscosity_race", "deep_plunge",
-    "capillary_droplet",
+    "capillary_droplet", "nets_showcase",
 )
-OPT_IN = ("tsunami_parthenon", "upres_cove", "nets_showcase")
+OPT_IN = ("tsunami_parthenon", "upres_cove")
 ALL_DEMOS = SHIPPED + OPT_IN
 
 # Opt-in demos whose builder saves into demos/ rather than artifacts/review_demos.
@@ -62,8 +62,14 @@ VIEWPORT_WIRE = {"nets_showcase": ("Nets Trough Front",)}
 DEMO_ENV = {"nets_showcase": {"FLUIDSIM_SURFACE_BACKEND": "nets"}}
 
 
-def demo_blend(demo: str, repo: Path = REPO) -> Path:
-    """Where a demo's .blend lives: tracked demos/, or the opt-in review folder."""
+def demo_blend(demo: str, repo: Path = REPO, preset: str | None = None) -> Path:
+    """Where a demo's .blend lives: tracked demos/, or the opt-in review folder.
+
+    The tracked Nets Showcase is the 2 mm draft; the 1 mm hero is built on demand
+    into the review folder (``--preset hero``).
+    """
+    if demo == "nets_showcase" and preset == "hero":
+        return repo / "artifacts" / "review_demos" / f"{demo}.blend"
     if demo in SHIPPED or demo in SAVED_IN_DEMOS:
         return repo / "demos" / f"{demo}.blend"
     if demo in OPT_IN:
@@ -222,7 +228,8 @@ def parse_args(argv=None):
     parser.add_argument("--build", action="store_true",
                         help="build the opt-in demo's .blend first (or rebuild it)")
     parser.add_argument("--preset", choices=("hero", "draft"),
-                        help="nets_showcase only: build the 1 mm hero or the 2 mm draft")
+                        help="nets_showcase only: the 2 mm draft (default, tracked) or the "
+                             "1 mm hero (built into artifacts/review_demos; ~1 frame a second)")
     parser.add_argument("--shading", choices=("MATERIAL", "SOLID", "RENDERED"),
                         default="MATERIAL",
                         help="viewport shading; falls back to RENDERED then SOLID when this "
@@ -252,7 +259,7 @@ def main(argv=None) -> int:
         print("opt-in (build with --build):", " ".join(OPT_IN))
         return 0
     blender = args.blender.resolve()
-    blend = demo_blend(args.demo)
+    blend = demo_blend(args.demo, preset=args.preset)
     # Short path: Blender's Python on Windows struggles beyond MAX_PATH.
     profile = Path(tempfile.mkdtemp(prefix="fsl-")).resolve()
     try:
@@ -260,8 +267,11 @@ def main(argv=None) -> int:
         if args.build or (args.demo in OPT_IN and not blend.is_file()):
             build_env = dict(os.environ)
             build_env.update(DEMO_ENV.get(args.demo, {}))
-            if args.preset:
-                build_env["NETS_SHOWCASE_PRESET"] = args.preset
+            if args.demo == "nets_showcase":
+                build_env["NETS_SHOWCASE_PRESET"] = args.preset or "draft"
+                # The tracked copy is the draft; the hero is built beside it, untracked.
+                if (args.preset or "draft") == "draft":
+                    build_env["NETS_SHOWCASE_SHIP"] = "1"
             builder_env = builder_environment(profile / "build", build_env)
             _run(build_builder_command(blender, args.demo, profile / "build" / "warp-site"),
                  builder_env)

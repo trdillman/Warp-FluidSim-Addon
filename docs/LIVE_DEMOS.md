@@ -14,23 +14,26 @@ python tools/demos/live_demo.py --blender "C:\Program Files\Blender Foundation\B
 
 Demos: `dam_break`, `crown_splash`, `paddle_stir`, `chromatic_vortex`,
 `buoyancy_ladder`, `water_wheel`, `viscosity_race`, `deep_plunge`,
-`capillary_droplet` (all tracked in `demos/`), and the opt-in `tsunami_parthenon`,
-`upres_cove` and `nets_showcase`.
+`capillary_droplet` and `nets_showcase` (the 2 mm draft), all tracked in `demos/`, and
+the opt-in `tsunami_parthenon` and `upres_cove`. The shipped ten are also in the
+add-on's Demo Gallery and the Liquid Deck's demo palette, which load them the same
+way (the gallery switches the Surface Nets mesh on for the Nets Showcase).
 
-## Opt-in demos
+## Opt-in demos and the 1 mm hero
 
-Those three are not tracked `.blend` files. Add `--build` to author the scene
-first (it lands in `artifacts/review_demos/`), or leave it off when it is already
-there.
+`tsunami_parthenon`, `upres_cove` and the 1 mm hero of `nets_showcase` are not
+tracked `.blend` files. Add `--build` to author the scene first, or leave it off
+when it is already there.
 
 ```powershell
-python tools/demos/live_demo.py --blender ... --demo nets_showcase --preset draft --build
+python tools/demos/live_demo.py --blender ... --demo upres_cove --build
+python tools/demos/live_demo.py --blender ... --demo nets_showcase --preset hero --build
 ```
 
-`nets_showcase` also needs the Surface Nets backend. The launcher sets
+`nets_showcase` needs the Surface Nets backend. The launcher sets
 `FLUIDSIM_SURFACE_BACKEND=nets` for you and the in-Blender script refuses to
 start the demo without it. **Speed:** the 1 mm hero takes about 0.75 s per step on
-a 4080 SUPER, so live it plays at roughly one frame a second. The 2 mm `draft`
+a 4080 SUPER, so live it plays at roughly one frame a second. The tracked 2 mm draft
 is the one to show at a comfortable pace.
 
 ## What it does, in order

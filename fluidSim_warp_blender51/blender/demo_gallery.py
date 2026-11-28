@@ -1,14 +1,16 @@
 """Demo Gallery for FluidSim canonical scenes in the 3D Viewport N-panel.
 
-Provides discovery, inspection, and safe scene loading of the 9 canonical
+Provides discovery, inspection, and safe scene loading of the 10 canonical
 simulations (Dam Break, Crown Splash, Paddle Stir, Chromatic Vortex, Density
-Ladder, Water Wheel, Viscosity Race, Deep Plunge, Zero-G Droplet).
+Ladder, Water Wheel, Viscosity Race, Deep Plunge, Zero-G Droplet) plus the
+Nets Showcase (Surface Nets mesh).
 Loading always appends the demo into a New Scene, preserving active user
 work and initial empty scenes.
 """
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -126,7 +128,51 @@ DEMO_CATALOG: dict[str, dict[str, Any]] = {
         "tags": ("Surface Tension", "Zero Gravity", "Viscosity", "0.002m Voxels"),
         "key_feature": "Surface tension alone shapes the liquid: with it off, the bar just hangs there.",
     },
+    "nets_showcase": {
+        "title": "Nets Showcase",
+        "scene_title": "Nets Showcase (Demo)",
+        "blend_filename": "nets_showcase.blend",
+        "preview_filename": None,
+        "icon": "MOD_OCEAN",
+        "subtitle": "Surface Nets Mesh",
+        "description": "Three drops of different sizes fall into a marble trough one after another, in slow motion: a crown, a drop into its ripples, a drop into the wreckage.",
+        "tags": ("Surface Nets", "~0.5M Particles", "0.002m Voxels", "Slow Motion"),
+        "key_feature": "The Surface Nets render mesh keeps thin crown sheets, fingers and fine drops that the default mesh smooths away.",
+        # The mesh backend is read from the environment when the solver starts and
+        # cannot be saved in a .blend, so loading this demo switches it on.
+        "surface_backend": "nets",
+    },
 }
+
+SURFACE_BACKEND_ENV = "FLUIDSIM_SURFACE_BACKEND"
+_backend_set_by_gallery = False
+
+
+def _apply_demo_surface_backend(demo: dict[str, Any]) -> str | None:
+    """Switch the render surface backend for ``demo``; return a warning if it cannot apply.
+
+    Only a value this gallery set is ever cleared, so a backend the artist chose
+    themselves is left alone when they load a demo that does not need one.
+    """
+    global _backend_set_by_gallery
+    wanted = demo.get("surface_backend")
+    if wanted:
+        if wanted == "nets":
+            try:
+                from ..sim import surface
+
+                available = bool(surface.SURFACE_NETS_AVAILABLE)
+            except Exception:  # noqa: BLE001 - a missing runtime is reported at Initialize
+                available = True
+            if not available:
+                return (f"{demo['title']} needs the Surface Nets mesh, which this Warp does not "
+                        "provide; it will use the default mesh")
+        os.environ[SURFACE_BACKEND_ENV] = wanted
+        _backend_set_by_gallery = True
+    elif _backend_set_by_gallery:
+        os.environ.pop(SURFACE_BACKEND_ENV, None)
+        _backend_set_by_gallery = False
+    return None
 
 _preview_collection = None
 
@@ -302,6 +348,10 @@ class FLUIDSIM_OT_load_demo(_Operator):
                 f"Demo blend file '{demo['blend_filename']}' not found on disk",
             )
             return {"CANCELLED"}
+
+        backend_warning = _apply_demo_surface_backend(demo)
+        if backend_warning:
+            self.report({"WARNING"}, backend_warning)
 
         current_scene = getattr(context, "scene", None)
         was_empty = is_scene_empty(current_scene)

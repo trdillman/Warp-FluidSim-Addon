@@ -23,8 +23,7 @@ def test_every_shipped_demo_is_launchable_and_on_disk():
 def test_opt_in_demos_are_read_from_where_their_builder_saves():
     builder = (REPO / "tools" / "demos" / "build_demo_scenes.py").read_text(encoding="utf-8")
     assert ld.demo_blend("tsunami_parthenon").parent == REPO / "demos"
-    for demo in ("upres_cove", "nets_showcase"):
-        assert ld.demo_blend(demo).parent == REPO / "artifacts" / "review_demos"
+    assert ld.demo_blend("upres_cove").parent == REPO / "artifacts" / "review_demos"
     # tsunami's builder saves with the default directory (demos/); the others pass REVIEW_DEMOS.
     start = builder.index("def build_tsunami_parthenon")
     end = builder.index("UPRES_COVE_PREVIEW_FRAME")
@@ -40,6 +39,13 @@ def test_builder_finds_the_provisioned_warp_on_pythonpath(tmp_path, monkeypatch)
     assert seen == [tmp_path / "b" / "warp-site"]
     assert env["PYTHONPATH"].split(os.pathsep)[0] == str(tmp_path / "b" / "warp-site")
     assert "C:/dev" in env["PYTHONPATH"]
+
+
+def test_nets_showcase_is_tracked_as_the_draft_and_the_hero_is_built_aside():
+    assert "nets_showcase" in ld.SHIPPED and "nets_showcase" not in ld.OPT_IN
+    assert ld.demo_blend("nets_showcase").parent == REPO / "demos"
+    assert ld.demo_blend("nets_showcase", preset="hero").parent == (
+        REPO / "artifacts" / "review_demos")
 
 
 def test_unknown_demo_is_refused():

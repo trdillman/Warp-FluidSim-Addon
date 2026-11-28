@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import os
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -57,10 +58,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_demo_catalog_contains_only_the_canonical_demos():
-    """Per DEMO_SCENE_CONTRACT.md, only the 9 canonical demos exist."""
+    """Per DEMO_SCENE_CONTRACT.md, only the 10 canonical demos exist."""
     canonical_keys = {"dam_break", "crown_splash", "paddle_stir", "chromatic_vortex",
                       "buoyancy_ladder", "water_wheel",
-                      "viscosity_race", "deep_plunge", "capillary_droplet"}
+                      "viscosity_race", "deep_plunge", "capillary_droplet",
+                      "nets_showcase"}
     assert set(DEMO_CATALOG.keys()) == canonical_keys
 
     for key, meta in DEMO_CATALOG.items():
@@ -303,7 +305,7 @@ def test_gallery_uses_loaded_thumbnails_as_button_icons(monkeypatch):
 def test_gallery_marks_a_missing_demo_file_instead_of_offering_it(monkeypatch):
     present = ("dam_break", "crown_splash", "paddle_stir", "buoyancy_ladder", "water_wheel",
                "viscosity_race", "deep_plunge",
-               "capillary_droplet")
+               "capillary_droplet", "nets_showcase")
     log = _draw_gallery(monkeypatch, present)
     offered = {e[3].demo_id for e in log if e[0] == "operator"}
     assert offered == set(present)
@@ -381,3 +383,21 @@ def test_unique_scene_name_avoids_collisions(monkeypatch):
     assert demo_gallery._unique_scene_name("Crown Splash (Demo)") == "Crown Splash (Demo)"
     assert demo_gallery._unique_scene_name("Dam Break (Demo)") == "Dam Break (Demo) 3"
     assert demo_gallery._unique_scene_name("Mine", own) == "Mine"
+
+
+def test_nets_showcase_switches_the_surface_backend_on_and_off(monkeypatch):
+    """The backend is an environment value a .blend cannot hold, so loading sets it."""
+    env = demo_gallery.SURFACE_BACKEND_ENV
+    assert env == "FLUIDSIM_SURFACE_BACKEND"
+    monkeypatch.delenv(env, raising=False)
+    monkeypatch.setattr(demo_gallery, "_backend_set_by_gallery", False)
+    assert DEMO_CATALOG["nets_showcase"]["surface_backend"] == "nets"
+
+    assert demo_gallery._apply_demo_surface_backend(DEMO_CATALOG["nets_showcase"]) is None
+    assert os.environ[env] == "nets"
+    # Loading a demo that needs no backend clears only what the gallery set.
+    demo_gallery._apply_demo_surface_backend(DEMO_CATALOG["dam_break"])
+    assert env not in os.environ
+    monkeypatch.setenv(env, "dense")
+    demo_gallery._apply_demo_surface_backend(DEMO_CATALOG["dam_break"])
+    assert os.environ[env] == "dense"

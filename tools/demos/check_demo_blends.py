@@ -22,7 +22,11 @@ from tools.repo_addon_loader import enable_repo_addon  # noqa: E402
 DEMOS = os.path.join(REPO, "demos")
 SCENES = ("dam_break", "crown_splash", "chromatic_vortex", "paddle_stir",
           "buoyancy_ladder", "water_wheel",
-          "viscosity_race", "deep_plunge", "capillary_droplet")
+          "viscosity_race", "deep_plunge", "capillary_droplet", "nets_showcase")
+# The Surface Nets mesh is picked by an environment value a .blend cannot store, so the
+# check sets it (as the Demo Gallery does when the demo is loaded) around that demo only.
+SCENE_ENV = {"nets_showcase": {"FLUIDSIM_SURFACE_BACKEND": "nets"}}
+NETS_LIVE_FRAMES = 3
 EXPECTED_AUTO_SEEDS = {
     "crown_splash": {"Crown Pool Seed", "Crown Droplet Seed"},
     "paddle_stir": {"Paddle Stir Pool Seed"},
@@ -593,7 +597,41 @@ def check_capillary_droplet(scene, ds):
     return checks, report
 
 
+def check_nets_showcase(scene, ds):
+    """The shipped 2 mm draft: Surface Nets is the render mesh, the pool is intact,
+    and a few live frames publish a changing surface."""
+    meta = load_meta("nets_showcase")
+    checks = {
+        "shipped_preset_is_draft": meta.get("preset") == "draft",
+        "voxel_matches_meta": bool(
+            ds and abs(float(ds.voxel_size) - float(meta["voxel_size"])) < 1.0e-9),
+        "narrow_band_off": bool(ds and not ds.narrow_band_enabled),
+        "uses_surface_nets": False,
+        "particles_match_meta": False,
+    }
+    report = {}
+    try:
+        from fluidSim_warp_blender51.blender.scene_bridge import session
+
+        start = scene.frame_start
+        for frame in range(scene.frame_current + 1, start + NETS_LIVE_FRAMES + 1):
+            scene.frame_set(frame)
+        solver = session().solver
+        report["surface_backend"] = solver.surface.render_extractor.backend
+        checks["uses_surface_nets"] = report["surface_backend"] == "nets"
+        count = int(solver.particles.refresh_host_count())
+        report["particles"] = count
+        expected = float(meta["source_emitted_particles"])
+        checks["particles_match_meta"] = bool(0.9 * expected <= count <= 1.1 * expected)
+    except Exception as exc:  # noqa: BLE001
+        report["error"] = repr(exc)
+    finally:
+        _release_live(scene)
+    return checks, report
+
+
 FEATURE_DEMO_CHECKS = {
+    "nets_showcase": check_nets_showcase,
     "viscosity_race": check_viscosity_race,
     "deep_plunge": check_deep_plunge,
     "capillary_droplet": check_capillary_droplet,
@@ -821,7 +859,18 @@ def main():
     unknown = sorted(set(requested) - declared_scenes)
     if unknown:
         raise SystemExit(f"DEMO-BLEND-CHECK-FAIL (unknown scenes: {', '.join(unknown)})")
-    results = [check_scene(name) for name in (requested or SCENES)]
+    results = []
+    for name in (requested or SCENES):
+        previous = {key: os.environ.get(key) for key in SCENE_ENV.get(name, {})}
+        os.environ.update(SCENE_ENV.get(name, {}))
+        try:
+            results.append(check_scene(name))
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
     passed = all(
         item["exists"] and item["opened"] and all(item["checks"].values())
         for item in results
