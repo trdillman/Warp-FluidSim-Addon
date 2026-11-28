@@ -5,6 +5,7 @@ import importlib
 import json
 import platform
 import sys
+import time
 import traceback
 from pathlib import Path
 
@@ -32,7 +33,15 @@ def write_report(path, report):
     path.parent.mkdir(parents=True, exist_ok=True)
     pending = path.with_name(path.name + ".tmp")
     pending.write_text(json.dumps(report, indent=2, default=str) + "\n", encoding="utf-8")
-    pending.replace(path)
+    # A Windows reader can briefly deny delete sharing on the previous checkpoint.
+    for attempt in range(11):
+        try:
+            pending.replace(path)
+            return
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 10:
+                raise
+            time.sleep(0.05)
 
 
 def checkpoint(path, report, stage):

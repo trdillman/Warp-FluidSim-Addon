@@ -782,12 +782,17 @@ class LiveAcceptance:
         self.bpy.ops.wm.quit_blender()
 
     def fail(self):
-        if self.frozen_payload is not None:
-            self.frozen_payload.stop()
-        self.report.update(status="FAILED", stage=self.stage, error=traceback.format_exc())
-        self.base.write_report(self.path, self.report)
-        print("FSPT-LIVE-ACCEPTANCE-FAIL", self.report["error"], flush=True)
-        os._exit(1)
+        try:
+            self.report.update(status="FAILED", stage=self.stage, error=traceback.format_exc())
+            print("FSPT-LIVE-ACCEPTANCE-FAIL", self.report["error"], flush=True)
+            if self.frozen_payload is not None:
+                self.frozen_payload.stop()
+            self.base.write_report(self.path, self.report)
+        except Exception:
+            traceback.print_exc(file=sys.stderr)
+            sys.stderr.flush()
+        finally:
+            os._exit(1)
 
 
 def main():
