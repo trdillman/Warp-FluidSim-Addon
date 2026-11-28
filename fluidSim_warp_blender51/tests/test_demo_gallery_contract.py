@@ -387,17 +387,47 @@ def test_unique_scene_name_avoids_collisions(monkeypatch):
 
 def test_nets_showcase_switches_the_surface_backend_on_and_off(monkeypatch):
     """The backend is an environment value a .blend cannot hold, so loading sets it."""
-    env = demo_gallery.SURFACE_BACKEND_ENV
+    surface_backend = demo_gallery.surface_backend
+
+    env = surface_backend.ENV_VAR
     assert env == "FLUIDSIM_SURFACE_BACKEND"
     monkeypatch.delenv(env, raising=False)
-    monkeypatch.setattr(demo_gallery, "_backend_set_by_gallery", False)
+    monkeypatch.setattr(surface_backend, "_set_by_addon", False)
     assert DEMO_CATALOG["nets_showcase"]["surface_backend"] == "nets"
 
     assert demo_gallery._apply_demo_surface_backend(DEMO_CATALOG["nets_showcase"]) is None
     assert os.environ[env] == "nets"
-    # Loading a demo that needs no backend clears only what the gallery set.
+    # Loading a demo that needs no backend clears only what the add-on set.
     demo_gallery._apply_demo_surface_backend(DEMO_CATALOG["dam_break"])
     assert env not in os.environ
     monkeypatch.setenv(env, "dense")
     demo_gallery._apply_demo_surface_backend(DEMO_CATALOG["dam_break"])
     assert os.environ[env] == "dense"
+
+
+def test_the_backend_follows_the_scene_when_the_artist_switches_back(monkeypatch):
+    """Nets scene, then Dam Break, then the Nets scene again must be Surface Nets again."""
+    surface_backend = demo_gallery.surface_backend
+
+    env = surface_backend.ENV_VAR
+    monkeypatch.delenv(env, raising=False)
+    monkeypatch.setattr(surface_backend, "_set_by_addon", False)
+    nets_scene = {surface_backend.SCENE_KEY: "nets"}
+    plain_scene = {}
+
+    surface_backend.apply_for_scene(nets_scene)
+    assert os.environ[env] == "nets"
+    surface_backend.apply_for_scene(plain_scene)
+    assert env not in os.environ
+    surface_backend.apply_for_scene(nets_scene)
+    assert os.environ[env] == "nets"
+    # An artist's own choice is never cleared by a scene that asks for nothing.
+    monkeypatch.setattr(surface_backend, "_set_by_addon", False)
+    monkeypatch.setenv(env, "dense")
+    surface_backend.apply_for_scene(plain_scene)
+    assert os.environ[env] == "dense"
+
+
+def test_admitting_a_solver_applies_the_scene_backend():
+    source = (Path(demo_gallery.__file__).parent / "scene_bridge.py").read_text(encoding="utf-8")
+    assert "surface_backend.apply_for_scene(scene)" in source

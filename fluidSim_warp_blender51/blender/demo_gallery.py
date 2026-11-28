@@ -10,12 +10,12 @@ work and initial empty scenes.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any
 
 import bpy
 
+from . import surface_backend
 from .scene_access import active_domain_settings
 from .scene_bridge import release_session
 from .ui_common import FluidSimView3DPanel
@@ -144,17 +144,12 @@ DEMO_CATALOG: dict[str, dict[str, Any]] = {
     },
 }
 
-SURFACE_BACKEND_ENV = "FLUIDSIM_SURFACE_BACKEND"
-_backend_set_by_gallery = False
-
-
 def _apply_demo_surface_backend(demo: dict[str, Any]) -> str | None:
     """Switch the render surface backend for ``demo``; return a warning if it cannot apply.
 
-    Only a value this gallery set is ever cleared, so a backend the artist chose
-    themselves is left alone when they load a demo that does not need one.
+    The scene also carries the request (see ``surface_backend``), so it holds when the
+    artist switches away and back.
     """
-    global _backend_set_by_gallery
     wanted = demo.get("surface_backend")
     if wanted:
         if wanted == "nets":
@@ -167,11 +162,7 @@ def _apply_demo_surface_backend(demo: dict[str, Any]) -> str | None:
             if not available:
                 return (f"{demo['title']} needs the Surface Nets mesh, which this Warp does not "
                         "provide; it will use the default mesh")
-        os.environ[SURFACE_BACKEND_ENV] = wanted
-        _backend_set_by_gallery = True
-    elif _backend_set_by_gallery:
-        os.environ.pop(SURFACE_BACKEND_ENV, None)
-        _backend_set_by_gallery = False
+    surface_backend.apply(wanted)
     return None
 
 _preview_collection = None
@@ -398,6 +389,11 @@ class FLUIDSIM_OT_load_demo(_Operator):
         desired_title = demo.get("scene_title", demo["title"])
         imported_scene.name = _unique_scene_name(desired_title, imported_scene)
         _migrate_appended_scene(imported_scene)
+
+        wanted_backend = demo.get("surface_backend")
+        if wanted_backend:
+            # Carried on the scene so the request survives switching away and back.
+            imported_scene[surface_backend.SCENE_KEY] = wanted_backend
 
         # Activate the new scene in the active window
         if hasattr(context, "window") and context.window is not None:

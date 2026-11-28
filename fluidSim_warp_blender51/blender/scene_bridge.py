@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import bpy
 
 from ..sim.effects.runtime import EffectExecutionError
+from . import surface_backend
 from .scene_access import (
     active_domain_settings,
     scene_get,
@@ -342,6 +343,7 @@ class Session:
         ``minimum_leaf_capacity`` sizes the solver for a checkpoint that holds
         more sparse leaves than the authored Leaf Capacity (it grew in a bake).
         """
+        surface_backend.apply_for_scene(scene)
         return self._admission().initialize(
             scene, depsgraph=depsgraph,
             ignore_memory_safeguard=ignore_memory_safeguard,
