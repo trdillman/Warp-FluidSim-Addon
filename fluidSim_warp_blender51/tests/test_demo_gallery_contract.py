@@ -393,6 +393,7 @@ def test_nets_showcase_switches_the_surface_backend_on_and_off(monkeypatch):
     assert env == "FLUIDSIM_SURFACE_BACKEND"
     monkeypatch.delenv(env, raising=False)
     monkeypatch.setattr(surface_backend, "_set_by_addon", False)
+    monkeypatch.setattr(surface_backend, "_previous", None)
     assert DEMO_CATALOG["nets_showcase"]["surface_backend"] == "nets"
 
     assert demo_gallery._apply_demo_surface_backend(DEMO_CATALOG["nets_showcase"]) is None
@@ -412,6 +413,7 @@ def test_the_backend_follows_the_scene_when_the_artist_switches_back(monkeypatch
     env = surface_backend.ENV_VAR
     monkeypatch.delenv(env, raising=False)
     monkeypatch.setattr(surface_backend, "_set_by_addon", False)
+    monkeypatch.setattr(surface_backend, "_previous", None)
     nets_scene = {surface_backend.SCENE_KEY: "nets"}
     plain_scene = {}
 
@@ -421,9 +423,16 @@ def test_the_backend_follows_the_scene_when_the_artist_switches_back(monkeypatch
     assert env not in os.environ
     surface_backend.apply_for_scene(nets_scene)
     assert os.environ[env] == "nets"
-    # An artist's own choice is never cleared by a scene that asks for nothing.
-    monkeypatch.setattr(surface_backend, "_set_by_addon", False)
+    surface_backend.apply_for_scene(plain_scene)
+    assert env not in os.environ
+    # An artist's own choice is untouched by a scene that asks for nothing ...
     monkeypatch.setenv(env, "dense")
+    surface_backend.apply_for_scene(plain_scene)
+    assert os.environ[env] == "dense"
+    # ... and comes back after a Nets scene has used the variable.
+    surface_backend.apply_for_scene(nets_scene)
+    surface_backend.apply_for_scene(nets_scene)
+    assert os.environ[env] == "nets"
     surface_backend.apply_for_scene(plain_scene)
     assert os.environ[env] == "dense"
 
