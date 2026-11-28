@@ -54,6 +54,11 @@ SAVED_IN_DEMOS = ("tsunami_parthenon",)
 # The Surface Nets backend is read from the environment when the solver is
 # created and a .blend cannot store it. Keep these in step with
 # tools/demos/nets_showcase.py (BACKEND_ENV / BACKEND).
+# Walls the offline render shows as clear glass but the viewport draws solid; seen from the
+# demo camera the front wall would hide the liquid. They stay colliders, drawn as wire.
+# Keep in step with tools/demos/nets_showcase.py (GLASS_WALLS).
+VIEWPORT_WIRE = {"nets_showcase": ("Nets Trough Front",)}
+
 DEMO_ENV = {"nets_showcase": {"FLUIDSIM_SURFACE_BACKEND": "nets"}}
 
 
@@ -172,6 +177,7 @@ def write_config(path: Path, *, demo: str, report: Path, profile: Path,
         "shading": shading,
         "camera_view": camera_view,
         "warp_path": str(warp_path or warp_site_for(profile)),
+        "viewport_wire": list(VIEWPORT_WIRE.get(demo, ())),
         "expected_env": DEMO_ENV.get(demo, {}),
     }, indent=2), encoding="utf-8")
 

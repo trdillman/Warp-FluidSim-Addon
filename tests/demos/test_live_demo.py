@@ -83,6 +83,10 @@ def test_warp_download_is_retried_and_leftovers_cleared(tmp_path, monkeypatch):
         ld.provision_warp(tmp_path / "w", attempts=2)
 
 
+def test_glass_walls_are_drawn_as_wire_so_the_liquid_shows():
+    assert ld.VIEWPORT_WIRE["nets_showcase"] == ns.GLASS_WALLS
+
+
 def test_nets_showcase_switches_the_surface_backend_on():
     assert ld.DEMO_ENV["nets_showcase"] == {ns.BACKEND_ENV: ns.BACKEND}
 
@@ -126,7 +130,7 @@ def test_boot_script_forces_live_realtime_playback_with_the_deck_on():
                    "cache_enabled = False", "deck_shown = True", "animation_play",
                    "addon_in_temp_profile", "live_stopped", "os.replace",
                    "SURFACE_NETS_AVAILABLE", "Live Simulation did not start",
-                   "pick_shading", "check_warp", "sys.path.insert(0, str(WARP_PATH))"):
+                   "pick_shading", "check_warp", "display_type", "sys.path.insert(0, str(WARP_PATH))"):
         assert needle in source, needle
 
 

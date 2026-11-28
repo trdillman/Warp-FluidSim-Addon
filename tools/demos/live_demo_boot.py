@@ -132,6 +132,14 @@ def prepare(window, area, region):
     status["frame_start"] = scene.frame_start
     status["frame_end"] = scene.frame_end
 
+    # Glass in the render, solid in the viewport: draw those colliders as wire so the liquid shows.
+    wired = []
+    for name in CONFIG["viewport_wire"]:
+        obj = bpy.data.objects.get(name)
+        if obj is not None:
+            obj.display_type = "WIRE"
+            wired.append(name)
+    status["viewport_wire"] = wired
     space = area.spaces.active
     space.shading.type = pick_shading(space, CONFIG["shading"])
     space.show_region_ui = True
