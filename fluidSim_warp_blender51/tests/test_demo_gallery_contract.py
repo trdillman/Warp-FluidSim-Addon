@@ -457,3 +457,25 @@ def test_the_backend_is_switched_only_after_the_demo_scene_is_imported():
     body = source[source.index("class FLUIDSIM_OT_load_demo"):]
     assert body.index("data_to.scenes = data_from.scenes") < body.index(
         "_apply_demo_surface_backend(demo)")
+
+
+def test_a_refused_admission_puts_the_previous_backend_back(monkeypatch):
+    surface_backend = demo_gallery.surface_backend
+    env = surface_backend.ENV_VAR
+    monkeypatch.delenv(env, raising=False)
+    monkeypatch.setattr(surface_backend, "_set_by_addon", False)
+    monkeypatch.setattr(surface_backend, "_previous", None)
+    surface_backend.apply_for_scene({surface_backend.SCENE_KEY: "nets"})
+    saved = surface_backend.snapshot()
+    surface_backend.apply_for_scene({})  # a plain scene starts to be admitted
+    assert env not in os.environ
+    surface_backend.restore(saved)  # ... and is refused
+    assert os.environ[env] == "nets"
+    surface_backend.apply_for_scene({})
+    assert env not in os.environ
+
+
+def test_reset_and_initialize_both_reapply_the_scene_backend():
+    source = (Path(demo_gallery.__file__).parent / "scene_bridge.py").read_text(encoding="utf-8")
+    assert source.count("surface_backend.apply_for_scene(scene)") == 2
+    assert source.count("surface_backend.restore(saved)") == 2

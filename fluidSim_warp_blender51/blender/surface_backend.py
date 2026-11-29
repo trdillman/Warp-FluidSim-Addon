@@ -35,6 +35,20 @@ def apply(wanted: str | None) -> None:
         _previous = None
 
 
+def snapshot() -> tuple:
+    """The variable's current state, to put back if an admission is refused."""
+    return (os.environ.get(ENV_VAR), _set_by_addon, _previous)
+
+
+def restore(state: tuple) -> None:
+    global _set_by_addon, _previous
+    value, _set_by_addon, _previous = state
+    if value is None:
+        os.environ.pop(ENV_VAR, None)
+    else:
+        os.environ[ENV_VAR] = value
+
+
 def apply_for_scene(scene) -> None:
     """Honor the backend a scene asks for; called when its solver is admitted."""
     try:
