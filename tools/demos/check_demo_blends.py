@@ -599,8 +599,14 @@ def check_nets_showcase(scene, ds):
     itself, with no environment help), the glass front wall is drawn as wire so the
     liquid shows, the pool is intact, and a few live frames publish a changing surface."""
     meta = load_meta("nets_showcase")
+    expected_sources = sorted(meta["source_objects"])
+    enabled_sources = sorted(
+        obj.name for obj in scene.objects
+        if obj.fluidsim.role == "SOURCE" and obj.fluidsim.enabled and not obj.hide_viewport
+    )
     checks = {
         "shipped_preset_is_draft": meta.get("preset") == "draft",
+        "enabled_sources_match_meta": bool(expected_sources) and enabled_sources == expected_sources,
         "voxel_matches_meta": bool(
             ds and abs(float(ds.voxel_size) - float(meta["voxel_size"])) < 1.0e-9),
         "narrow_band_off": bool(ds and not ds.narrow_band_enabled),
@@ -612,7 +618,7 @@ def check_nets_showcase(scene, ds):
         "uses_surface_nets": False,
         "particles_match_meta": False,
     }
-    report = {}
+    report = {"enabled_sources": enabled_sources, "expected_sources": expected_sources}
     try:
         from fluidSim_warp_blender51.blender.scene_bridge import session
 
