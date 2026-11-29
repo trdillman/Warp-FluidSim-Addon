@@ -152,7 +152,7 @@ def test_baseline_matches_upres_cove():
     assert uc.expected_particles() == pytest.approx(ns.BASELINE["particles"], rel=0.01)
 
 
-def test_no_shipped_demo_beats_the_baseline():
+def test_shipped_demo_resolution_matches_its_scope():
     best_cells = 0
     for path in glob.glob(os.path.join(REPO, "demos", "*", "meta.json")):
         with open(path, encoding="utf-8") as fh:
@@ -161,9 +161,14 @@ def test_no_shipped_demo_beats_the_baseline():
             continue
         lo, hi = meta["domain"]
         longest = max(hi_i - lo_i for lo_i, hi_i in zip(lo, hi, strict=True))
-        best_cells = max(best_cells, round(longest / meta["voxel_size"]))
-    # capillary_droplet is a 10 cm bar at 2 mm; everything shipped is coarser than
-    # the opt-in Upres Cove baseline.
+        cells = round(longest / meta["voxel_size"])
+        if os.path.basename(os.path.dirname(path)) == "nets_showcase":
+            assert meta["preset"] == ns.DRAFT
+            assert meta["voxel_size"] == ns.PRESETS[ns.DRAFT].voxel
+            assert cells == 300
+        else:
+            best_cells = max(best_cells, cells)
+    # The shipping Nets draft is the deliberate exception to the older ceiling.
     assert 0 < best_cells <= ns.BASELINE["longest_axis_cells"]
 
 
