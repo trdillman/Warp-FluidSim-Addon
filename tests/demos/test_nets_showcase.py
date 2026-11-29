@@ -363,3 +363,10 @@ def test_old_capture_is_invalidated_before_initialize_and_render_needs_a_manifes
     render = renderer.split("not os.path.exists(manifest)")[1]
     assert "raise SystemExit" in render.split("recorded = set")[0]
     assert "not in the last simulation's capture" in renderer
+
+
+def test_the_next_demo_build_does_not_inherit_the_nets_mesh_request():
+    source = open(os.path.join(REPO, "tools", "demos", "build_demo_scenes.py"),
+                  encoding="utf-8").read()
+    start = source.index("def fresh_scene")
+    assert 'del scene["fluidsim_surface_backend"]' in source[start:start + 2000]

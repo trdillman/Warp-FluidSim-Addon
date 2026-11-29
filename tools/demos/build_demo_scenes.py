@@ -121,6 +121,9 @@ def fresh_scene():
     # The scene datablock is intentionally reused, so reset the full pointer
     # group to RNA defaults before the next builder authors its settings.
     scene.property_unset("fluidsim")
+    # A scene-level mesh request (the Nets Showcase's) must not leak into the next demo.
+    if "fluidsim_surface_backend" in scene:
+        del scene["fluidsim_surface_backend"]
     # Operator deletion skips hidden objects. Demo playback seeds are hidden,
     # so leaving them behind silently injects one demo's particles into every
     # later scene built in the same Blender process.

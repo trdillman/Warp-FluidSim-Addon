@@ -448,8 +448,12 @@ def test_the_backend_follows_the_scene_when_the_artist_switches_back(monkeypatch
 
 
 def test_admitting_a_solver_applies_the_scene_backend():
-    source = (Path(demo_gallery.__file__).parent / "scene_bridge.py").read_text(encoding="utf-8")
-    assert "surface_backend.apply_for_scene(scene)" in source
+    """Admission owns solver configuration and its rollback, not the session wrapper."""
+    root = Path(demo_gallery.__file__).parent
+    admission = (root / "simulation_admission.py").read_text(encoding="utf-8")
+    assert "surface_backend.apply_for_scene(scene)" in admission
+    assert "surface_backend.restore(saved)" in admission
+    assert "surface_backend" not in (root / "scene_bridge.py").read_text(encoding="utf-8")
 
 
 def test_the_backend_is_switched_only_after_the_demo_scene_is_imported():
@@ -475,7 +479,7 @@ def test_a_refused_admission_puts_the_previous_backend_back(monkeypatch):
     assert env not in os.environ
 
 
-def test_reset_and_initialize_both_reapply_the_scene_backend():
-    source = (Path(demo_gallery.__file__).parent / "scene_bridge.py").read_text(encoding="utf-8")
-    assert source.count("surface_backend.apply_for_scene(scene)") == 2
-    assert source.count("surface_backend.restore(saved)") == 2
+def test_reset_and_initialize_both_go_through_the_backend_transaction():
+    source = (Path(demo_gallery.__file__).parent / "simulation_admission.py").read_text(
+        encoding="utf-8")
+    assert source.count("with self._scene_surface_backend(scene):") == 2

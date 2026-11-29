@@ -13,7 +13,6 @@ from types import SimpleNamespace
 import bpy
 
 from ..sim.effects.runtime import EffectExecutionError
-from . import surface_backend
 from .scene_access import (
     active_domain_settings,
     scene_get,
@@ -343,21 +342,13 @@ class Session:
         ``minimum_leaf_capacity`` sizes the solver for a checkpoint that holds
         more sparse leaves than the authored Leaf Capacity (it grew in a bake).
         """
-        # A refused admission keeps the previous solver, so it must keep that
-        # solver's mesh request too.
-        saved = surface_backend.snapshot()
-        surface_backend.apply_for_scene(scene)
-        try:
-            return self._admission().initialize(
-                scene, depsgraph=depsgraph,
-                ignore_memory_safeguard=ignore_memory_safeguard,
-                **({"frozen_input_state": frozen_input_state}
-                   if frozen_input_state is not None else {}),
-                **({"minimum_leaf_capacity": minimum_leaf_capacity}
-                   if minimum_leaf_capacity is not None else {}))
-        except BaseException:
-            surface_backend.restore(saved)
-            raise
+        return self._admission().initialize(
+            scene, depsgraph=depsgraph,
+            ignore_memory_safeguard=ignore_memory_safeguard,
+            **({"frozen_input_state": frozen_input_state}
+               if frozen_input_state is not None else {}),
+            **({"minimum_leaf_capacity": minimum_leaf_capacity}
+               if minimum_leaf_capacity is not None else {}))
 
     def owns_scene(self, scene):
         return bool(
@@ -600,13 +591,7 @@ class Session:
 
     def reset(self, scene, *, depsgraph=None):
         """Reset through the same coherent admission preflight."""
-        saved = surface_backend.snapshot()
-        surface_backend.apply_for_scene(scene)
-        try:
-            return self._admission().reset(scene, depsgraph=depsgraph)
-        except BaseException:
-            surface_backend.restore(saved)
-            raise
+        return self._admission().reset(scene, depsgraph=depsgraph)
 
 _SESSION = Session()
 ERROR_SCENE_KEY = "fluidsim_last_error"
