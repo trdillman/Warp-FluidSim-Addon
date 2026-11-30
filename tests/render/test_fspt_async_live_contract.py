@@ -2,7 +2,7 @@
 import importlib.util
 from collections import Counter, deque
 from pathlib import Path
-from threading import local
+from threading import Event, get_ident, local
 from types import SimpleNamespace
 
 import numpy as np
@@ -21,6 +21,109 @@ def harness():
 
 def scene():
     return SceneSnapshot(np.eye(3), [[0, 1, 2]], [0], (Material(kind="glass"),), (0, 0, 0), 1)
+
+
+def test_bounded_worker_never_waits_for_pending_audit_or_admits_unbounded_work():
+    module = harness()
+    assert hasattr(module, "GeometryAuditWorker"), "bounded independent audit worker missing"
+    entered, release = Event(), Event()
+    owner = get_ident()
+    def check(value):
+        assert get_ident() != owner
+        entered.set()
+        assert release.wait(5)
+        return value
+    worker = module.GeometryAuditWorker(check, max_bytes=10)
+    try:
+        assert worker.submit("first", 6, "audited")
+        assert entered.wait(5)
+        assert worker.poll() == {}
+        assert not worker.submit("second", 5, "too much memory")
+        assert worker.submit("second", 4, "second audit")
+        assert not worker.submit("third", 0, "too many jobs")
+        release.set()
+        worker.close()
+        assert worker.poll() == {"first": "audited", "second": "second audit"}
+        assert worker.reserved_bytes == 0
+        assert not worker.submit("closed", 1, None)
+    finally:
+        release.set()
+        worker.close()
+
+
+def test_worker_propagates_independent_geometry_mismatch():
+    module = harness()
+    assert hasattr(module, "checked_geometry_audit"), "worker geometry check missing"
+    snapshot = scene()
+    points, faces = np.array(snapshot.vertices), np.array(snapshot.triangles)
+    with pytest.raises(AssertionError, match="independent evaluated"):
+        module.checked_geometry_audit(snapshot, points + 1, faces, {})
+    receipt = module.checked_geometry_audit(snapshot, points, faces, {"source_generation": 3})
+    assert receipt["snapshot_digest"] == snapshot.digest
+    assert receipt["geometry_sha256"] == module.fluid_geometry(snapshot)[0]
+    assert receipt["source_generation"] == 3
+
+
+def test_worker_failure_is_not_a_missing_or_successful_receipt():
+    module = harness()
+    assert hasattr(module, "GeometryAuditWorker"), "bounded independent audit worker missing"
+    def broken(value):
+        raise AssertionError("independent geometry mismatch")
+    worker = module.GeometryAuditWorker(broken)
+    worker.submit("bad", 1, None)
+    worker.close()
+    with pytest.raises(AssertionError, match="independent geometry mismatch"):
+        worker.poll()
+
+
+def test_independent_read_owns_immutable_arrays_and_clears_blender_mesh(monkeypatch):
+    module = harness()
+    points, faces = np.eye(3, dtype=np.float32), np.array([[0, 1, 2]], dtype=np.int32)
+    class Collection:
+        def __init__(self, values):
+            self.values = values
+        def __len__(self):
+            return len(self.values)
+        def foreach_get(self, name, destination):
+            destination[:] = self.values.ravel()
+    mesh = SimpleNamespace(vertices=Collection(points), loop_triangles=Collection(faces),
+                           calc_loop_triangles=lambda: None)
+    cleared = []
+    evaluated = SimpleNamespace(matrix_world=np.eye(4), to_mesh=lambda **kwargs: mesh,
+                                to_mesh_clear=lambda: cleared.append(True))
+    surface = SimpleNamespace(evaluated_get=lambda graph: evaluated)
+    owned_points, owned_faces = module.independent_arrays(object(), surface, max_vertices=3, max_faces=1)
+    points[:] = 99
+    np.testing.assert_array_equal(owned_points, np.eye(3))
+    np.testing.assert_array_equal(owned_faces, [[0, 1, 2]])
+    with pytest.raises(ValueError):
+        owned_points.setflags(write=True)
+    assert cleared == [True]
+    with pytest.raises(AssertionError, match="reservation"):
+        module.independent_arrays(object(), surface, max_vertices=2, max_faces=1)
+    assert cleared == [True, True]
+
+
+def test_completed_worker_receipt_cannot_be_relabelled_for_another_snapshot():
+    module, snapshot = harness(), scene()
+    audit = module.checked_geometry_audit(snapshot, snapshot.vertices, snapshot.triangles, {})
+    audit["snapshot_digest"] = "foreign"
+    with pytest.raises(AssertionError, match="another immutable snapshot"):
+        module.join_geometry_audit(snapshot, {snapshot.digest: audit})
+
+
+def test_vertex_heavy_mesh_cannot_exceed_worker_copy_and_transform_budget():
+    module = harness()
+    assert hasattr(module, "audit_reservation"), "conservative transform peak reservation missing"
+    # A mesh with many loose vertices still transforms all its points. The
+    # float64 transform and float32 cast coexist with the snapshot and read.
+    snapshot = SimpleNamespace(vertices=SimpleNamespace(nbytes=5_000_000 * 12),
+                               triangles=np.array([[0, 1, 2]], dtype=np.int32))
+    worker = module.GeometryAuditWorker(lambda: None)
+    try:
+        assert not worker.available(module.audit_reservation(snapshot))
+    finally:
+        worker.close()
 
 
 def test_missing_independent_capture_receipt_rejects_an_owned_image():

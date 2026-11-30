@@ -16,6 +16,7 @@ import sys
 import time
 import traceback
 from collections import Counter, OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import local
 from unittest.mock import patch
@@ -28,6 +29,83 @@ reference = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(reference)
 
 
+class GeometryAuditWorker:
+    """Main-thread-owned bounded queue; workers receive no Blender objects."""
+
+    def __init__(self, check, max_bytes=256 * 1024 * 1024):
+        self.check = check
+        self.max_bytes = max_bytes
+        self.reserved_bytes = 0
+        self.jobs = {}
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="fspt-independent-audit")
+        self.closed = False
+
+    def available(self, size):
+        return (not self.closed and size >= 0 and len(self.jobs) < 2
+                and self.reserved_bytes + size <= self.max_bytes)
+
+    def submit(self, key, size, *payload):
+        if key in self.jobs or not self.available(size):
+            return False
+        future = self.executor.submit(self.check, *payload)
+        self.jobs[key] = future, size
+        self.reserved_bytes += size
+        return True
+
+    def poll(self):
+        completed = {}
+        for key, (future, size) in tuple(self.jobs.items()):
+            if future.done():
+                del self.jobs[key]
+                self.reserved_bytes -= size
+                completed[key] = future.result()  # Failed checks must remain fatal.
+        return completed
+
+    def close(self):
+        self.closed = True
+        self.executor.shutdown(wait=True, cancel_futures=False)
+
+
+def checked_geometry_audit(snapshot, points, faces, metadata):
+    """Only immutable CPU arrays and scalar metadata cross the worker boundary."""
+    geometry = reference.surface_digest(points, faces)
+    submitted, submitted_triangles = fluid_geometry(snapshot)
+    assert geometry == submitted, "Captured FSPT fluid differs from independent evaluated mesh read"
+    assert len(faces) == submitted_triangles
+    return dict(metadata, snapshot_digest=snapshot.digest, geometry_sha256=geometry,
+                submitted_geometry_sha256=submitted, evaluated_vertex_count=len(points),
+                evaluated_triangle_count=len(faces))
+
+
+def independent_arrays(depsgraph, surface, *, max_vertices, max_faces):
+    """Read and release evaluated Blender data on the calling main thread."""
+    evaluated = surface.evaluated_get(depsgraph)
+    mesh = evaluated.to_mesh(preserve_all_data_layers=False, depsgraph=depsgraph)
+    try:
+        mesh.calc_loop_triangles()
+        assert len(mesh.vertices) <= max_vertices and len(mesh.loop_triangles) <= max_faces, (
+            "Independent evaluated mesh exceeds audit reservation")
+        points = np.empty((len(mesh.vertices), 3), dtype=np.float32)
+        faces = np.empty((len(mesh.loop_triangles), 3), dtype=np.int32)
+        mesh.vertices.foreach_get("co", points.ravel())
+        mesh.loop_triangles.foreach_get("vertices", faces.ravel())
+        transform = np.asarray(evaluated.matrix_world, dtype=np.float64)
+        points = (points @ transform[:3, :3].T + transform[:3, 3]).astype(np.float32)
+        if np.linalg.det(transform[:3, :3]) < 0:
+            faces = faces[:, [0, 2, 1]]
+        # A bytes owner prevents even setflags(write=True) from mutating a job.
+        return tuple(np.frombuffer(a.tobytes(), dtype=a.dtype).reshape(a.shape) for a in (points, faces))
+    finally:
+        evaluated.to_mesh_clear()
+
+
+def audit_reservation(snapshot):
+    # Cover float64 transform temporaries, float32 cast, immutable copies,
+    # shared snapshot owners and triangle-expanded hashing scratch. This is
+    # an array budget, not a bound on Blender's mesh owner or process RSS.
+    return 128 * (snapshot.vertices.nbytes // 12) + 192 * len(snapshot.triangles)
+
+
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json-out", type=Path, required=True)
@@ -37,6 +115,8 @@ def arguments():
     parser.add_argument("--states", type=int, default=240)
     parser.add_argument("--soak-seconds", type=float, default=0)
     parser.add_argument("--deadline", type=float, default=900)
+    parser.add_argument("--audit-worker", action="store_true",
+                        help="Experimental bounded immutable-copy independent geometry audit")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if not 24 <= args.states <= 600 or not 0 <= args.soak_seconds <= 600 or not 0 < args.deadline <= 3600:
         parser.error("states must be 24..600, soak 0..600 seconds and deadline 0..3600 seconds")
@@ -55,7 +135,11 @@ def fluid_geometry(snapshot):
 def join_geometry_audit(snapshot, audits):
     audit = audits.get(snapshot.digest)
     assert audit is not None, "Presented snapshot has no independent evaluated-geometry capture audit"
-    actual, triangles = fluid_geometry(snapshot)
+    if "submitted_geometry_sha256" in audit:
+        assert audit["snapshot_digest"] == snapshot.digest, "Audit belongs to another immutable snapshot"
+        actual, triangles = audit["submitted_geometry_sha256"], audit["evaluated_triangle_count"]
+    else:
+        actual, triangles = fluid_geometry(snapshot)
     assert actual == audit["geometry_sha256"], "Presented fluid differs from independently audited evaluated geometry"
     assert triangles == audit["evaluated_triangle_count"], "Presented triangle count differs from capture audit"
     return audit
@@ -78,6 +162,8 @@ class AsyncLiveAcceptance(reference.LiveAcceptance):
         super().__init__(bpy, base, args)
         self.audits = OrderedDict()
         self.audit_count = 0
+        self.audit_worker = GeometryAuditWorker(checked_geometry_audit) if getattr(args, "audit_worker", False) else None
+        self.audit_worker_drops = 0
         self.guards = []
         self.callback = local()
         self.boundary_counts = Counter()
@@ -96,6 +182,7 @@ class AsyncLiveAcceptance(reference.LiveAcceptance):
                            requested_soak_seconds=self.args.soak_seconds,
                            proof_boundary="independent evaluated geometry at capture joined to completed draw",
                            performance_scope="instrumented functional proof; authoritative solver-ready age unmeasured")
+        self.report["audit_mode"] = "bounded-worker-experiment" if self.audit_worker else "synchronous-reference"
         self.report["demo"]["authored_frame_end"] = int(self.scene.frame_end)
         # Extend only this private fixture's playback range to avoid an
         # unintended timeline rewind during the long ordinary-playback gate.
@@ -140,6 +227,28 @@ class AsyncLiveAcceptance(reference.LiveAcceptance):
         session = self.bridge.session()
         assert session.owns_scene(scene) and session.surface_epoch == stamp.epoch
         surface = self.output.output_object(scene, self.output.SURFACE_NAME, ensure=False)
+        if self.audit_worker is not None:
+            self.collect_audits()
+            if snapshot.digest in self.audits or snapshot.digest in self.audit_worker.jobs:
+                return
+            # Conservative reservation includes immutable owners and digest
+            # gather/sort buffers. Do not read Blender arrays when saturated.
+            reserved = audit_reservation(snapshot)
+            if not self.audit_worker.available(reserved):
+                self.audit_worker_drops += 1
+                return
+            points, faces = independent_arrays(depsgraph, surface, max_vertices=len(snapshot.vertices),
+                                              max_faces=len(snapshot.triangles))
+            assert len(faces) == stamp.triangle_count
+            # Recheck after extraction; no Blender or solver owner reaches the worker.
+            assert self.surface.current_surface_publication(scene) == stamp
+            solver = session.solver
+            metadata = {"captured_at_observer": time.monotonic(), "source_generation": stamp.generation,
+                        "source_epoch": stamp.epoch, "source_scene": stamp.scene_token,
+                        "solver_frame_at_capture": int(solver.frame),
+                        "state_revision_at_capture": int(solver.liquid_state_revision)}
+            assert self.audit_worker.submit(snapshot.digest, reserved, snapshot, points, faces, metadata)
+            return
         geometry, vertices, triangles = reference._evaluated_geometry(depsgraph, surface)
         submitted, submitted_triangles = fluid_geometry(snapshot)
         assert geometry == submitted, "Captured FSPT fluid differs from independent evaluated mesh read"
@@ -158,6 +267,14 @@ class AsyncLiveAcceptance(reference.LiveAcceptance):
             self.audit_count += 1
         while len(self.audits) > 64:
             self.audits.popitem(last=False)
+
+    def collect_audits(self):
+        if self.audit_worker is not None:
+            completed = self.audit_worker.poll()
+            self.audits.update(completed)
+            self.audit_count += len(completed)
+            while len(self.audits) > 64:
+                self.audits.popitem(last=False)
 
     def observe_draw(self):
         original = self.engine.FSPTRenderEngine.view_draw
@@ -205,6 +322,10 @@ class AsyncLiveAcceptance(reference.LiveAcceptance):
             return None
         assert len(frame.publications) == 1 and snapshot.publications == frame.publications
         stamp = frame.publications[0]
+        self.collect_audits()
+        if self.audit_worker is not None and snapshot.digest not in self.audits:
+            self.drop("independent_audit_pending_or_dropped")
+            return None
         audit = join_geometry_audit(snapshot, self.audits)
         assert (audit["source_generation"], audit["source_epoch"], audit["source_scene"]) == (
             stamp.generation, stamp.epoch, stamp.scene_token)
@@ -257,7 +378,11 @@ class AsyncLiveAcceptance(reference.LiveAcceptance):
             return result
 
     def diagnostic(self):
+        self.collect_audits()
         self.report["capture_audit_count"] = self.audit_count
+        self.report["audit_worker_drops"] = self.audit_worker_drops
+        if self.audit_worker is not None:
+            self.report["audit_worker_reserved_bytes"] = self.audit_worker.reserved_bytes
         self.report["async_boundary_calls"] = dict(self.boundary_counts)
         super().diagnostic()
 
@@ -273,6 +398,9 @@ class AsyncLiveAcceptance(reference.LiveAcceptance):
             return
         self.report["capture_audit_count"] = self.audit_count
         self.report["async_boundary_calls"] = dict(self.boundary_counts)
+        if self.audit_worker is not None:
+            self.audit_worker.close()
+            self.collect_audits()
         for guard in reversed(self.guards):
             guard.stop()
         self.draw_spy.stop()
