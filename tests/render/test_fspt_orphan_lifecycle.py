@@ -113,3 +113,58 @@ def test_lifecycle_recovery_of_a_still_live_engine_finishes_engine_cleanup(adapt
     assert not a.module._COORDINATOR.retirement_failures
     a.engine.view_update(a.context, a.graph)
     assert a.engine._view.request is not None and not a.engine._view.closed
+
+
+@pytest.mark.parametrize('boundary', ['history', 'unregister'])
+@pytest.mark.parametrize('failed_retirement', [False, True])
+def test_removed_rna_engine_cannot_hide_pending_device_owner(adapter, monkeypatch, boundary, failed_retirement):  # noqa: F811
+    import numpy as np
+    from test_fspt_viewport import PendingBackend
+
+    from fluidSim_warp_blender51.fspt.contracts import CameraSnapshot
+    from fluidSim_warp_blender51.fspt.scheduler import DeviceArbiter
+    from fluidSim_warp_blender51.fspt.viewport import ViewportState, ViewRequest
+
+    a = adapter
+    _optional_runtime(a, monkeypatch, enabled=lambda: False)
+    arbiter = DeviceArbiter()
+    backend = PendingBackend('cuda:0', arbiter)
+    view = ViewportState(a.module._COORDINATOR, lambda _: backend)
+    view.request_update(ViewRequest(CameraSnapshot(np.eye(4)), 4, 3, 1, 6, 31, 'cuda:0'))
+    assert view.capture(lambda: a.snapshot)
+    assert view.tick(lambda _: True) == 'submitted'
+    assert arbiter._active is not None
+    arbiter.try_acquire(view._capture_owner)
+    arbiter.try_acquire(backend.owner)
+
+    class RemovedEngine:
+        @property
+        def _view(self):
+            raise ReferenceError('StructRNA of type FSPTRenderEngine has been removed')
+        def close(self):
+            self._view.close()
+
+    removed = RemovedEngine()
+    a.module._ENGINES.add(removed)
+    original_close = backend.close
+    state = {'blocked': failed_retirement}
+    def close():
+        if state['blocked']:
+            raise RuntimeError('CUDA retirement remains unproven')
+        original_close()
+    monkeypatch.setattr(backend, 'close', close)
+    cleanup = a.module._on_fspt_view_history_pre if boundary == 'history' else a.module.unregister
+    try:
+        cleanup()
+        if failed_retirement:
+            assert arbiter._active is not None and view.backend is backend
+            assert view in a.module._COORDINATOR.retirement_failures
+            state['blocked'] = False
+            cleanup()
+        assert backend.closed and not backend.pending and view.backend is None
+        assert arbiter._active is None and not arbiter._viewport_waiters and not arbiter._final_waiters
+        assert view not in a.module._COORDINATOR.views
+        assert view not in a.module._COORDINATOR.retirement_failures
+    finally:
+        state['blocked'] = False
+        view.close()

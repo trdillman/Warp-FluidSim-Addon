@@ -182,19 +182,32 @@ def viewport_observations():
 
 
 def _retire_failed_views():
-    """Retry strong orphan owners at an explicit main-thread lifecycle boundary."""
-    for view in tuple(_COORDINATOR.retirement_failures):
+    """Retire independent view owners even after Blender removes engine RNA."""
+    remaining = set(_COORDINATOR.views) | _COORDINATOR.retirement_failures
+    for view in tuple(remaining):
         try:
-            owner = next((engine for engine in tuple(_ENGINES)
-                          if getattr(engine, '_view', None) is view), None)
+            owner = None
+            for engine in tuple(_ENGINES):
+                try:
+                    if getattr(engine, '_view', None) is view:
+                        owner = engine
+                        break
+                except ReferenceError:
+                    # Invalid RNA may make even Python attributes inaccessible.
+                    # The coordinator still owns the independent GPU state.
+                    continue
             if owner is None:
-                view.retire_backend()
+                view.close()
             else:
                 # Finish the enclosing engine cleanup as well; a recovered
                 # live engine must not retain a permanently closed view.
-                owner.close()
+                try:
+                    owner.close()
+                except ReferenceError:
+                    view.close()
         except Exception as exc:
-            # retire_backend keeps this view registered and strongly owned.
+            if view.backend is not None:
+                _COORDINATOR.retirement_failures.add(view)
             # An independent failed device must not prevent other retirement.
             print(f"FSPT retained viewport retirement failed: {exc}")
 
