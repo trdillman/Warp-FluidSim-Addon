@@ -1,0 +1,85 @@
+{
+  "status": "FINISHED",
+  "scope": "instrumented diagnostic only",
+  "source_sha": "35763d1d8d58130ca27fb0f1a8b152babaf14f04",
+  "command": [
+    "C:\\Users\\Tyler\\AppData\\Local\\blender-gate\\bin\\bgate.exe",
+    "run",
+    "--class",
+    "exclusive",
+    "--local",
+    "--session",
+    "codex:6b0d32ea",
+    "--wait",
+    "600",
+    "--max-seconds",
+    "1230",
+    "--owner",
+    "FluidSim FSPT",
+    "--label",
+    "FluidSim FSPT source-frozen soak-tail diagnostic 35763d1d",
+    "--report",
+    "E:\\Codex\\FluidSim-FSPT-20261130\\diagnostic-35763d1d\\lease.json",
+    "--blender",
+    "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+    "--",
+    "--python-use-system-env",
+    "--factory-startup",
+    "--python-exit-code",
+    "1",
+    "--python",
+    "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\artifacts\\fspt-p0\\presentation-timing-followup-20261129T2205380237Z\\trace_live_timing.py",
+    "--",
+    "--json-out",
+    "E:\\Codex\\FluidSim-FSPT-20261130\\diagnostic-35763d1d\\acceptance.json",
+    "--addon-root",
+    "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125",
+    "--blend",
+    "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\demos\\dam_break.blend",
+    "--states",
+    "240",
+    "--soak-seconds",
+    "600",
+    "--deadline",
+    "1200"
+  ],
+  "runtime": {
+    "blender": {
+      "path": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+      "sha256": "0060916d6921eb4d46c57254609d805a2ea711917399051391a52ba14beb6327"
+    },
+    "python": {
+      "path": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\5.2\\python\\bin\\python.exe",
+      "sha256": "7d984ee02e70c22f04d5e26f1328865d75a5da14b677890896a294f35815d37a"
+    },
+    "wheel": {
+      "path": "C:\\Users\\Tyler\\Documents\\FluidSim-Warp119-gate-20261103-env\\wheel\\warp_lang-1.19.0-py3-none-win_amd64.whl",
+      "sha256": "bb4865dde4c2ae916d3d2a4e20ed1cd406e1d0a76ae722c3c574a9d43385c4d9"
+    },
+    "site": "C:\\Users\\Tyler\\Documents\\FluidSim-Warp119-gate-20261103-env\\site",
+    "deps": "C:\\Users\\Tyler\\Documents\\Codex\\2026-11-06\\resolve-and-merge-all-prs-across\\work\\daily-20261117\\fluid65-cpu\\deps",
+    "session": "agent:fspt-p2-20261126"
+  },
+  "controller_pid": 15172,
+  "started_at": "2026-11-30T08:31:59.492963+00:00",
+  "entry_sha256": "94b7adc40b1bdda1e02bb63dd80e88b413e45e15bc0a918c9ba609fc73753851",
+  "retained_probe_sha256": "bc2b285d500b94fe4eba3ceb1b299bf0bc94808b530c8130a42e0daadfc20b82",
+  "private_profile": {
+    "BLENDER_USER_CONFIG": "E:\\Codex\\FluidSim-FSPT-20261130\\diagnostic-35763d1d\\profile\\config",
+    "BLENDER_USER_SCRIPTS": "E:\\Codex\\FluidSim-FSPT-20261130\\diagnostic-35763d1d\\profile\\scripts",
+    "BLENDER_USER_EXTENSIONS": "E:\\Codex\\FluidSim-FSPT-20261130\\diagnostic-35763d1d\\profile\\extensions",
+    "BLENDER_USER_DATAFILES": "E:\\Codex\\FluidSim-FSPT-20261130\\diagnostic-35763d1d\\profile\\datafiles"
+  },
+  "bgate_pid": 38188,
+  "heartbeat": "2026-11-30T08:43:08.383067+00:00",
+  "returncode": 75,
+  "unchanged_inputs": true,
+  "records": {
+    "ownership.json": "848d7246b85fb660762de759098280a0659b4fe020c0a02fe347b72bf56b5beb",
+    "source-after.json": "0530062735209af1ac0846f47693b2822d9c9657337f05e1fd8b896ce238cd7b",
+    "source-before.json": "0530062735209af1ac0846f47693b2822d9c9657337f05e1fd8b896ce238cd7b",
+    "stderr.log": "daa71082ae97d1f1e3a81296bc2deaa6d070dcdc75d000e4fc12899f6cf3371a",
+    "stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "finished_at": "2026-11-30T08:43:20.701367+00:00"
+}

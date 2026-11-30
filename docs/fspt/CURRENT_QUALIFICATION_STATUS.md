@@ -1,5 +1,18 @@
 # FSPT qualification status
 
+**30 November 2026 continuation:** native source `84c48b05` repairs deferred
+evaluated capture recovery and is preserved on the existing experimental
+branch. Windows focused CPU checks passed 505/505; Linux host checks passed
+4,677 with 66 skips and 377 CUDA/Blender deselections, plus the final 503-test
+focused run (two Windows-specific skips). New provisional split packages and
+two fresh Windows CPU-only install/uninstall smokes passed. An immutable native
+soak diagnostic timed out before exclusive admission (exit 75); sustained Live
+is still unresolved. The normal production attempt also ended before admission
+(exit 75 after 300 seconds, no child gate result).
+[Current continuation, exact identities and open gates](SESSION_20261130.md).
+
+## Historical checkpoint — 28 November
+
 **2026-11-28 08:37 UTC checkpoint.** P0/M0 is complete. Current Windows source
 `ce6afc9a` contains the presentation scheduling fix. Its targeted CPU render
 suite and provisional package checks passed. Both successor GUI lanes stopped

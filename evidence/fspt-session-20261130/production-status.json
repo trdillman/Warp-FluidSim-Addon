@@ -1,0 +1,14 @@
+{
+  "status": "FAILED",
+  "started_at": "2026-11-30T08:49:05.193786+00:00",
+  "head": "84c48b057eac246183db81fa169fbf86d3c9e68e",
+  "owner_pid": 61308,
+  "scope_pid": 61308,
+  "session": "agent:fspt-continue-20261128",
+  "deadline_utc": "2026-11-30T10:49:05.056277+00:00",
+  "output": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\artifacts\\fspt-p0\\exclusive-production\\84c48b057e-20261130T084905192772Z",
+  "gate_result": null,
+  "heartbeat_utc": "2026-11-30T08:54:05.748907+00:00",
+  "error": "Traceback (most recent call last):\n  File \"C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\artifacts\\fspt-p0\\run_exclusive_full_gate_session.py\", line 96, in main\n    acquired = cli(['acquire', '--class', 'exclusive', '--holder-pid', str(os.getpid()),\n                    '--scope-pid', str(os.getpid()), '--session', SESSION,\n                    '--ttl', '600', '--wait', str(wait), '--max-seconds', str(min(7200, remaining - wait)),\n                    '--owner', 'FluidSim FSPT', '--label', 'FSPT full normal production qualification'],\n                   'lease-acquire', wait + 30)\n  File \"C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\artifacts\\fspt-p0\\run_exclusive_full_gate_session.py\", line 60, in cli\n    raise RuntimeError(f'bgate {arguments[0]} returned {result.returncode}; retained {name}')\nRuntimeError: bgate acquire returned 75; retained lease-acquire\n",
+  "finished_at": "2026-11-30T08:54:05.748897+00:00"
+}

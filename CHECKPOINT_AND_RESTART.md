@@ -1,5 +1,17 @@
 # FluidSim FSPT checkpoint and restart
 
+## Current continuation — 30 November 2026
+
+Continue from native implementation `84c48b057eac246183db81fa169fbf86d3c9e68e`
+on the same experimental branch and worktree. It repairs transient evaluated
+capture recovery, with 505 Windows CPU checks and new provisional packages.
+P0 remains complete; sustained Live and the full production gate remain open.
+[Exact current results and restart boundaries](docs/fspt/SESSION_20261130.md)
+include the source/verifier fingerprints, package hashes and retained native
+evidence at `E:/Codex/FluidSim-FSPT-20261130/`.
+
+## Historical checkpoint — 28 November 2026
+
 This staged record describes the verified Windows source and the evidence available at 08:37 UTC on November 28, 2026. The documents are separate from the tested checkout.
 
 | Item | Bound state |

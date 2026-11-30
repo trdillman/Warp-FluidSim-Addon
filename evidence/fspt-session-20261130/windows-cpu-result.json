@@ -1,0 +1,25 @@
+{
+  "status": "VERIFIED",
+  "returncode": 0,
+  "scope": "Windows CPU source snapshot; no Blender/CUDA or installed qualification",
+  "command": [
+    "C:\\Program Files\\Blender Foundation\\Blender 5.2\\5.2\\python\\bin\\python.exe",
+    "-B",
+    "-m",
+    "pytest",
+    "-q",
+    "-rs",
+    "-m",
+    "not cuda and not blender",
+    "-p",
+    "no:cacheprovider",
+    "tests/render",
+    "tests/gate/test_fspt_report_gate.py",
+    "tests/gate/test_fspt_evidence.py",
+    "tests/gate/test_fspt_device_viewport_verifier.py"
+  ],
+  "source_manifest_sha256": "67f026beeb44275fcf80815f6486081f95e42ea5ac96da14799e28d465bb84cc",
+  "stdout_sha256": "214bc646dc90859d8b35c7564f1af9de337f745feca22f143b21fe657501e652",
+  "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "finished_at": "2026-11-30T08:39:29.049018+00:00"
+}

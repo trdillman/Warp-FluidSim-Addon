@@ -1,0 +1,11 @@
+{
+  "blender_archive_sha256": "2d184b626c001692c362291911293b6a297179d618d95e9e9192c3a80318adc4",
+  "blender_download_url": "https://download.blender.org/release/Blender5.2/blender-5.2.0-windows-x64.zip",
+  "blender_executable_sha256": "0060916d6921eb4d46c57254609d805a2ea711917399051391a52ba14beb6327",
+  "bundled_python_sha256": "7d984ee02e70c22f04d5e26f1328865d75a5da14b677890896a294f35815d37a",
+  "git_head": "84c48b057eac246183db81fa169fbf86d3c9e68e",
+  "observations_path": "E:\\Codex\\FluidSim-FSPT-20261130\\independent-input-observations-84c48b05.json",
+  "reviewed_at_utc": "2026-11-30T08:46:38.445336+00:00",
+  "reviewed_by": "Independent Codex review agent /root/review_capture_recovery: reviewed evaluated-capture recovery and recovered acceptance changes; independently verified native successor HEAD, clean relevant source/verifier inputs, frozen fingerprints, candidate changed-file hashes, retained official Blender archive/checksum and installed/archive-member executable/Python hashes. Input/distribution scope only; no runtime observation or production acceptance claim.",
+  "verifier_fingerprint": "f2eef39d6194684988b24822c8c4508c6b254f3921a4e28b7cfa195f29571166"
+}

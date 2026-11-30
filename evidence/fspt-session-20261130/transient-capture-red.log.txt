@@ -1,0 +1,70 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_ test_unavailable_evaluated_capture_retries_without_a_publication_notification[False] _
+
+adapter = namespace(module=<module 'fluidSim_warp_blender51.blender.fspt_engine' from '/workspace/fluidsim/fluidSim_warp_blender.../workspace/fluidsim/fluidSim_warp_blender51/blender/fspt_scene.py'>, timers={<function _pump_views at 0x7f8ed3d9ff60>})
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f8ed3d82d50>
+device_fallback = False
+
+    @pytest.mark.parametrize("device_fallback", [False, True])
+    def test_unavailable_evaluated_capture_retries_without_a_publication_notification(
+            adapter, monkeypatch, device_fallback):
+        a = adapter
+        _present(a)
+        a.engine.view_draw(a.context, a.graph)
+        assert a.engine._texture is not None
+        view = a.engine._view
+        view.invalidate(surface_only=True)
+        # Both the ordinary route and the device broker's evaluated fallback use
+        # this capture seam. A temporarily unavailable publication is not fatal.
+        if device_fallback:
+            a.engine._device_subscription_key = (1, 2, "cuda:0")
+            monkeypatch.setattr(a.engine, "_update_device_demand", lambda *_: None)
+            _optional_runtime(a, monkeypatch, poll=lambda *_: None,
+                              device_resources=lambda *_: SimpleNamespace(
+                                  broker=SimpleNamespace(ready_mode="EVALUATED")))
+        def unavailable(*args, **kwargs):
+            raise a.bridge.SurfaceNotReadyError("Fluid surface has no eligible publication")
+        monkeypatch.setattr(a.extraction, "extract_scene", unavailable)
+        a.engine.view_update(a.context, a.graph)
+>       assert not view.error and view.needs_tick and view.dirty
+E       AssertionError: assert (not 'SurfaceNotReadyError: Fluid surface has no eligible publication')
+E        +  where 'SurfaceNotReadyError: Fluid surface has no eligible publication' = <fluidSim_warp_blender51.fspt.viewport.ViewportState object at 0x7f8ed3daf0e0>.error
+
+tests/render/test_fspt_engine_boundary.py:374: AssertionError
+_ test_unavailable_evaluated_capture_retries_without_a_publication_notification[True] _
+
+adapter = namespace(module=<module 'fluidSim_warp_blender51.blender.fspt_engine' from '/workspace/fluidsim/fluidSim_warp_blender.../workspace/fluidsim/fluidSim_warp_blender51/blender/fspt_scene.py'>, timers={<function _pump_views at 0x7f8ed3c811c0>})
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f8ed3dac230>
+device_fallback = True
+
+    @pytest.mark.parametrize("device_fallback", [False, True])
+    def test_unavailable_evaluated_capture_retries_without_a_publication_notification(
+            adapter, monkeypatch, device_fallback):
+        a = adapter
+        _present(a)
+        a.engine.view_draw(a.context, a.graph)
+        assert a.engine._texture is not None
+        view = a.engine._view
+        view.invalidate(surface_only=True)
+        # Both the ordinary route and the device broker's evaluated fallback use
+        # this capture seam. A temporarily unavailable publication is not fatal.
+        if device_fallback:
+            a.engine._device_subscription_key = (1, 2, "cuda:0")
+            monkeypatch.setattr(a.engine, "_update_device_demand", lambda *_: None)
+            _optional_runtime(a, monkeypatch, poll=lambda *_: None,
+                              device_resources=lambda *_: SimpleNamespace(
+                                  broker=SimpleNamespace(ready_mode="EVALUATED")))
+        def unavailable(*args, **kwargs):
+            raise a.bridge.SurfaceNotReadyError("Fluid surface has no eligible publication")
+        monkeypatch.setattr(a.extraction, "extract_scene", unavailable)
+        a.engine.view_update(a.context, a.graph)
+>       assert not view.error and view.needs_tick and view.dirty
+E       AssertionError: assert (not 'SurfaceNotReadyError: Fluid surface has no eligible publication')
+E        +  where 'SurfaceNotReadyError: Fluid surface has no eligible publication' = <fluidSim_warp_blender51.fspt.viewport.ViewportState object at 0x7f8ed3dd1ac0>.error
+
+tests/render/test_fspt_engine_boundary.py:374: AssertionError
+=========================== short test summary info ============================
+FAILED tests/render/test_fspt_engine_boundary.py::test_unavailable_evaluated_capture_retries_without_a_publication_notification[False]
+FAILED tests/render/test_fspt_engine_boundary.py::test_unavailable_evaluated_capture_retries_without_a_publication_notification[True]
+2 failed, 34 deselected in 0.58s

@@ -1,0 +1,668 @@
+{
+  "archives": {
+    "linux-x64": {
+      "demo_sha256": {
+        "buoyancy_ladder": "e10fbff3fb2fff4ef7936bcad0fa2d02a549f01668d2ba47cf47c26c2515a267",
+        "capillary_droplet": "9d1ac1c09a6f0865fe0edc196db4a859c4b8ce1d31a8aef4a5472b30a3161af8",
+        "chromatic_vortex": "678c3851daa79d3743b5e1cebf050abba81dbf3f20a94b8697f8db40b30eab0c",
+        "crown_splash": "f3ee4e00dbcbf003fab15733c8494b4f7932bd1e68d21b7ce3dd58af4f6f46d4",
+        "dam_break": "05e1918423e48fdf22ea702ff5ca2db1c8f7464be865619d382ad5d8118b92f8",
+        "deep_plunge": "6a644fc0744206ae63e72db689f5c94bca46acec5db41ada13cccd0ef69c4840",
+        "paddle_stir": "fa0521b10fa6b0e029ab60e0c2ddcb08ff5f8d7cde9c7c536eea8edf7bb022c3",
+        "viscosity_race": "6319784fc17221a237ddf4b1c6f0e39a98055cd6a444cad1123625d4ac1eeb67",
+        "water_wheel": "9fb9b0ff5fa44b95423ae93c8c9a9e459b2bc8a6c11ddb0388523c3ea08a6c49"
+      },
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\archives\\fluidsim_warp-4.1.0-linux_x64.zip",
+      "platform": "linux-x64",
+      "python_members": 202,
+      "runtime_dependency": "user-install",
+      "sha256": "de404bc4aa74a17b2961761cbd25e0cca054daaafc62bacf67f2828772eabd5d",
+      "size": 8483401
+    },
+    "windows-x64": {
+      "demo_sha256": {
+        "buoyancy_ladder": "e10fbff3fb2fff4ef7936bcad0fa2d02a549f01668d2ba47cf47c26c2515a267",
+        "capillary_droplet": "9d1ac1c09a6f0865fe0edc196db4a859c4b8ce1d31a8aef4a5472b30a3161af8",
+        "chromatic_vortex": "678c3851daa79d3743b5e1cebf050abba81dbf3f20a94b8697f8db40b30eab0c",
+        "crown_splash": "f3ee4e00dbcbf003fab15733c8494b4f7932bd1e68d21b7ce3dd58af4f6f46d4",
+        "dam_break": "05e1918423e48fdf22ea702ff5ca2db1c8f7464be865619d382ad5d8118b92f8",
+        "deep_plunge": "6a644fc0744206ae63e72db689f5c94bca46acec5db41ada13cccd0ef69c4840",
+        "paddle_stir": "fa0521b10fa6b0e029ab60e0c2ddcb08ff5f8d7cde9c7c536eea8edf7bb022c3",
+        "viscosity_race": "6319784fc17221a237ddf4b1c6f0e39a98055cd6a444cad1123625d4ac1eeb67",
+        "water_wheel": "9fb9b0ff5fa44b95423ae93c8c9a9e459b2bc8a6c11ddb0388523c3ea08a6c49"
+      },
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\archives\\fluidsim_warp-4.1.0-windows_x64.zip",
+      "platform": "windows-x64",
+      "python_members": 202,
+      "runtime_dependency": "user-install",
+      "sha256": "fa62a4daea58972edcd7a29414fe1571ac08672bafd8e341f406657fee4d4458",
+      "size": 8483399
+    }
+  },
+  "blender_sha256": "0060916d6921eb4d46c57254609d805a2ea711917399051391a52ba14beb6327",
+  "broker_label": "FSPT provisional package af00f1f5bc7645028862a00b709f0971",
+  "broker_receipts": [
+    {
+      "adopted": false,
+      "argv": [
+        "--factory-startup",
+        "--background",
+        "--offline-mode",
+        "--command",
+        "extension",
+        "validate",
+        "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\fluidSim_warp_blender51"
+      ],
+      "cls": "shared",
+      "contamination": [],
+      "created": 1796028372.7115316,
+      "cwd": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\fluidSim_warp_blender51",
+      "detached": false,
+      "end_reason": "",
+      "ended": 1796028375.3512962,
+      "exe": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+      "exit_code": 0,
+      "expires": null,
+      "gpu_samples": 0,
+      "granted": 1796028372.7116585,
+      "heartbeat": 1796028372.7115316,
+      "held": false,
+      "id": "1ae85d41a436",
+      "idle": false,
+      "job": "",
+      "label": "FSPT provisional package af00f1f5bc7645028862a00b709f0971",
+      "last_active": 1796028372.7116585,
+      "launcher": [],
+      "local_reason": "Offload is disabled for this run.",
+      "logs": [
+        "C:\\Users\\Tyler\\AppData\\Local\\blender-gate\\logs\\codex-6b0d32ea\\20261130-034613-1ae85d41a436.log"
+      ],
+      "max_seconds": 300.0,
+      "movable": false,
+      "move_to": "",
+      "owner": "FluidSim FSPT",
+      "owner_ctime": 134405019720691140,
+      "owner_pid": 55260,
+      "pids": [
+        [
+          50736,
+          134405019734840325
+        ]
+      ],
+      "preemptible": false,
+      "priority": 0,
+      "profile": {
+        "BLENDER_USER_CONFIG": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\temp\\fluidsim-package-profile-wmgjnvkp\\config",
+        "BLENDER_USER_DATAFILES": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\temp\\fluidsim-package-profile-wmgjnvkp\\datafiles",
+        "BLENDER_USER_EXTENSIONS": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\temp\\fluidsim-package-profile-wmgjnvkp\\extensions",
+        "BLENDER_USER_SCRIPTS": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\temp\\fluidsim-package-profile-wmgjnvkp\\scripts"
+      },
+      "restart": false,
+      "restarts": 0,
+      "run_seconds": 2.64,
+      "scope_ctime": null,
+      "scope_pid": null,
+      "seq": 708,
+      "session": "codex:6b0d32ea",
+      "session_cwd": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\fluidSim_warp_blender51",
+      "session_home": "C:\\Users\\Tyler\\.codex",
+      "state": "released",
+      "suspended_by": null,
+      "ttl": null,
+      "wait_seconds": 0.0
+    },
+    {
+      "adopted": false,
+      "argv": [
+        "--factory-startup",
+        "--background",
+        "--offline-mode",
+        "--command",
+        "extension",
+        "build",
+        "--split-platforms",
+        "--source-dir",
+        "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\fluidSim_warp_blender51",
+        "--output-dir",
+        "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\archives",
+        "--verbose"
+      ],
+      "cls": "shared",
+      "contamination": [],
+      "created": 1796028376.0047357,
+      "cwd": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\fluidSim_warp_blender51",
+      "detached": false,
+      "end_reason": "",
+      "ended": 1796028379.3769605,
+      "exe": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+      "exit_code": 0,
+      "expires": null,
+      "gpu_samples": 0,
+      "granted": 1796028376.004839,
+      "heartbeat": 1796028376.0047357,
+      "held": false,
+      "id": "a26584f35acc",
+      "idle": false,
+      "job": "",
+      "label": "FSPT provisional package af00f1f5bc7645028862a00b709f0971",
+      "last_active": 1796028377.6347969,
+      "launcher": [],
+      "local_reason": "Offload is disabled for this run.",
+      "logs": [
+        "C:\\Users\\Tyler\\AppData\\Local\\blender-gate\\logs\\codex-6b0d32ea\\20261130-034616-a26584f35acc.log"
+      ],
+      "max_seconds": 300.0,
+      "movable": false,
+      "move_to": "",
+      "owner": "FluidSim FSPT",
+      "owner_ctime": 134405019754382146,
+      "owner_pid": 56944,
+      "pids": [
+        [
+          64820,
+          134405019766025259
+        ]
+      ],
+      "preemptible": false,
+      "priority": 0,
+      "profile": {
+        "BLENDER_USER_CONFIG": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\temp\\fluidsim-package-profile-wmgjnvkp\\config",
+        "BLENDER_USER_DATAFILES": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\temp\\fluidsim-package-profile-wmgjnvkp\\datafiles",
+        "BLENDER_USER_EXTENSIONS": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\temp\\fluidsim-package-profile-wmgjnvkp\\extensions",
+        "BLENDER_USER_SCRIPTS": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\temp\\fluidsim-package-profile-wmgjnvkp\\scripts"
+      },
+      "restart": false,
+      "restarts": 0,
+      "run_seconds": 3.372,
+      "scope_ctime": null,
+      "scope_pid": null,
+      "seq": 709,
+      "session": "codex:6b0d32ea",
+      "session_cwd": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\fluidSim_warp_blender51",
+      "session_home": "C:\\Users\\Tyler\\.codex",
+      "state": "released",
+      "suspended_by": null,
+      "ttl": null,
+      "wait_seconds": 0.0
+    },
+    {
+      "adopted": false,
+      "argv": [
+        "--command",
+        "extension",
+        "repo-add",
+        "fluidsim_ci",
+        "--name",
+        "FluidSim CI",
+        "--directory",
+        "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo",
+        "--clear-all"
+      ],
+      "cls": "shared",
+      "contamination": [],
+      "created": 1796028386.458787,
+      "cwd": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\tools\\release",
+      "detached": false,
+      "end_reason": "",
+      "ended": 1796028396.2935314,
+      "exe": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+      "exit_code": 0,
+      "expires": null,
+      "gpu_samples": 0,
+      "granted": 1796028386.458866,
+      "heartbeat": 1796028386.458787,
+      "held": false,
+      "id": "7449e0602045",
+      "idle": false,
+      "job": "",
+      "label": "FSPT provisional package af00f1f5bc7645028862a00b709f0971",
+      "last_active": 1796028392.7923067,
+      "launcher": [],
+      "local_reason": "Offload is disabled for this run.",
+      "logs": [
+        "C:\\Users\\Tyler\\AppData\\Local\\blender-gate\\logs\\codex-6b0d32ea\\20261130-034627-7449e0602045.log"
+      ],
+      "max_seconds": 300.0,
+      "movable": false,
+      "move_to": "",
+      "owner": "FluidSim FSPT",
+      "owner_ctime": 134405019856569766,
+      "owner_pid": 26008,
+      "pids": [
+        [
+          55700,
+          134405019873681099
+        ]
+      ],
+      "preemptible": false,
+      "priority": 0,
+      "profile": {
+        "BLENDER_USER_CONFIG": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\config",
+        "BLENDER_USER_DATAFILES": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\datafiles",
+        "BLENDER_USER_EXTENSIONS": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\extensions",
+        "BLENDER_USER_SCRIPTS": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\scripts"
+      },
+      "restart": false,
+      "restarts": 0,
+      "run_seconds": 9.835,
+      "scope_ctime": null,
+      "scope_pid": null,
+      "seq": 710,
+      "session": "codex:6b0d32ea",
+      "session_cwd": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\tools\\release",
+      "session_home": "C:\\Users\\Tyler\\.codex",
+      "state": "released",
+      "suspended_by": null,
+      "ttl": null,
+      "wait_seconds": 0.0
+    },
+    {
+      "adopted": false,
+      "argv": [
+        "--command",
+        "extension",
+        "install-file",
+        "-r",
+        "fluidsim_ci",
+        "-e",
+        "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\archives\\fluidsim_warp-4.1.0-windows_x64.zip"
+      ],
+      "cls": "shared",
+      "contamination": [],
+      "created": 1796028396.9528382,
+      "cwd": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\tools\\release",
+      "detached": false,
+      "end_reason": "",
+      "ended": 1796028405.142983,
+      "exe": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+      "exit_code": 0,
+      "expires": null,
+      "gpu_samples": 0,
+      "granted": 1796028396.9528985,
+      "heartbeat": 1796028396.9528382,
+      "held": false,
+      "id": "6f68f7cdb844",
+      "idle": false,
+      "job": "",
+      "label": "FSPT provisional package af00f1f5bc7645028862a00b709f0971",
+      "last_active": 1796028402.8936262,
+      "launcher": [],
+      "local_reason": "Offload is disabled for this run.",
+      "logs": [
+        "C:\\Users\\Tyler\\AppData\\Local\\blender-gate\\logs\\codex-6b0d32ea\\20261130-034637-6f68f7cdb844.log"
+      ],
+      "max_seconds": 300.0,
+      "movable": false,
+      "move_to": "",
+      "owner": "FluidSim FSPT",
+      "owner_ctime": 134405019963881204,
+      "owner_pid": 27316,
+      "pids": [
+        [
+          16916,
+          134405019978842520
+        ]
+      ],
+      "preemptible": false,
+      "priority": 0,
+      "profile": {
+        "BLENDER_USER_CONFIG": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\config",
+        "BLENDER_USER_DATAFILES": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\datafiles",
+        "BLENDER_USER_EXTENSIONS": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\extensions",
+        "BLENDER_USER_SCRIPTS": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\scripts"
+      },
+      "restart": false,
+      "restarts": 0,
+      "run_seconds": 8.19,
+      "scope_ctime": null,
+      "scope_pid": null,
+      "seq": 711,
+      "session": "codex:6b0d32ea",
+      "session_cwd": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\tools\\release",
+      "session_home": "C:\\Users\\Tyler\\.codex",
+      "state": "released",
+      "suspended_by": null,
+      "ttl": null,
+      "wait_seconds": 0.0
+    },
+    {
+      "adopted": false,
+      "argv": [
+        "--background",
+        "--offline-mode",
+        "--python-exit-code",
+        "1",
+        "--python",
+        "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\tools\\release\\smoke_test_blender.py"
+      ],
+      "cls": "shared",
+      "contamination": [],
+      "created": 1796028431.240762,
+      "cwd": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\tools\\release",
+      "detached": false,
+      "end_reason": "",
+      "ended": 1796028450.321762,
+      "exe": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+      "exit_code": 0,
+      "expires": null,
+      "gpu_samples": 0,
+      "granted": 1796028431.240867,
+      "heartbeat": 1796028431.240762,
+      "held": false,
+      "id": "ebf89e901a84",
+      "idle": false,
+      "job": "",
+      "label": "FSPT provisional package af00f1f5bc7645028862a00b709f0971",
+      "last_active": 1796028448.4089587,
+      "launcher": [],
+      "local_reason": "Offload is disabled for this run.",
+      "logs": [
+        "C:\\Users\\Tyler\\AppData\\Local\\blender-gate\\logs\\codex-6b0d32ea\\20261130-034712-ebf89e901a84.log"
+      ],
+      "max_seconds": 300.0,
+      "movable": false,
+      "move_to": "",
+      "owner": "FluidSim FSPT",
+      "owner_ctime": 134405020052214337,
+      "owner_pid": 25136,
+      "pids": [
+        [
+          46604,
+          134405020321705091
+        ]
+      ],
+      "preemptible": false,
+      "priority": 0,
+      "profile": {
+        "BLENDER_USER_CONFIG": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\config",
+        "BLENDER_USER_DATAFILES": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\datafiles",
+        "BLENDER_USER_EXTENSIONS": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\extensions",
+        "BLENDER_USER_SCRIPTS": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\scripts"
+      },
+      "restart": false,
+      "restarts": 0,
+      "run_seconds": 19.081,
+      "scope_ctime": null,
+      "scope_pid": null,
+      "seq": 712,
+      "session": "codex:6b0d32ea",
+      "session_cwd": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\tools\\release",
+      "session_home": "C:\\Users\\Tyler\\.codex",
+      "state": "released",
+      "suspended_by": null,
+      "ttl": null,
+      "wait_seconds": 0.0
+    },
+    {
+      "adopted": false,
+      "argv": [
+        "--background",
+        "--offline-mode",
+        "--python-exit-code",
+        "1",
+        "--python",
+        "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\tools\\release\\smoke_test_blender.py"
+      ],
+      "cls": "shared",
+      "contamination": [],
+      "created": 1796028465.0039437,
+      "cwd": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\tools\\release",
+      "detached": false,
+      "end_reason": "",
+      "ended": 1796028469.3370864,
+      "exe": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+      "exit_code": 0,
+      "expires": null,
+      "gpu_samples": 0,
+      "granted": 1796028465.0040128,
+      "heartbeat": 1796028465.0039437,
+      "held": false,
+      "id": "3f4b9caba5ce",
+      "idle": false,
+      "job": "",
+      "label": "FSPT provisional package af00f1f5bc7645028862a00b709f0971",
+      "last_active": 1796028468.5510983,
+      "launcher": [],
+      "local_reason": "Offload is disabled for this run.",
+      "logs": [
+        "C:\\Users\\Tyler\\AppData\\Local\\blender-gate\\logs\\codex-6b0d32ea\\20261130-034745-3f4b9caba5ce.log"
+      ],
+      "max_seconds": 300.0,
+      "movable": false,
+      "move_to": "",
+      "owner": "FluidSim FSPT",
+      "owner_ctime": 134405020503927956,
+      "owner_pid": 42688,
+      "pids": [
+        [
+          45552,
+          134405020658406214
+        ]
+      ],
+      "preemptible": false,
+      "priority": 0,
+      "profile": {
+        "BLENDER_USER_CONFIG": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\config",
+        "BLENDER_USER_DATAFILES": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\datafiles",
+        "BLENDER_USER_EXTENSIONS": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\extensions",
+        "BLENDER_USER_SCRIPTS": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\scripts"
+      },
+      "restart": false,
+      "restarts": 0,
+      "run_seconds": 4.333,
+      "scope_ctime": null,
+      "scope_pid": null,
+      "seq": 713,
+      "session": "codex:6b0d32ea",
+      "session_cwd": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\tools\\release",
+      "session_home": "C:\\Users\\Tyler\\.codex",
+      "state": "released",
+      "suspended_by": null,
+      "ttl": null,
+      "wait_seconds": 0.0
+    },
+    {
+      "adopted": false,
+      "argv": [
+        "--command",
+        "extension",
+        "remove",
+        "fluidsim_ci.fluidsim_warp"
+      ],
+      "cls": "shared",
+      "contamination": [],
+      "created": 1796028469.8551047,
+      "cwd": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\tools\\release",
+      "detached": false,
+      "end_reason": "",
+      "ended": 1796028472.592451,
+      "exe": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+      "exit_code": 0,
+      "expires": null,
+      "gpu_samples": 0,
+      "granted": 1796028469.8551946,
+      "heartbeat": 1796028469.8551047,
+      "held": false,
+      "id": "8d83ab959287",
+      "idle": false,
+      "job": "",
+      "label": "FSPT provisional package af00f1f5bc7645028862a00b709f0971",
+      "last_active": 1796028469.8551946,
+      "launcher": [],
+      "local_reason": "Offload is disabled for this run.",
+      "logs": [
+        "C:\\Users\\Tyler\\AppData\\Local\\blender-gate\\logs\\codex-6b0d32ea\\20261130-034750-8d83ab959287.log"
+      ],
+      "max_seconds": 300.0,
+      "movable": false,
+      "move_to": "",
+      "owner": "FluidSim FSPT",
+      "owner_ctime": 134405020694108055,
+      "owner_pid": 56920,
+      "pids": [
+        [
+          37868,
+          134405020703844318
+        ]
+      ],
+      "preemptible": false,
+      "priority": 0,
+      "profile": {
+        "BLENDER_USER_CONFIG": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\config",
+        "BLENDER_USER_DATAFILES": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\datafiles",
+        "BLENDER_USER_EXTENSIONS": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\extensions",
+        "BLENDER_USER_SCRIPTS": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo-profile\\scripts"
+      },
+      "restart": false,
+      "restarts": 0,
+      "run_seconds": 2.737,
+      "scope_ctime": null,
+      "scope_pid": null,
+      "seq": 714,
+      "session": "codex:6b0d32ea",
+      "session_cwd": "C:\\Users\\Tyler\\projects\\fluidsim-fspt-20261125\\tools\\release",
+      "session_home": "C:\\Users\\Tyler\\.codex",
+      "state": "released",
+      "suspended_by": null,
+      "ttl": null,
+      "wait_seconds": 0.0
+    }
+  ],
+  "builder_report_sha256": "8b087fc2e843bf01b2c85500edea426871ccc3a4ea6239300e476c58aa8b5631",
+  "commands": [
+    {
+      "argv": [
+        "C:\\Program Files\\Blender Foundation\\Blender 5.2\\5.2\\python\\bin\\python.exe",
+        "-B",
+        "-c",
+        "\nimport importlib.metadata as md, importlib.util, json\nfrom pathlib import Path\nimport sys\nroots = tuple(Path(arg).resolve() for arg in sys.argv[1:])\nversions = {'pytest': ('pytest', '9.1.1'), 'ruff': ('ruff', '0.16.2'),\n            'numpy': ('numpy', '2.3.4'), 'warp': ('warp-lang', '1.19.0')}\nfound = {}\nfor module, (distribution, expected) in versions.items():\n    spec = importlib.util.find_spec(module)\n    assert spec is not None and spec.origin, module\n    origin = Path(spec.origin).resolve()\n    assert any(origin.is_relative_to(root) for root in roots), origin\n    actual = md.version(distribution)\n    assert actual.split('+', 1)[0] == expected, (distribution, actual, expected)\n    found[module] = {'version': actual, 'origin': str(origin)}\nimport warp as wp\nwp.init()\nassert wp.__version__ == '1.19.0' and not wp.is_cuda_available()\nfound['warp'].update(runtime_version=wp.__version__, cuda_available=False)\nprint(json.dumps(found))\n",
+        "C:\\Users\\Tyler\\Documents\\FluidSim-Warp119-gate-20261103-env\\site",
+        "C:\\Users\\Tyler\\Documents\\Codex\\2026-11-06\\resolve-and-merge-all-prs-across\\work\\daily-20261117\\fluid65-cpu\\deps"
+      ],
+      "exit_code": 0,
+      "label": "test-dependencies",
+      "pid": 54552,
+      "stderr": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\test-dependencies.stderr.log",
+      "stderr_sha256": "fa203527c3dee36b64eb097f6f62a940146cb2b66e5aeb2f37651dafb13bea77",
+      "stdout": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\test-dependencies.stdout.log",
+      "stdout_sha256": "09284c841e194ee14a62cdb64ec71da28cfaa16d5caec49d4c908bed12655716"
+    },
+    {
+      "argv": [
+        "C:\\Program Files\\Blender Foundation\\Blender 5.2\\5.2\\python\\bin\\python.exe",
+        "-B",
+        "-u",
+        "tools/release/fetch_warp_wheels.py",
+        "--offline",
+        "--platform",
+        "windows-x64",
+        "--source",
+        "C:\\Users\\Tyler\\Documents\\FluidSim-Warp119-gate-20261103-env\\wheel\\warp_lang-1.19.0-py3-none-win_amd64.whl"
+      ],
+      "exit_code": 0,
+      "label": "wheel",
+      "pid": 25432,
+      "stderr": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\wheel.stderr.log",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\wheel.stdout.log",
+      "stdout_sha256": "d9a830b0acd5b3c7876fdff033152538a4d661042c4d988879b1c288abaf8526"
+    },
+    {
+      "argv": [
+        "C:\\Program Files\\Blender Foundation\\Blender 5.2\\5.2\\python\\bin\\python.exe",
+        "-B",
+        "-u",
+        "tools/release/build_extension.py",
+        "--blender",
+        "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+        "--output",
+        "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\archives",
+        "--smoke-platform",
+        "windows-x64",
+        "--repository",
+        "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\smoke-repo",
+        "--json-report",
+        "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\canonical-package-report.json"
+      ],
+      "exit_code": 0,
+      "label": "builder",
+      "pid": 52176,
+      "stderr": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\builder.stderr.log",
+      "stderr_sha256": "02583033eb76fc2b366a0a7e5d60a494c0f5af489f75171f410104a4cd7c9380",
+      "stdout": "E:\\Codex\\FluidSim-FSPT-20261130\\package-84c48b05\\builder.stdout.log",
+      "stdout_sha256": "bb088dd028b34f87bcf65807553a7315b1bdb15c69706f1eb1d029e6c1c18d08"
+    }
+  ],
+  "controller_sha256": "3c3c6e198692e96b17d7c0c92b88e7fad5719b61438239aa5f12c12f092b270f",
+  "disposition": "PROVISIONAL_FULL_GATE_BLOCKED",
+  "finished_at": "2026-11-30T08:47:58.282237+00:00",
+  "head": "84c48b057eac246183db81fa169fbf86d3c9e68e",
+  "python_sha256": "7d984ee02e70c22f04d5e26f1328865d75a5da14b677890896a294f35815d37a",
+  "scope": [
+    "standard source/package builder",
+    "Windows generic installed double smoke and uninstall",
+    "Linux archive construction and inspection",
+    "CPU-only Warp for this package run"
+  ],
+  "smoke_pids": [
+    45552,
+    46604
+  ],
+  "smoke_report_sha256": "339a6181aca8a24cbad8266c491476b069df0c8fdd58b22404b14709834b4550",
+  "staged_after_sha256": {
+    "buoyancy_ladder": "e10fbff3fb2fff4ef7936bcad0fa2d02a549f01668d2ba47cf47c26c2515a267",
+    "capillary_droplet": "9d1ac1c09a6f0865fe0edc196db4a859c4b8ce1d31a8aef4a5472b30a3161af8",
+    "chromatic_vortex": "678c3851daa79d3743b5e1cebf050abba81dbf3f20a94b8697f8db40b30eab0c",
+    "crown_splash": "f3ee4e00dbcbf003fab15733c8494b4f7932bd1e68d21b7ce3dd58af4f6f46d4",
+    "dam_break": "05e1918423e48fdf22ea702ff5ca2db1c8f7464be865619d382ad5d8118b92f8",
+    "deep_plunge": "6a644fc0744206ae63e72db689f5c94bca46acec5db41ada13cccd0ef69c4840",
+    "paddle_stir": "fa0521b10fa6b0e029ab60e0c2ddcb08ff5f8d7cde9c7c536eea8edf7bb022c3",
+    "viscosity_race": "6319784fc17221a237ddf4b1c6f0e39a98055cd6a444cad1123625d4ac1eeb67",
+    "water_wheel": "9fb9b0ff5fa44b95423ae93c8c9a9e459b2bc8a6c11ddb0388523c3ea08a6c49"
+  },
+  "staged_before_sha256": {
+    "buoyancy_ladder": "e10fbff3fb2fff4ef7936bcad0fa2d02a549f01668d2ba47cf47c26c2515a267",
+    "capillary_droplet": "9d1ac1c09a6f0865fe0edc196db4a859c4b8ce1d31a8aef4a5472b30a3161af8",
+    "chromatic_vortex": "678c3851daa79d3743b5e1cebf050abba81dbf3f20a94b8697f8db40b30eab0c",
+    "crown_splash": "f3ee4e00dbcbf003fab15733c8494b4f7932bd1e68d21b7ce3dd58af4f6f46d4",
+    "dam_break": "05e1918423e48fdf22ea702ff5ca2db1c8f7464be865619d382ad5d8118b92f8",
+    "deep_plunge": "6a644fc0744206ae63e72db689f5c94bca46acec5db41ada13cccd0ef69c4840",
+    "paddle_stir": "fa0521b10fa6b0e029ab60e0c2ddcb08ff5f8d7cde9c7c536eea8edf7bb022c3",
+    "viscosity_race": "6319784fc17221a237ddf4b1c6f0e39a98055cd6a444cad1123625d4ac1eeb67",
+    "water_wheel": "9fb9b0ff5fa44b95423ae93c8c9a9e459b2bc8a6c11ddb0388523c3ea08a6c49"
+  },
+  "status": "PROVISIONAL_VERIFIED",
+  "test_dependencies": {
+    "numpy": {
+      "origin": "C:\\Users\\Tyler\\Documents\\Codex\\2026-11-06\\resolve-and-merge-all-prs-across\\work\\daily-20261117\\fluid65-cpu\\deps\\numpy\\__init__.py",
+      "version": "2.3.4"
+    },
+    "pytest": {
+      "origin": "C:\\Users\\Tyler\\Documents\\FluidSim-Warp119-gate-20261103-env\\site\\pytest\\__init__.py",
+      "version": "9.1.1"
+    },
+    "ruff": {
+      "origin": "C:\\Users\\Tyler\\Documents\\Codex\\2026-11-06\\resolve-and-merge-all-prs-across\\work\\daily-20261117\\fluid65-cpu\\deps\\ruff\\__init__.py",
+      "version": "0.16.2"
+    },
+    "warp": {
+      "cuda_available": false,
+      "origin": "C:\\Users\\Tyler\\Documents\\FluidSim-Warp119-gate-20261103-env\\site\\warp\\__init__.py",
+      "runtime_version": "1.19.0",
+      "version": "1.19.0"
+    }
+  },
+  "tracked_demo_sha256": {
+    "buoyancy_ladder": "e10fbff3fb2fff4ef7936bcad0fa2d02a549f01668d2ba47cf47c26c2515a267",
+    "capillary_droplet": "9d1ac1c09a6f0865fe0edc196db4a859c4b8ce1d31a8aef4a5472b30a3161af8",
+    "chromatic_vortex": "678c3851daa79d3743b5e1cebf050abba81dbf3f20a94b8697f8db40b30eab0c",
+    "crown_splash": "f3ee4e00dbcbf003fab15733c8494b4f7932bd1e68d21b7ce3dd58af4f6f46d4",
+    "dam_break": "05e1918423e48fdf22ea702ff5ca2db1c8f7464be865619d382ad5d8118b92f8",
+    "deep_plunge": "6a644fc0744206ae63e72db689f5c94bca46acec5db41ada13cccd0ef69c4840",
+    "paddle_stir": "fa0521b10fa6b0e029ab60e0c2ddcb08ff5f8d7cde9c7c536eea8edf7bb022c3",
+    "viscosity_race": "6319784fc17221a237ddf4b1c6f0e39a98055cd6a444cad1123625d4ac1eeb67",
+    "water_wheel": "9fb9b0ff5fa44b95423ae93c8c9a9e459b2bc8a6c11ddb0388523c3ea08a6c49"
+  },
+  "uninstall_verified": true,
+  "wheel_sha256": "bb4865dde4c2ae916d3d2a4e20ed1cd406e1d0a76ae722c3c574a9d43385c4d9"
+}
