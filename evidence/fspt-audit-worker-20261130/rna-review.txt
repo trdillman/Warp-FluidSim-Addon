@@ -1,0 +1,1 @@
+Independent review /root/review_rna_cleanup: no actionable P1/P2. Reviewer ran 57 orphan lifecycle, Final transitions and engine-boundary tests successfully. Native Blender/CUDA rerun remains required.

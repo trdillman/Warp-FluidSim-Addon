@@ -1,0 +1,246 @@
+......FFFF                                                               [100%]
+=================================== FAILURES ===================================
+___ test_removed_rna_engine_cannot_hide_pending_device_owner[False-history] ____
+
+adapter = namespace(module=<module 'fluidSim_warp_blender51.blender.fspt_engine' from '/workspace/fluidsim-fspt/fluidSim_warp_bl...der51.blender.fspt_scene' from '/workspace/fluidsim-fspt/fluidSim_warp_blender51/blender/fspt_scene.py'>, timers=set())
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6beaacd310>
+boundary = 'history', failed_retirement = False
+
+    @pytest.mark.parametrize('boundary', ['history', 'unregister'])
+    @pytest.mark.parametrize('failed_retirement', [False, True])
+    def test_removed_rna_engine_cannot_hide_pending_device_owner(adapter, monkeypatch, boundary, failed_retirement):  # noqa: F811
+        import numpy as np
+
+        from test_fspt_viewport import PendingBackend
+        from fluidSim_warp_blender51.fspt.contracts import CameraSnapshot
+        from fluidSim_warp_blender51.fspt.scheduler import DeviceArbiter
+        from fluidSim_warp_blender51.fspt.viewport import ViewportState, ViewRequest
+
+        a = adapter
+        _optional_runtime(a, monkeypatch, enabled=lambda: False)
+        arbiter = DeviceArbiter()
+        backend = PendingBackend('cuda:0', arbiter)
+        view = ViewportState(a.module._COORDINATOR, lambda _: backend)
+        view.request_update(ViewRequest(CameraSnapshot(np.eye(4)), 4, 3, 1, 6, 31, 'cuda:0'))
+        assert view.capture(lambda: a.snapshot)
+        assert view.tick(lambda _: True) == 'submitted'
+        assert arbiter._active is not None
+        arbiter.try_acquire(view._capture_owner)
+        arbiter.try_acquire(backend.owner)
+
+        class RemovedEngine:
+            @property
+            def _view(self):
+                raise ReferenceError('StructRNA of type FSPTRenderEngine has been removed')
+            def close(self):
+                self._view.close()
+
+        removed = RemovedEngine()
+        a.module._ENGINES.add(removed)
+        original_close = backend.close
+        state = {'blocked': failed_retirement}
+        def close():
+            if state['blocked']:
+                raise RuntimeError('CUDA retirement remains unproven')
+            original_close()
+        monkeypatch.setattr(backend, 'close', close)
+        cleanup = a.module._on_fspt_view_history_pre if boundary == 'history' else a.module.unregister
+        try:
+            cleanup()
+            if failed_retirement:
+                assert arbiter._active is not None and view.backend is backend
+                assert view in a.module._COORDINATOR.retirement_failures
+                state['blocked'] = False
+                cleanup()
+>           assert backend.closed and not backend.pending and view.backend is None
+E           assert (False)
+E            +  where False = <test_fspt_viewport.PendingBackend object at 0x7f6beae669f0>.closed
+
+tests/render/test_fspt_orphan_lifecycle.py:164: AssertionError
+----------------------------- Captured stdout call -----------------------------
+FSPT history retirement failed: StructRNA of type FSPTRenderEngine has been removed
+--------------------------- Captured stdout teardown ---------------------------
+FSPT backend teardown failed: StructRNA of type FSPTRenderEngine has been removed
+__ test_removed_rna_engine_cannot_hide_pending_device_owner[False-unregister] __
+
+adapter = namespace(module=<module 'fluidSim_warp_blender51.blender.fspt_engine' from '/workspace/fluidsim-fspt/fluidSim_warp_bl...der51.blender.fspt_scene' from '/workspace/fluidsim-fspt/fluidSim_warp_blender51/blender/fspt_scene.py'>, timers=set())
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6beae77ec0>
+boundary = 'unregister', failed_retirement = False
+
+    @pytest.mark.parametrize('boundary', ['history', 'unregister'])
+    @pytest.mark.parametrize('failed_retirement', [False, True])
+    def test_removed_rna_engine_cannot_hide_pending_device_owner(adapter, monkeypatch, boundary, failed_retirement):  # noqa: F811
+        import numpy as np
+
+        from test_fspt_viewport import PendingBackend
+        from fluidSim_warp_blender51.fspt.contracts import CameraSnapshot
+        from fluidSim_warp_blender51.fspt.scheduler import DeviceArbiter
+        from fluidSim_warp_blender51.fspt.viewport import ViewportState, ViewRequest
+
+        a = adapter
+        _optional_runtime(a, monkeypatch, enabled=lambda: False)
+        arbiter = DeviceArbiter()
+        backend = PendingBackend('cuda:0', arbiter)
+        view = ViewportState(a.module._COORDINATOR, lambda _: backend)
+        view.request_update(ViewRequest(CameraSnapshot(np.eye(4)), 4, 3, 1, 6, 31, 'cuda:0'))
+        assert view.capture(lambda: a.snapshot)
+        assert view.tick(lambda _: True) == 'submitted'
+        assert arbiter._active is not None
+        arbiter.try_acquire(view._capture_owner)
+        arbiter.try_acquire(backend.owner)
+
+        class RemovedEngine:
+            @property
+            def _view(self):
+                raise ReferenceError('StructRNA of type FSPTRenderEngine has been removed')
+            def close(self):
+                self._view.close()
+
+        removed = RemovedEngine()
+        a.module._ENGINES.add(removed)
+        original_close = backend.close
+        state = {'blocked': failed_retirement}
+        def close():
+            if state['blocked']:
+                raise RuntimeError('CUDA retirement remains unproven')
+            original_close()
+        monkeypatch.setattr(backend, 'close', close)
+        cleanup = a.module._on_fspt_view_history_pre if boundary == 'history' else a.module.unregister
+        try:
+            cleanup()
+            if failed_retirement:
+                assert arbiter._active is not None and view.backend is backend
+                assert view in a.module._COORDINATOR.retirement_failures
+                state['blocked'] = False
+                cleanup()
+>           assert backend.closed and not backend.pending and view.backend is None
+E           assert (False)
+E            +  where False = <test_fspt_viewport.PendingBackend object at 0x7f6beab13e60>.closed
+
+tests/render/test_fspt_orphan_lifecycle.py:164: AssertionError
+----------------------------- Captured stdout call -----------------------------
+FSPT backend teardown failed: StructRNA of type FSPTRenderEngine has been removed
+____ test_removed_rna_engine_cannot_hide_pending_device_owner[True-history] ____
+
+adapter = namespace(module=<module 'fluidSim_warp_blender51.blender.fspt_engine' from '/workspace/fluidsim-fspt/fluidSim_warp_bl...der51.blender.fspt_scene' from '/workspace/fluidsim-fspt/fluidSim_warp_blender51/blender/fspt_scene.py'>, timers=set())
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6be8978e30>
+boundary = 'history', failed_retirement = True
+
+    @pytest.mark.parametrize('boundary', ['history', 'unregister'])
+    @pytest.mark.parametrize('failed_retirement', [False, True])
+    def test_removed_rna_engine_cannot_hide_pending_device_owner(adapter, monkeypatch, boundary, failed_retirement):  # noqa: F811
+        import numpy as np
+
+        from test_fspt_viewport import PendingBackend
+        from fluidSim_warp_blender51.fspt.contracts import CameraSnapshot
+        from fluidSim_warp_blender51.fspt.scheduler import DeviceArbiter
+        from fluidSim_warp_blender51.fspt.viewport import ViewportState, ViewRequest
+
+        a = adapter
+        _optional_runtime(a, monkeypatch, enabled=lambda: False)
+        arbiter = DeviceArbiter()
+        backend = PendingBackend('cuda:0', arbiter)
+        view = ViewportState(a.module._COORDINATOR, lambda _: backend)
+        view.request_update(ViewRequest(CameraSnapshot(np.eye(4)), 4, 3, 1, 6, 31, 'cuda:0'))
+        assert view.capture(lambda: a.snapshot)
+        assert view.tick(lambda _: True) == 'submitted'
+        assert arbiter._active is not None
+        arbiter.try_acquire(view._capture_owner)
+        arbiter.try_acquire(backend.owner)
+
+        class RemovedEngine:
+            @property
+            def _view(self):
+                raise ReferenceError('StructRNA of type FSPTRenderEngine has been removed')
+            def close(self):
+                self._view.close()
+
+        removed = RemovedEngine()
+        a.module._ENGINES.add(removed)
+        original_close = backend.close
+        state = {'blocked': failed_retirement}
+        def close():
+            if state['blocked']:
+                raise RuntimeError('CUDA retirement remains unproven')
+            original_close()
+        monkeypatch.setattr(backend, 'close', close)
+        cleanup = a.module._on_fspt_view_history_pre if boundary == 'history' else a.module.unregister
+        try:
+            cleanup()
+            if failed_retirement:
+                assert arbiter._active is not None and view.backend is backend
+>               assert view in a.module._COORDINATOR.retirement_failures
+E               AssertionError: assert <fluidSim_warp_blender51.fspt.viewport.ViewportState object at 0x7f6be897a5a0> in set()
+E                +  where set() = <fluidSim_warp_blender51.fspt.viewport.ViewportCoordinator object at 0x7f6be8979a00>.retirement_failures
+E                +    where <fluidSim_warp_blender51.fspt.viewport.ViewportCoordinator object at 0x7f6be8979a00> = <module 'fluidSim_warp_blender51.blender.fspt_engine' from '/workspace/fluidsim-fspt/fluidSim_warp_blender51/blender/fspt_engine.py'>._COORDINATOR
+E                +      where <module 'fluidSim_warp_blender51.blender.fspt_engine' from '/workspace/fluidsim-fspt/fluidSim_warp_blender51/blender/fspt_engine.py'> = namespace(module=<module 'fluidSim_warp_blender51.blender.fspt_engine' from '/workspace/fluidsim-fspt/fluidSim_warp_bl...der51.blender.fspt_scene' from '/workspace/fluidsim-fspt/fluidSim_warp_blender51/blender/fspt_scene.py'>, timers=set()).module
+
+tests/render/test_fspt_orphan_lifecycle.py:161: AssertionError
+----------------------------- Captured stdout call -----------------------------
+FSPT history retirement failed: StructRNA of type FSPTRenderEngine has been removed
+--------------------------- Captured stdout teardown ---------------------------
+FSPT backend teardown failed: StructRNA of type FSPTRenderEngine has been removed
+__ test_removed_rna_engine_cannot_hide_pending_device_owner[True-unregister] ___
+
+adapter = namespace(module=<module 'fluidSim_warp_blender51.blender.fspt_engine' from '/workspace/fluidsim-fspt/fluidSim_warp_bl...der51.blender.fspt_scene' from '/workspace/fluidsim-fspt/fluidSim_warp_blender51/blender/fspt_scene.py'>, timers=set())
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6be897a180>
+boundary = 'unregister', failed_retirement = True
+
+    @pytest.mark.parametrize('boundary', ['history', 'unregister'])
+    @pytest.mark.parametrize('failed_retirement', [False, True])
+    def test_removed_rna_engine_cannot_hide_pending_device_owner(adapter, monkeypatch, boundary, failed_retirement):  # noqa: F811
+        import numpy as np
+
+        from test_fspt_viewport import PendingBackend
+        from fluidSim_warp_blender51.fspt.contracts import CameraSnapshot
+        from fluidSim_warp_blender51.fspt.scheduler import DeviceArbiter
+        from fluidSim_warp_blender51.fspt.viewport import ViewportState, ViewRequest
+
+        a = adapter
+        _optional_runtime(a, monkeypatch, enabled=lambda: False)
+        arbiter = DeviceArbiter()
+        backend = PendingBackend('cuda:0', arbiter)
+        view = ViewportState(a.module._COORDINATOR, lambda _: backend)
+        view.request_update(ViewRequest(CameraSnapshot(np.eye(4)), 4, 3, 1, 6, 31, 'cuda:0'))
+        assert view.capture(lambda: a.snapshot)
+        assert view.tick(lambda _: True) == 'submitted'
+        assert arbiter._active is not None
+        arbiter.try_acquire(view._capture_owner)
+        arbiter.try_acquire(backend.owner)
+
+        class RemovedEngine:
+            @property
+            def _view(self):
+                raise ReferenceError('StructRNA of type FSPTRenderEngine has been removed')
+            def close(self):
+                self._view.close()
+
+        removed = RemovedEngine()
+        a.module._ENGINES.add(removed)
+        original_close = backend.close
+        state = {'blocked': failed_retirement}
+        def close():
+            if state['blocked']:
+                raise RuntimeError('CUDA retirement remains unproven')
+            original_close()
+        monkeypatch.setattr(backend, 'close', close)
+        cleanup = a.module._on_fspt_view_history_pre if boundary == 'history' else a.module.unregister
+        try:
+            cleanup()
+            if failed_retirement:
+                assert arbiter._active is not None and view.backend is backend
+>               assert view in a.module._COORDINATOR.retirement_failures
+E               AssertionError: assert <fluidSim_warp_blender51.fspt.viewport.ViewportState object at 0x7f6be8985040> in set()
+E                +  where set() = <fluidSim_warp_blender51.fspt.viewport.ViewportCoordinator object at 0x7f6be8984530>.retirement_failures
+E                +    where <fluidSim_warp_blender51.fspt.viewport.ViewportCoordinator object at 0x7f6be8984530> = <module 'fluidSim_warp_blender51.blender.fspt_engine' from '/workspace/fluidsim-fspt/fluidSim_warp_blender51/blender/fspt_engine.py'>._COORDINATOR
+E                +      where <module 'fluidSim_warp_blender51.blender.fspt_engine' from '/workspace/fluidsim-fspt/fluidSim_warp_blender51/blender/fspt_engine.py'> = namespace(module=<module 'fluidSim_warp_blender51.blender.fspt_engine' from '/workspace/fluidsim-fspt/fluidSim_warp_bl...der51.blender.fspt_scene' from '/workspace/fluidsim-fspt/fluidSim_warp_blender51/blender/fspt_scene.py'>, timers=set()).module
+
+tests/render/test_fspt_orphan_lifecycle.py:161: AssertionError
+----------------------------- Captured stdout call -----------------------------
+FSPT backend teardown failed: StructRNA of type FSPTRenderEngine has been removed
+=========================== short test summary info ============================
+FAILED tests/render/test_fspt_orphan_lifecycle.py::test_removed_rna_engine_cannot_hide_pending_device_owner[False-history]
+FAILED tests/render/test_fspt_orphan_lifecycle.py::test_removed_rna_engine_cannot_hide_pending_device_owner[False-unregister]
+FAILED tests/render/test_fspt_orphan_lifecycle.py::test_removed_rna_engine_cannot_hide_pending_device_owner[True-history]
+FAILED tests/render/test_fspt_orphan_lifecycle.py::test_removed_rna_engine_cannot_hide_pending_device_owner[True-unregister]
+4 failed, 6 passed in 0.90s

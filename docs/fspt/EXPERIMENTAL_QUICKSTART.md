@@ -1,10 +1,11 @@
 # FSPT experimental quickstart
 
-The 30 November successor `84c48b05` adds transient evaluated-capture recovery
-and new provisional packages. CPU and generic installation checks passed;
-native sustained Live is still unqualified after an admission-blocked diagnostic.
-See the [current continuation record](SESSION_20261130.md) before using the
-historical runtime claims below.
+The 30 November implementation `c042026` preserves transient capture recovery
+and adds viewport/subscription cleanup after Blender removes engine RNA.
+The audit worker is optional acceptance instrumentation. See the
+[current continuation record](SESSION_20261130_CONTINUATION.md) for exact
+source, native, package and open-gate results before using the historical
+runtime claims below. The build remains experimental and provisional.
 
 Use FSPT to preview a supported FluidSim surface and render a still from a solved frame. These instructions apply to the reviewed experimental Windows source. Earlier native source tests verified the CUDA broker, a controlled device viewport and an actual Blender Final render. The ce6afc9a scheduling fix awaits an admitted native GUI rerun. The normal production gate is blocked and sustained Live remains unqualified. Package and installed evidence keep their exact source identities. See [device viewport qualification](DEVICE_VIEWPORT_QUALIFICATION.md) for the tested builds and scope.
 

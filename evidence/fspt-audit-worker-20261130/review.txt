@@ -1,0 +1,3 @@
+Independent read-only review of the 88e7995 development diff: one P2 finding. World-transform float64 temporaries could exceed the first conservative reservation for vertex-heavy meshes. Reviewer measured 7,267,624 bytes at 100,000 vertices versus 4,800,000 reserved. No other important correctness/lifecycle issue reported.
+
+Resolution: reserve 128 bytes per snapshot vertex and 192 per triangle, enforce evaluated read sizes before allocating arrays, and add the five-million-vertex sparse-face rejection control. reservation-red.log records the missing reservation; reservation-green.log records 11 passes after the fix. Product source unchanged.

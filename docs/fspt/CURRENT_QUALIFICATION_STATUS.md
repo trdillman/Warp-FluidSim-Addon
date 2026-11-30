@@ -1,15 +1,15 @@
 # FSPT qualification status
 
-**30 November 2026 continuation:** native source `84c48b05` repairs deferred
-evaluated capture recovery and is preserved on the existing experimental
-branch. Windows focused CPU checks passed 505/505; Linux host checks passed
-4,677 with 66 skips and 377 CUDA/Blender deselections, plus the final 503-test
-focused run (two Windows-specific skips). New provisional split packages and
-two fresh Windows CPU-only install/uninstall smokes passed. An immutable native
-soak diagnostic timed out before exclusive admission (exit 75); sustained Live
-is still unresolved. The normal production attempt also ended before admission
-(exit 75 after 300 seconds, no child gate result).
-[Current continuation, exact identities and open gates](SESSION_20261130.md).
+**30 November 2026 continuation:** implementation `c042026` retains the
+earlier recovery work and repairs viewport/subscription retirement after
+Blender removes engine RNA. The optional `88e7995` worker moves independent
+verifier hashing off the main thread without changing default verification.
+Final source checks passed 4,698 Linux CPU tests, 828 renderer/gate tests and
+78 focused Windows CPU tests. Native, package and production outcomes remain
+separately bound; neither host counts nor an instrumented soak qualify the
+full renderer/performance contract.
+[Current continuation, exact results and open gates](SESSION_20261130_CONTINUATION.md).
+The [earlier same-day recovery](SESSION_20261130.md) remains historical.
 
 ## Historical checkpoint — 28 November
 

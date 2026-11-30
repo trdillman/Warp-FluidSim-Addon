@@ -1,0 +1,155 @@
+{
+  "reviewed-provenance-c042026.json": {
+    "sha256": "f1210b0acb4b1db49a856578d931ce0f4188ed629f9ceb813651c403d29ecc04",
+    "data": {
+      "blender_archive_sha256": "2d184b626c001692c362291911293b6a297179d618d95e9e9192c3a80318adc4",
+      "blender_download_url": "https://download.blender.org/release/Blender5.2/blender-5.2.0-windows-x64.zip",
+      "blender_executable_sha256": "0060916d6921eb4d46c57254609d805a2ea711917399051391a52ba14beb6327",
+      "bundled_python_sha256": "7d984ee02e70c22f04d5e26f1328865d75a5da14b677890896a294f35815d37a",
+      "git_head": "c04202628c8729b15a7ae85fbaac8d47aa50a823",
+      "observations_path": "E:\\Codex\\FluidSim-FSPT-20261130\\independent-input-observations-c042026.json",
+      "reviewed_at_utc": "2026-11-30T11:58:43.088857+00:00",
+      "reviewed_by": "Independent reviewer /root/review_rna_cleanup: native input/distribution review only. Verified detached E successor and canonical C exact HEAD, clean 886 relevant inputs, frozen native hashes and mtimes, source/verifier fingerprints, exact engine/subscription-test/document-only delta vs 0f70fc4 and CRLF-normalized match to Linux files; rehashed installed Blender executable, bundled Python and locked Warp wheel. E qualify_bridge is byte-identical to C original. E full/exclusive gate wrappers absent at review; C originals match retained hashes. Reused retained independently verified official archive/checksum/member evidence. No GPU acquisition, Blender process control, native acceptance or performance assertion.",
+      "verifier_fingerprint": "5aa17b47664e47868bf69e8aab1afa749d1142ef84f05acb136c98e1c6eafe62"
+    }
+  },
+  "independent-controller-observations-c042026.json": {
+    "sha256": "46de3341cfb538638ce5db5193c664e659157f8a2a7319c87cd802d487535e91",
+    "data": {
+      "reviewed_at_utc": "2026-11-30T11:59:12.685957+00:00",
+      "scope": "Supplement to c042026 input-only review; wrappers copied after initial inspection. No source edits, GPU acquisition or process control.",
+      "git_head": "c04202628c8729b15a7ae85fbaac8d47aa50a823",
+      "provenance_path": "E:\\Codex\\FluidSim-FSPT-20261130\\reviewed-provenance-c042026.json",
+      "provenance_sha256": "f1210b0acb4b1db49a856578d931ce0f4188ed629f9ceb813651c403d29ecc04",
+      "observations_path": "E:\\Codex\\FluidSim-FSPT-20261130\\independent-input-observations-c042026.json",
+      "observations_sha256": "c77de832cccdd21e4c46a85802b0a4c0d881bc96ecb24a73a814d60756a54ce1",
+      "controller_copies": {
+        "artifacts/fspt-p2/qualify_bridge.py": {
+          "e_sub_sha256": "957bc9a1b23abc27a44cb33ad6563b8ea9a0485c98ba1d022324bd84d5de84d7",
+          "e_prior_sha256": "957bc9a1b23abc27a44cb33ad6563b8ea9a0485c98ba1d022324bd84d5de84d7",
+          "c_original_sha256": "957bc9a1b23abc27a44cb33ad6563b8ea9a0485c98ba1d022324bd84d5de84d7"
+        },
+        "artifacts/fspt-p0/run_exclusive_full_gate_session.py": {
+          "e_sub_sha256": "2d3119aa2bcb636e322c7899879343f12a11dcae125c6db6b5c0fcac12c74f30",
+          "e_prior_sha256": "2d3119aa2bcb636e322c7899879343f12a11dcae125c6db6b5c0fcac12c74f30",
+          "c_original_sha256": "2d3119aa2bcb636e322c7899879343f12a11dcae125c6db6b5c0fcac12c74f30"
+        },
+        "artifacts/fspt-p0/run_full_gate_session.py": {
+          "e_sub_sha256": "41c073f7a1c9788bee70c78fce545f20718b650513b4bdb6228096f4b597f08a",
+          "e_prior_sha256": "41c073f7a1c9788bee70c78fce545f20718b650513b4bdb6228096f4b597f08a",
+          "c_original_sha256": "41c073f7a1c9788bee70c78fce545f20718b650513b4bdb6228096f4b597f08a"
+        }
+      },
+      "conclusion": "All three newly present E subscription-checkout wrappers are byte-identical to C originals and prior E checkout; relative checkout/profile/output relocation only. Normal gate command/hooks/limits unchanged."
+    }
+  },
+  "rna-repair-0f70fc4-independent-adjudication.json": {
+    "sha256": "aaad60017139dc052b6963a70a26726a46cbb27e92fb389f2f0d49168686e2bf",
+    "data": {
+      "reviewed_at_utc": "2026-11-30T11:35:51.440002+00:00",
+      "reviewer": "/root/review_rna_cleanup",
+      "status": "VERIFIED_BOUNDED_INSTRUMENTED_FUNCTIONAL_EVIDENCE",
+      "scope": "Offline evidence adjudication only; no Blender/GPU launch or process interaction; no production acceptance or performance claim.",
+      "source_sha": "0f70fc43d6c7b4806da836ed5d07e97805f0a9bf",
+      "source_fingerprint": "da55031052be2add19345ff3634a7c2ee2a6edd312db93ef7ada826d12b39888",
+      "verifier_fingerprint": "3ef0000bf7f9c74e8614cee80b2aff8b3b8b596405e2b575ed6e992a5e082883",
+      "frozen_before_after_exact_equal": true,
+      "files": {
+        "status.json": "95d78331c9efd09253a20f5407f79fb416fc86492df823ba2bd4592b6f7ecdf9",
+        "acceptance.json": "5ea91b79d6e347116925e2bf98369a1d533c0fe2249c20052c9af31170686434",
+        "lease.json": "6362f7ef20b0f35a222ee01035427841f76b8e84b7c35418ee92e247bfe9d378",
+        "ownership.json": "c3a8b67a9ba5271ee2590983739cd97819e340233335342b178dbdb8bf1472f7",
+        "source-before.json": "e3a915ac17c6c8ab02094e567c2607a1494dd2ad25f700f521e0479ac1ce470b",
+        "source-after.json": "e3a915ac17c6c8ab02094e567c2607a1494dd2ad25f700f521e0479ac1ce470b",
+        "stdout.txt": "d68965bbefe8ea3d43d02668cff23b67378740b318865a54876ef52c3ad62675",
+        "stderr.txt": "470ab9c862002a267fde33025824ab101c53f3279df4c8179fbbce56e086d671",
+        "cpu.stdout.txt": "439a6c4dd515e629206612a3194f20d185dcae1b3c4a271b3c5cc7ab7cd902ad"
+      },
+      "entry": {
+        "path": "E:\\Codex\\FluidSim-FSPT-20261130\\rna_teardown_entry.py",
+        "sha256": "58feae46823435336f8c148bc968806ad159fb8484d93763a7faaae95a12418b",
+        "scope": "Wraps finish and counts/rethrows ReferenceError from engine close; original finish and assertions preserved."
+      },
+      "lease": {
+        "id": "8e94893abe87",
+        "state": "released",
+        "exit_code": 0,
+        "verdict": "clean",
+        "gpu_samples": 423,
+        "contamination": [],
+        "profile": {
+          "BLENDER_USER_CONFIG": "E:\\Codex\\FluidSim-FSPT-20261130\\rna-repair-0f70fc4\\profile\\config",
+          "BLENDER_USER_DATAFILES": "E:\\Codex\\FluidSim-FSPT-20261130\\rna-repair-0f70fc4\\profile\\datafiles",
+          "BLENDER_USER_EXTENSIONS": "E:\\Codex\\FluidSim-FSPT-20261130\\rna-repair-0f70fc4\\profile\\extensions",
+          "BLENDER_USER_SCRIPTS": "E:\\Codex\\FluidSim-FSPT-20261130\\rna-repair-0f70fc4\\profile\\scripts"
+        }
+      },
+      "initial_frames": 240,
+      "distinct_initial_geometry": 240,
+      "distinct_initial_images": 240,
+      "initial_image_delta_min": 0.001055411878041923,
+      "soak": {
+        "status": "VERIFIED",
+        "new_states": 3781,
+        "changed_images": 3780,
+        "maximum_image_capacity": 156450,
+        "elapsed_seconds": 600.0396598000079
+      },
+      "soak_retained_samples": 10,
+      "original_files_rehashed": 271,
+      "npy_images_recomputed": 256,
+      "prepared_blend_sha256": "29973e6d6d2f4daee0f249391217a21a4e68a6a1533882afb918ec042241c40b",
+      "original_receipts_sha256": "ffe464a622ff2a5084905491609cd235cb28928e6aa32b1ee4a49d462ca0baa7",
+      "runtime": {
+        "warp": "1.19.0",
+        "warp_path": "C:\\Users\\Tyler\\Documents\\FluidSim-Warp119-gate-20261103-env\\site\\warp\\__init__.py",
+        "device": "cuda:0",
+        "gpu": "NVIDIA GeForce RTX 4080 SUPER",
+        "cuda_driver": 13050,
+        "cuda_toolkit": 13040
+      },
+      "viewport": {
+        "resolution_percentage": 25,
+        "seed": 31,
+        "max_bounces": 6,
+        "live_samples": 1,
+        "paused_samples": 8,
+        "route": "EVALUATED_MESH"
+      },
+      "cpu_retained_summary": "....................................................................     [100%]\n68 passed in 17.06s",
+      "supported_claim": "Exact successor completed the bounded-worker experimental live functional scenario, controls, 240 distinct initial geometry/images, 600-second live soak, and terminal post-unregister empty-arbiter assertion under a clean sampled exclusive lease.",
+      "limitations": [
+        "No native removed-RNA fault discrimination: finish-scope close counter is zero; four CPU red/green controls provide direct discrimination.",
+        "Removed-RNA errors remain logged outside finish instrumentation: backend teardown, surface-publication callback, and ignored engine destructor; no quiet teardown or fully removed subscriptions claim.",
+        "Soak 3781/3780 counts are verifier-reported streaming aggregates; only 10 soak samples retained and rehashed, so all intermediate soak states cannot be independently reconstructed offline.",
+        "Terminal cleanup asserts one scheduler arbiter empty; it does not assert every coordinator owner, subscription, optional device runtime or GPU allocation absent.",
+        "Instrumented evaluated-mesh functional proof; no source-quality limit relaxation, normal production gate pass, optional pooled-route qualification or product performance inference."
+      ]
+    }
+  },
+  "package-0f70fc4/canonical-package-report.json": {
+    "sha256": "7a75ba051ac369a8f70c5226bf11d3e5e9f32687875e34c8bbcc24a7c7a99e6c",
+    "data": {
+      "artifacts": [
+        {
+          "path": "E:\\Codex\\FluidSim-FSPT-20261130\\package-0f70fc4\\archives\\fluidsim_warp-4.1.0-linux_x64.zip",
+          "platform": "linux-x64",
+          "runtime_dependency": "user-install",
+          "sha256": "58cb7adbc2634b8f47b9ab603a42c15f1b8c80330816b3286d7879e6f31af167",
+          "size": 8484874
+        },
+        {
+          "path": "E:\\Codex\\FluidSim-FSPT-20261130\\package-0f70fc4\\archives\\fluidsim_warp-4.1.0-windows_x64.zip",
+          "platform": "windows-x64",
+          "runtime_dependency": "user-install",
+          "sha256": "da0ece182e648d1d9f4bc84d120efac639586d2de355dfb06127353f8388d4bd",
+          "size": 8484872
+        }
+      ],
+      "mode": "build",
+      "release_ready": true,
+      "smoke_platform": "windows-x64",
+      "smoke_report": "E:\\Codex\\FluidSim-FSPT-20261130\\package-0f70fc4\\archives\\smoke-test-report.json"
+    }
+  }
+}

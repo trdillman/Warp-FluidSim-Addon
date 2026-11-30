@@ -2,13 +2,15 @@
 
 ## Current continuation — 30 November 2026
 
-Continue from native implementation `84c48b057eac246183db81fa169fbf86d3c9e68e`
-on the same experimental branch and worktree. It repairs transient evaluated
-capture recovery, with 505 Windows CPU checks and new provisional packages.
-P0 remains complete; sustained Live and the full production gate remain open.
-[Exact current results and restart boundaries](docs/fspt/SESSION_20261130.md)
-include the source/verifier fingerprints, package hashes and retained native
-evidence at `E:/Codex/FluidSim-FSPT-20261130/`.
+Continue from implementation `c04202628c8729b15a7ae85fbaac8d47aa50a823`
+on the same experimental branch. It preserves `84c48b05` and adds independent
+RNA-safe viewport/subscription retirement; `88e7995` adds an opt-in bounded
+audit verifier. Final source checks passed 4,698 Linux CPU tests, 828
+renderer/gate tests and 78 focused Windows CPU tests. Native acceptance,
+production and packaging retain separate executed identities.
+[Current results, evidence and restart boundaries](docs/fspt/SESSION_20261130_CONTINUATION.md)
+are authoritative over the historical records below. P0 remains complete;
+the full remaining roadmap and performance contract are unqualified.
 
 ## Historical checkpoint — 28 November 2026
 

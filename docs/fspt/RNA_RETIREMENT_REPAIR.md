@@ -24,9 +24,14 @@ view/backend and active ownership for a checked retry.
 
 Scope is **shared-path**: history (load/undo/redo) and unregister use this
 helper. Final's request-preserving retirement path is unchanged. This source
-defect matches the native teardown symptom; final native causality remains
-pending an exact-source rerun. Ordinary timer behavior outside these lifecycle
-boundaries is not newly qualified.
+defect matches the native teardown symptom. The exact `0f70fc4` rerun passed
+terminal arbiter retirement, but raw logs still contained CPU callback and
+destructor RNA errors. The subsequent
+[subscription repair](RNA_SUBSCRIPTION_RETIREMENT.md) addresses that lifetime
+seam separately. Its bounded native progress and 50-cycle cleanup-ledger
+results are recorded in the [current continuation](SESSION_20261130_CONTINUATION.md).
+The earlier synchronous soak's root cause and the full performance contract
+are not established by this lifecycle repair.
 
 ## Controls
 
