@@ -1,0 +1,19 @@
+{
+  "checkpoint_commit": "96e0a99",
+  "source_checkpoint": {
+    "file_id": "id:EtQ5xUNtt8AAAAAAABZwHA",
+    "path": "/ChatGPT Deliveries/FluidSim FSPT Backups/fspt-c946-source-runtime-installed-checkpoint-20261130T2035Z.zip",
+    "bytes": 27699178,
+    "sha256": "1771a62760a0e876e737e5f8b3c0546f492616288d8782c9ee8b10cf7093feff"
+  },
+  "final_results": {
+    "file_id": "id:EtQ5xUNtt8AAAAAAABZwHQ",
+    "path": "/ChatGPT Deliveries/FluidSim FSPT Backups/fspt-96e0a99-final-installed-results-20261130.zip",
+    "bytes": 523519,
+    "sha256": "2666990828fc5ea98a3defbbe716a12c18a2ba4961175551e97fa2758f373b54",
+    "confirmed_at": "2026-11-30T20:51:47Z",
+    "archive_integrity_verified_files": 243
+  },
+  "native_binary_archive_cloud_sync": "UNCONFIRMED; connector cannot read native Windows source path",
+  "scope": "Cloud source and final text/inspection packet confirmed; native binary proof is separately retained in verified315MB archive. No production/realtime/release claim."
+}
