@@ -121,6 +121,9 @@ def fresh_scene():
     # The scene datablock is intentionally reused, so reset the full pointer
     # group to RNA defaults before the next builder authors its settings.
     scene.property_unset("fluidsim")
+    # A scene-level mesh request (the Nets Showcase's) must not leak into the next demo.
+    if "fluidsim_surface_backend" in scene:
+        del scene["fluidsim_surface_backend"]
     # Operator deletion skips hidden objects. Demo playback seeds are hidden,
     # so leaving them behind silently injects one demo's particles into every
     # later scene built in the same Blender process.
@@ -2110,8 +2113,10 @@ def author_nets_showcase():
         _colliders.tag_collider(obj, friction=data.friction, restitution=0.0)
         if data.name in ns.GLASS_WALLS:
             # Out of the build's preview, which would see only the wall; the
-            # render stage shows it again as clear glass.
+            # render stage shows it again as clear glass. Drawn as wire in the
+            # viewport, where it would otherwise hide the liquid behind it.
             obj.hide_render = True
+            obj.display_type = "WIRE"
     add_camera_light(scene, ns.CAMERA_LOCATION, (0.0, 0.0, 0.0))
     look_at(scene.camera, ns.CAMERA_TARGET)
     scene.camera.data.lens = ns.CAMERA_LENS
@@ -2144,10 +2149,16 @@ def build_nets_showcase():
     # The extractor reads this when the solver is created, so set it first.
     os.environ[ns.BACKEND_ENV] = ns.BACKEND
     p = ns.preset()
+    # NETS_SHOWCASE_SHIP=1 builds the tracked Demo Gallery copy in demos/. Only the
+    # 2 mm draft ships: the 1 mm hero needs a 16 GB card and plays ~1 frame a second.
+    ship = os.environ.get("NETS_SHOWCASE_SHIP") == "1"
+    if ship and p.name != "draft":
+        raise RuntimeError("NETS_SHOWCASE_SHIP=1 needs NETS_SHOWCASE_PRESET=draft")
+    out_dir = DEMOS if ship else REVIEW_DEMOS
     # A build that fails its checks must not leave an older .blend behind: the
     # sim stage would open it and simulate a different scene.
     for stale in ("nets_showcase.blend", "nets_showcase/meta.json"):
-        stale_path = os.path.join(REVIEW_DEMOS, stale)
+        stale_path = os.path.join(out_dir, stale)
         if os.path.exists(stale_path):
             os.remove(stale_path)
     scene = author_nets_showcase()
@@ -2255,11 +2266,14 @@ def build_nets_showcase():
         "build_frames": NETS_SHOWCASE_BUILD_FRAMES,
         "build_peak_particles": int(max(series["particle_count"])),
         "build_mean_step_ms": float(np.mean(series["step_ms"])),
-    }, directory=REVIEW_DEMOS)
+    }, directory=out_dir)
     use_material_shading(scene)
-    # Not demos/: check_demo_blends.py fails on any untracked demos/*.blend.
+    # The mesh request travels with the scene: the solver reads it when it starts, so a
+    # file opened directly (no gallery, no launcher) still gets Surface Nets.
+    scene["fluidsim_surface_backend"] = ns.BACKEND
+    # The hero stays out of demos/: check_demo_blends.py fails on any undeclared .blend.
     save_playable("nets_showcase", scene, ns.FRAMES, seed_particles=first,
-                  directory=REVIEW_DEMOS, fresh_solver=True)
+                  directory=out_dir, fresh_solver=True)
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,139 @@
+{
+  "scene": "nets_showcase",
+  "preset": "draft",
+  "domain": [
+    [
+      -0.3,
+      -0.13,
+      0.0
+    ],
+    [
+      0.3,
+      0.13,
+      0.3
+    ]
+  ],
+  "voxel_size": 0.002,
+  "cells": [
+    300,
+    130,
+    150
+  ],
+  "fps": 24,
+  "time_scale": 0.2,
+  "source_objects": [
+    "NetsShowcase Pool 01",
+    "NetsShowcase Pool 02",
+    "NetsShowcase Pool 03",
+    "NetsShowcase Pool 04",
+    "NetsShowcase Pool 05",
+    "NetsShowcase Pool 06",
+    "Nets Drop A",
+    "Nets Drop B",
+    "Nets Drop C"
+  ],
+  "collider_objects": [
+    "Nets Slab",
+    "Nets Trough Front",
+    "Nets Trough Back",
+    "Nets Trough Left",
+    "Nets Trough Right"
+  ],
+  "source_emission_mode": "INITIAL_FILL",
+  "source_emitted_particles": 493680,
+  "max_particles": 1300000,
+  "leaf_capacity": 16384,
+  "surface_backend": "nets",
+  "surface_max_dense_dim": 320,
+  "narrow_band_enabled": false,
+  "whitewater_enabled": false,
+  "fidelity": {
+    "preset": "draft",
+    "voxel_mm": 2.0,
+    "baseline_voxel_mm": 20.0,
+    "longest_axis_cells": 300,
+    "baseline_longest_axis_cells": 280,
+    "cells_per_axis_x": 1.0714285714285714,
+    "domain_cells": 5850000,
+    "domain_cells_x": 2.611607142857143,
+    "expected_particles": 508289.7829564218,
+    "particles_x": 0.588298359903266
+  },
+  "build_checks": {
+    "2": {
+      "particles": 493680,
+      "top_z": 0.13383905589580536,
+      "wall_clearance_m": 0.05133288830518723,
+      "near_wall_fraction": 0.0,
+      "inside_wall_fraction": 0.0,
+      "airborne_particles": 124272,
+      "airborne_mean_vz": -0.14583677053451538,
+      "surface_backend": "nets",
+      "max_dense_dim": 320
+    },
+    "8": {
+      "particles": 493680,
+      "top_z": 0.1342368721961975,
+      "wall_clearance_m": 0.051150304377079014,
+      "near_wall_fraction": 0.0,
+      "inside_wall_fraction": 0.0,
+      "airborne_particles": 112202,
+      "airborne_mean_vz": -0.5914051532745361,
+      "surface_backend": "nets",
+      "max_dense_dim": 320
+    },
+    "16": {
+      "particles": 493680,
+      "top_z": 0.12246424704790115,
+      "wall_clearance_m": 0.050943997800350194,
+      "near_wall_fraction": 0.0,
+      "inside_wall_fraction": 0.0,
+      "airborne_particles": 57510,
+      "airborne_mean_vz": -0.5033390522003174,
+      "surface_backend": "nets",
+      "max_dense_dim": 320
+    },
+    "24": {
+      "particles": 493680,
+      "top_z": 0.14380793273448944,
+      "wall_clearance_m": 0.05000000178813935,
+      "near_wall_fraction": 0.0,
+      "inside_wall_fraction": 0.0,
+      "airborne_particles": 48419,
+      "airborne_mean_vz": -0.1840105801820755,
+      "surface_backend": "nets",
+      "max_dense_dim": 320
+    }
+  },
+  "build_active_leaves": {
+    "1": 3818,
+    "2": 3834,
+    "3": 3854,
+    "4": 3857,
+    "5": 3860,
+    "6": 3877,
+    "7": 3877,
+    "8": 3876,
+    "9": 3879,
+    "10": 3876,
+    "11": 3881,
+    "12": 5680,
+    "13": 5680,
+    "14": 5680,
+    "15": 3856,
+    "16": 3856,
+    "17": 3853,
+    "18": 3853,
+    "19": 3856,
+    "20": 3845,
+    "21": 3842,
+    "22": 5646,
+    "23": 5630,
+    "24": 5633
+  },
+  "build_frames": 24,
+  "build_peak_particles": 493680,
+  "build_mean_step_ms": 253.55631589889526,
+  "playable_live_setup": true,
+  "seed_objects": []
+}

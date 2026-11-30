@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import os
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -57,10 +58,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_demo_catalog_contains_only_the_canonical_demos():
-    """Per DEMO_SCENE_CONTRACT.md, only the 9 canonical demos exist."""
+    """Per DEMO_SCENE_CONTRACT.md, only the 10 canonical demos exist."""
     canonical_keys = {"dam_break", "crown_splash", "paddle_stir", "chromatic_vortex",
                       "buoyancy_ladder", "water_wheel",
-                      "viscosity_race", "deep_plunge", "capillary_droplet"}
+                      "viscosity_race", "deep_plunge", "capillary_droplet",
+                      "nets_showcase"}
     assert set(DEMO_CATALOG.keys()) == canonical_keys
 
     for key, meta in DEMO_CATALOG.items():
@@ -303,7 +305,7 @@ def test_gallery_uses_loaded_thumbnails_as_button_icons(monkeypatch):
 def test_gallery_marks_a_missing_demo_file_instead_of_offering_it(monkeypatch):
     present = ("dam_break", "crown_splash", "paddle_stir", "buoyancy_ladder", "water_wheel",
                "viscosity_race", "deep_plunge",
-               "capillary_droplet")
+               "capillary_droplet", "nets_showcase")
     log = _draw_gallery(monkeypatch, present)
     offered = {e[3].demo_id for e in log if e[0] == "operator"}
     assert offered == set(present)
@@ -381,3 +383,103 @@ def test_unique_scene_name_avoids_collisions(monkeypatch):
     assert demo_gallery._unique_scene_name("Crown Splash (Demo)") == "Crown Splash (Demo)"
     assert demo_gallery._unique_scene_name("Dam Break (Demo)") == "Dam Break (Demo) 3"
     assert demo_gallery._unique_scene_name("Mine", own) == "Mine"
+
+
+def _pretend_surface_nets_is_available(monkeypatch):
+    """The switch itself is under test, not which Warp this machine has installed."""
+    try:
+        surface = importlib.import_module(f"{PACKAGE}.sim.surface")
+    except Exception:  # noqa: BLE001 - no Warp here: the gallery already assumes available
+        return
+    monkeypatch.setattr(surface, "SURFACE_NETS_AVAILABLE", True)
+
+
+def test_nets_showcase_switches_the_surface_backend_on_and_off(monkeypatch):
+    """The backend is an environment value a .blend cannot hold, so loading sets it."""
+    surface_backend = demo_gallery.surface_backend
+
+    env = surface_backend.ENV_VAR
+    assert env == "FLUIDSIM_SURFACE_BACKEND"
+    monkeypatch.delenv(env, raising=False)
+    monkeypatch.setattr(surface_backend, "_set_by_addon", False)
+    monkeypatch.setattr(surface_backend, "_previous", None)
+    _pretend_surface_nets_is_available(monkeypatch)
+    assert DEMO_CATALOG["nets_showcase"]["surface_backend"] == "nets"
+
+    assert demo_gallery._apply_demo_surface_backend(DEMO_CATALOG["nets_showcase"]) is None
+    assert os.environ[env] == "nets"
+    # Loading a demo that needs no backend clears only what the add-on set.
+    demo_gallery._apply_demo_surface_backend(DEMO_CATALOG["dam_break"])
+    assert env not in os.environ
+    monkeypatch.setenv(env, "dense")
+    demo_gallery._apply_demo_surface_backend(DEMO_CATALOG["dam_break"])
+    assert os.environ[env] == "dense"
+
+
+def test_the_backend_follows_the_scene_when_the_artist_switches_back(monkeypatch):
+    """Nets scene, then Dam Break, then the Nets scene again must be Surface Nets again."""
+    surface_backend = demo_gallery.surface_backend
+
+    env = surface_backend.ENV_VAR
+    monkeypatch.delenv(env, raising=False)
+    monkeypatch.setattr(surface_backend, "_set_by_addon", False)
+    monkeypatch.setattr(surface_backend, "_previous", None)
+    nets_scene = {surface_backend.SCENE_KEY: "nets"}
+    plain_scene = {}
+
+    surface_backend.apply_for_scene(nets_scene)
+    assert os.environ[env] == "nets"
+    surface_backend.apply_for_scene(plain_scene)
+    assert env not in os.environ
+    surface_backend.apply_for_scene(nets_scene)
+    assert os.environ[env] == "nets"
+    surface_backend.apply_for_scene(plain_scene)
+    assert env not in os.environ
+    # An artist's own choice is untouched by a scene that asks for nothing ...
+    monkeypatch.setenv(env, "dense")
+    surface_backend.apply_for_scene(plain_scene)
+    assert os.environ[env] == "dense"
+    # ... and comes back after a Nets scene has used the variable.
+    surface_backend.apply_for_scene(nets_scene)
+    surface_backend.apply_for_scene(nets_scene)
+    assert os.environ[env] == "nets"
+    surface_backend.apply_for_scene(plain_scene)
+    assert os.environ[env] == "dense"
+
+
+def test_admitting_a_solver_applies_the_scene_backend():
+    """Admission owns solver configuration and its rollback, not the session wrapper."""
+    root = Path(demo_gallery.__file__).parent
+    admission = (root / "simulation_admission.py").read_text(encoding="utf-8")
+    assert "surface_backend.apply_for_scene(scene)" in admission
+    assert "surface_backend.restore(saved)" in admission
+    assert "surface_backend" not in (root / "scene_bridge.py").read_text(encoding="utf-8")
+
+
+def test_the_backend_is_switched_only_after_the_demo_scene_is_imported():
+    source = Path(demo_gallery.__file__).read_text(encoding="utf-8")
+    body = source[source.index("class FLUIDSIM_OT_load_demo"):]
+    assert body.index("data_to.scenes = data_from.scenes") < body.index(
+        "_apply_demo_surface_backend(demo)")
+
+
+def test_a_refused_admission_puts_the_previous_backend_back(monkeypatch):
+    surface_backend = demo_gallery.surface_backend
+    env = surface_backend.ENV_VAR
+    monkeypatch.delenv(env, raising=False)
+    monkeypatch.setattr(surface_backend, "_set_by_addon", False)
+    monkeypatch.setattr(surface_backend, "_previous", None)
+    surface_backend.apply_for_scene({surface_backend.SCENE_KEY: "nets"})
+    saved = surface_backend.snapshot()
+    surface_backend.apply_for_scene({})  # a plain scene starts to be admitted
+    assert env not in os.environ
+    surface_backend.restore(saved)  # ... and is refused
+    assert os.environ[env] == "nets"
+    surface_backend.apply_for_scene({})
+    assert env not in os.environ
+
+
+def test_reset_and_initialize_both_go_through_the_backend_transaction():
+    source = (Path(demo_gallery.__file__).parent / "simulation_admission.py").read_text(
+        encoding="utf-8")
+    assert source.count("with self._scene_surface_backend(scene):") == 2

@@ -1,8 +1,12 @@
 # Nets Showcase
 
 A high-resolution triple splash built to show the Surface Nets render surface.
-Opt-in, like `tsunami_parthenon` and `upres_cove`: it is not in the Demo
-Gallery or the demo gate, and its `.blend` is saved to `artifacts/review_demos/`.
+The 2 mm draft ships as the tenth demo: `demos/nets_showcase.blend` is in the Demo
+Gallery, the Liquid Deck's demo palette and the demo gate (built with
+`NETS_SHOWCASE_SHIP=1 NETS_SHOWCASE_PRESET=draft`). Loading it from the gallery
+switches the Surface Nets mesh on, because that backend is an environment value a
+`.blend` cannot store. The 1 mm hero stays opt-in like `tsunami_parthenon`: it is
+not tracked, and its `.blend` is saved to `artifacts/review_demos/`.
 
 Three drops of different sizes fall into a long, shallow marble trough one after
 the other, left to right: a crown, then a drop into its ripples, then a drop
