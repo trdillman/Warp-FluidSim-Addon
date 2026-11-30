@@ -1,7 +1,7 @@
 """FSPT adapter: capture in updates, submit/poll in timers, present in draws."""
 import weakref
 from contextlib import contextmanager
-from threading import current_thread, main_thread
+from threading import RLock, current_thread, main_thread
 from time import monotonic
 
 import bpy
@@ -20,6 +20,90 @@ _DRAW_COUNT = 0
 _REGISTERED = False
 _COORDINATOR = ViewportCoordinator()
 _FAILED_FINAL_OWNERS = []
+# Own cleanup until both the GPU state and CPU subscriptions retire. A weak
+# view key would lose callbacks if RNA disappeared after clearing engine._view.
+_VIEW_LIFETIMES = {}
+_LIFETIME_LOCK = RLock()
+
+
+def _view_lifetime(engine, view):
+    with _LIFETIME_LOCK:
+        return _VIEW_LIFETIMES.setdefault(view, {'owner': weakref.ref(engine), 'owner_id': id(engine)})
+
+
+def _lifetime_snapshot():
+    with _LIFETIME_LOCK:
+        return tuple(_VIEW_LIFETIMES.items())
+
+
+def _forget_view_lifetime(view):
+    with _LIFETIME_LOCK:
+        _VIEW_LIFETIMES.pop(view, None)
+        _COORDINATOR.retirement_failures.discard(view)
+
+
+def _close_view_lifetime(view):
+    """CPU subscriptions must remain reachable after their engine RNA dies."""
+    with _LIFETIME_LOCK:
+        record = _VIEW_LIFETIMES.get(view, {})
+    try:
+        # Stop stale publication callbacks even when GPU retirement must retry.
+        if record.get('surface') is not None:
+            record['surface']()
+            del record['surface']
+        view.close()
+        # Device demand can retire shared resources; withdraw after readers close.
+        if record.get('device') is not None:
+            record['device']()
+            del record['device']
+    except BaseException:
+        _COORDINATOR.retirement_failures.add(view)
+        raise
+    _forget_view_lifetime(view)
+
+
+def _queue_removed_engine(owner_id):
+    # Notification work is metadata-only even on the main thread: it must not
+    # synchronize a renderer stream on the solver's publication critical path.
+    with _LIFETIME_LOCK:
+        for view, record in _VIEW_LIFETIMES.items():
+            if record['owner_id'] == owner_id:
+                record['retiring'] = True
+                _COORDINATOR.retirement_failures.add(view)
+
+
+def _retire_view_once(view, record):
+    with _LIFETIME_LOCK:
+        if (_VIEW_LIFETIMES.get(view) is not record
+                or record.get('retirement_attempted')):
+            return
+        record['retirement_attempted'] = True
+    try:
+        _close_view_lifetime(view)
+    except Exception as exc:
+        # Keep checked failures quarantined for an explicit lifecycle retry;
+        # neither retry every timer turn nor abort service for healthy peers.
+        print(f'FSPT orphan retirement still holds its owner: {exc}')
+
+
+def _retire_removed_engine(owner_id):
+    _queue_removed_engine(owner_id)
+    if current_thread() is main_thread():
+        for view, record in _lifetime_snapshot():
+            if record['owner_id'] == owner_id:
+                _retire_view_once(view, record)
+
+
+def _retire_missing_engine_views():
+    for view, record in _lifetime_snapshot():
+        engine = record['owner']()
+        try:
+            missing = (record.get('retiring') or engine is None
+                       or getattr(engine, '_view', None) is not view)
+        except ReferenceError:
+            missing = True
+        if missing:
+            _retire_view_once(view, record)
 
 
 def _backend(device):
@@ -167,23 +251,39 @@ def _ensure_timer():
 def _pump_views():
     if not _REGISTERED:
         return None
+    _retire_missing_engine_views()
     active = False
     for engine in tuple(_ENGINES):
         try:
             active = engine._pump_view() or active
+        except ReferenceError:
+            _retire_removed_engine(id(engine))
         except Exception as exc:
-            engine._timer_failed(exc)
-    return 0.012 if active else None
+            try:
+                engine._timer_failed(exc)
+            except ReferenceError:
+                _retire_removed_engine(id(engine))
+    # A worker cannot register Blender timers. Keep the main-thread service
+    # alive at a sample goal while any independent lifetime can still retire.
+    return 0.012 if active or _lifetime_snapshot() else None
 
 
 def viewport_observations():
     """Independent presentation receipts for the currently owned viewport regions."""
-    return [dict(engine._view_info) for engine in tuple(_ENGINES) if engine._view_info]
+    result = []
+    for engine in tuple(_ENGINES):
+        try:
+            if engine._view_info:
+                result.append(dict(engine._view_info))
+        except ReferenceError:
+            continue
+    return result
 
 
 def _retire_failed_views():
     """Retire independent view owners even after Blender removes engine RNA."""
-    remaining = set(_COORDINATOR.views) | _COORDINATOR.retirement_failures
+    remaining = (set(_COORDINATOR.views) | _COORDINATOR.retirement_failures
+                 | {view for view, _record in _lifetime_snapshot()})
     for view in tuple(remaining):
         try:
             owner = None
@@ -197,14 +297,14 @@ def _retire_failed_views():
                     # The coordinator still owns the independent GPU state.
                     continue
             if owner is None:
-                view.close()
+                _close_view_lifetime(view)
             else:
                 # Finish the enclosing engine cleanup as well; a recovered
                 # live engine must not retain a permanently closed view.
                 try:
                     owner.close()
                 except ReferenceError:
-                    view.close()
+                    _close_view_lifetime(view)
         except Exception as exc:
             if view.backend is not None:
                 _COORDINATOR.retirement_failures.add(view)
@@ -220,6 +320,8 @@ def _on_fspt_view_history_pre(*_args):
     for engine in tuple(_ENGINES):
         try:
             engine.close()
+        except ReferenceError:
+            pass  # Independent lifetime cleanup below does not need engine RNA.
         except Exception as exc:
             print(f"FSPT history retirement failed: {exc}")
     _retire_failed_views()
@@ -266,12 +368,14 @@ class FSPTRenderEngine(bpy.types.RenderEngine):
     def _state(self):
         if self._view is None:
             self._view = ViewportState(_COORDINATOR, _viewport_backend)
+            _view_lifetime(self, self._view)
         return self._view
 
     def close(self):
         global LAST_VIEWPORT_INFO
-        if getattr(self, "_view", None) is not None:
-            self._view.close()
+        view = getattr(self, "_view", None)
+        if view is not None:
+            view.close()
             self._view = None
         if getattr(self, '_device_unsubscribe', None) is not None:
             self._device_unsubscribe()
@@ -279,6 +383,8 @@ class FSPTRenderEngine(bpy.types.RenderEngine):
         if getattr(self, "_unsubscribe", None) is not None:
             self._unsubscribe()
             self._unsubscribe = None
+        if view is not None:
+            _forget_view_lifetime(view)
         self._static_device_cache = None
         self._native_publication = None
         self._edited_surface_generation = None
@@ -291,11 +397,17 @@ class FSPTRenderEngine(bpy.types.RenderEngine):
 
     def __del__(self):
         try:
-            self.close()
+            try:
+                self.close()
+            except ReferenceError:
+                _retire_removed_engine(id(self))
         finally:
             parent = getattr(super(), "__del__", None)
             if parent is not None:
-                parent()
+                try:
+                    parent()
+                except ReferenceError:
+                    pass  # Blender already destroyed the native RenderEngine.
 
     def render(self, depsgraph):
         from .fspt_bridge import prepare_final_publication, validate_publications
@@ -358,6 +470,12 @@ class FSPTRenderEngine(bpy.types.RenderEngine):
             _ensure_timer()
 
     def _published(self, channel, state):
+        try:
+            self._apply_publication(channel, state)
+        except ReferenceError:
+            _queue_removed_engine(id(self))
+
+    def _apply_publication(self, channel, state):
         from .fspt_bridge import forward_live_publication
         from .surface_publication import SurfaceChannel
 
@@ -531,12 +649,14 @@ class FSPTRenderEngine(bpy.types.RenderEngine):
                 if self._device_unsubscribe is not None:
                     self._device_unsubscribe()
                     self._device_unsubscribe = self._device_subscription_key = None
+                    _view_lifetime(self, view).pop('device', None)
                 return
             _retire_route_backends(device, optional=True)
             if key != self._device_subscription_key:
                 if self._device_unsubscribe is not None:
                     self._device_unsubscribe()
                 self._device_unsubscribe = runtime.subscribe(scene, view, device=device)
+                _view_lifetime(self, view)['device'] = self._device_unsubscribe
                 self._device_subscription_key = key
                 self._static_device_cache = StaticSceneCache()
                 self._native_publication = current_surface_publication(scene)
@@ -612,6 +732,7 @@ class FSPTRenderEngine(bpy.types.RenderEngine):
                 if self._unsubscribe is not None:
                     self._unsubscribe()
                 self._unsubscribe = subscribe_surfaces(scene, self._published)
+                _view_lifetime(self, view)['surface'] = self._unsubscribe
                 self._scene_layer = source
                 view.rebind()
             self._location = (context.window.as_pointer(), context.area.as_pointer(),
@@ -786,6 +907,8 @@ def unregister():
     for engine in tuple(_ENGINES):
         try:
             engine.close()
+        except ReferenceError:
+            pass  # Independent lifetime cleanup below does not need engine RNA.
         except Exception as exc:
             print(f"FSPT backend teardown failed: {exc}")
     _retire_failed_views()
