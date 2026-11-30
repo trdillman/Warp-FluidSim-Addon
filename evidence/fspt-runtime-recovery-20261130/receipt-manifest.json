@@ -1,0 +1,42 @@
+{
+  "normal-exclusive-status.json": {
+    "bytes": 12281,
+    "sha256": "35767db3117bf40184ea5a9fa4efb197a6517b49532946bc75d07415f507451f",
+    "native": "E:\\Codex\\FluidSim-FSPT-20261130\\continuation-evidence-20261130\\normal-exclusive-status.json"
+  },
+  "normal-interrupted-inner-status.json": {
+    "bytes": 1072,
+    "sha256": "757846a064c669831552de643c598f1bbf98691321ebe685511d35a2dd998db9",
+    "native": "E:\\Codex\\FluidSim-FSPT-20261130\\continuation-evidence-20261130\\normal-interrupted-inner-status.json"
+  },
+  "normal-owned-controller-status.json": {
+    "bytes": 965,
+    "sha256": "ec86e099f3ce2777ed4941bdbe2374f52a7512c5b72c2e2c4a216d362510d4da",
+    "native": "E:\\Codex\\FluidSim-FSPT-20261130\\continuation-evidence-20261130\\normal-owned-controller-status.json"
+  },
+  "observer-stderr.txt": {
+    "bytes": 1295,
+    "sha256": "0773b716b14ca514dfe70ea63dd060648ef46368fa24e504137b947a82716fb7",
+    "native": "E:\\Codex\\FluidSim-FSPT-20261130\\continuation-evidence-20261130\\observer-stderr.txt"
+  },
+  "preflight-exclusive-status.json": {
+    "bytes": 5773,
+    "sha256": "31eb2bb9560ceb05988c77af5b012678c7ab7666dd49542a24a71bd4b6628023",
+    "native": "E:\\Codex\\FluidSim-FSPT-20261130\\continuation-evidence-20261130\\preflight-exclusive-status.json"
+  },
+  "preflight-inner-status.json": {
+    "bytes": 1633,
+    "sha256": "7adc2a8da80049cd52ac838782a9b2ac6e879e64ce9379913fca722761bf192b",
+    "native": "E:\\Codex\\FluidSim-FSPT-20261130\\continuation-evidence-20261130\\preflight-inner-status.json"
+  },
+  "preservation-observation.json": {
+    "bytes": 772,
+    "sha256": "3d31c2a149d9612b352c4443516b37d37fcb3eb8b39acb1d8492b49d32a30414",
+    "native": "E:\\Codex\\FluidSim-FSPT-20261130\\continuation-evidence-20261130\\preservation-observation.json"
+  },
+  "recovery-archive-manifest.json": {
+    "bytes": 2767,
+    "sha256": "e25f86189e548484142c11a059292357d968ecd23a7787b6959fd1bd4b0cc231",
+    "native": "E:\\Codex\\FluidSim-FSPT-20261130\\continuation-evidence-20261130\\recovery-archive-manifest.json"
+  }
+}

@@ -1,0 +1,472 @@
+{
+  "modules": {
+    "bl_ext.fluidsim_ci.fluidsim_warp": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\__init__.py",
+      "sha256": "40941de156a4fc8bda6042307717a7fa374b1ff22636bfc6c009d9a569463417"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.registration": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\registration.py",
+      "sha256": "5a79d9fadc5ced429b59cd151a913d902b5f55f473b31bfc519f90b5d3ce2c5d"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\__init__.py",
+      "sha256": "19c62017a18e71a75d27661a9f354fd44106b7d684236f783ea43112e0440f0c"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.attributes": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\attributes.py",
+      "sha256": "12d186bcdcefe153a44a67d42ab25d4591910d81987e9a2387a1bb86b3d65da3"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.scene_access": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\scene_access.py",
+      "sha256": "d8f43a834faa023b26cdf883ffee5217c0b77f04089d4ad12e41327b054018e5"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.evaluated_geometry": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\evaluated_geometry.py",
+      "sha256": "2751f0ae938a19b051308ebb963e81842751eecd7334ce5646cb06a91a970072"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.scene_inputs": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\scene_inputs.py",
+      "sha256": "95f27e29a75f3a964445da94a4dba5f0ec29fef6301a27fcdeac006e0411473a"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.version": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\version.py",
+      "sha256": "6c9312626de7db0b0928d671b4182410cf8faa482a7289e63272805722512e44"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.constants": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\constants.py",
+      "sha256": "98d7bde676a9911799cad4925e89db163eec15b541af7c6b11678557ea4c7afa"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.enums": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\enums.py",
+      "sha256": "684cd073d980d0201dab197b150b2209c48aec5ccf8a2c8240657b9190300fe1"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.properties": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\properties.py",
+      "sha256": "5d05c580a044359b7284812b64be3317fa93baaeea56081edca26d6e8e649116"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.effects.enums": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\effects\\enums.py",
+      "sha256": "0f2fedb00381c98171c210b9a3b9c3b2f2ff067dc068f915d59ec4ed78af7559"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.effects.schema": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\effects\\schema.py",
+      "sha256": "3ca4c10cc610816aa9ebe931150bd3b16a845590458308ad817f0661a5e56b3d"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.effects.fingerprint": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\effects\\fingerprint.py",
+      "sha256": "340d24696e56ad1ac666332da08e768db9c610f58ec4b137b4b448e93ab46a75"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.effects": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\effects\\__init__.py",
+      "sha256": "072a410ddca57a38953d39c3596c7a86c624d3a93871c6c2452fcfa255306576"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.effects.builtins": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\effects\\builtins.py",
+      "sha256": "cb5cf2f65721e86b8b3c78a91c83e631e424c3404fe5eda2c0a659ef8ef664d6"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.effects.fields": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\effects\\fields.py",
+      "sha256": "681ae4015463f8ba8af833dc073d7d4402c9c1f9f0dc7f440f9bc0cfae223192"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.effects.source": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\effects\\source.py",
+      "sha256": "bfc5493b695bef858696a4ddf9b17f0763f63897d098fbc7c3ba8427e8c78640"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.effects.trust": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\effects\\trust.py",
+      "sha256": "5e109a5e426d9e694de8cd334a99de205b2bbae5b27a7b46ea41ba2a0fb36759"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.effects.validation": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\effects\\validation.py",
+      "sha256": "73b85d64d1818f28c56691cab84dc8a58551362042ce2b96bdb5b4f8842c8ceb"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.effects.compiler": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\effects\\compiler.py",
+      "sha256": "1657faf397bbe39de26dc71e72340e46ed31e156707414bf1212aa76a73e022e"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.effects": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\effects.py",
+      "sha256": "97aa7684796ccc09766bc484e0085439766008e93cb1dd37a5a335eeda80aa9b"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.runtime.warp_runtime": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\runtime\\warp_runtime.py",
+      "sha256": "9f0eb13a761c0e7846cd4f6b936e58bbeb68f351d9c9dab141764ff8f0286158"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.runtime": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\runtime\\__init__.py",
+      "sha256": "7f6b9e4785d77e6f3bc9e7176f61d9269e90fd8c2aba919095ec1e79a6bda8a6"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.warp_discovery": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\warp_discovery.py",
+      "sha256": "22ddb0acf3eabd2a3a1a540ffd68c2298bb23c76f516aaab7521f03731d05eb7"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.warp_installer": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\warp_installer.py",
+      "sha256": "7d8ef9545aabdc1b0979b482756e5757c3252b4050a926a6edd5176692de49aa"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.preferences": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\preferences.py",
+      "sha256": "a40bf13f5d868f93decd6429b0058abd3fedad32a54e60510357469fa165a63d"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.operator_domains": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\operator_domains\\__init__.py",
+      "sha256": "ced0c09dad9108dbb8e830a0f5749edee97a023c24d08d0e1c05d61bed9e7ad2"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.operator_domains.common": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\operator_domains\\common.py",
+      "sha256": "572c8d35d12d2241a396aa6ed4ea3538ab43962fd9a77b4de7a5e3fe51df9ea4"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.operator_domains.cache": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\operator_domains\\cache.py",
+      "sha256": "2fe33ba43100807f4e59ef24477b14d77e8668504802faf780c08f89b72d2da2"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.operator_domains.diagnostics": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\operator_domains\\diagnostics.py",
+      "sha256": "3d66a99be4b1b885065efb2d6922c3dc73c502cda2af90f92efbdd8f657556d0"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.operator_domains.export": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\operator_domains\\export.py",
+      "sha256": "321290092905b053bf97986546f54563e029d88f7a3b02ec3b5d27c2e130be2b"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.operator_domains.presets": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\operator_domains\\presets.py",
+      "sha256": "856163e726d90d8819b64a5081bbca6015de56c423c96bb53ac4aab6071e7108"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.operator_domains.rendering": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\operator_domains\\rendering.py",
+      "sha256": "7159ff8cff42908bde87468ff5cbc016abb467fcd8969773631ebe5224b5b45b"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.capacity_approval": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\capacity_approval.py",
+      "sha256": "1659bbb5da34a2663f5ad0eafe0aeccb6e00a5006a4d384d795d12333626076f"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.operator_domains.session": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\operator_domains\\session.py",
+      "sha256": "e0f0e253618d9594d306e1f113a17f1baec362dd5d75a74c790e6b4f94528083"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.operator_domains.source_roles": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\operator_domains\\source_roles.py",
+      "sha256": "10a5a2eece276bc5bf417555671dd11811f14ec77fef3520c833a39c40fd48f4"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.operators": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\operators.py",
+      "sha256": "fd25d6101c2af6a8362b3a65e79c23d05805cc63a3bacc2bfc7aa4cf875ac334"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.ui_common": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\ui_common.py",
+      "sha256": "7bfce5a9a668a12f7a6c1197df77c6fd414ed92edbd289fc53bec02fa5fa1adc"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.panels": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\panels.py",
+      "sha256": "715fe3486bd29529ead9b45eae1aaf548ac985f92d52c55b17f431f8f3b2406b"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.file_compat": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\file_compat.py",
+      "sha256": "f8e0ffa6dc7902e3dc7fb00e8a3f5f09083f98b4d26ec298a16fdffa32943e35"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.ui_scene": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\ui_scene.py",
+      "sha256": "9901d8b093c729666948aaf49fb8e8c9baf0a84d653f08ae058574bbe776c273"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.ui_object": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\ui_object.py",
+      "sha256": "0f17f3db49bed3c3395b64995bfef4970b9cc8f4b243bb4bba514d2431d9a5f1"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.effects.library": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\effects\\library.py",
+      "sha256": "a3b19f57feabd85b3ef55406b8cf3008c042cd5cd172191fe7fd9310a3a377e9"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.effects.package": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\effects\\package.py",
+      "sha256": "16e1d1edd5ae2bae7e57c45cbd3b29897d102c879eed020a7c713b85465b9551"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.effect_library": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\effect_library.py",
+      "sha256": "09412c20db9cd9e3a6a7acd611448ced9b4bc9cf5d03872556987fb809c56842"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.effect_ui": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\effect_ui.py",
+      "sha256": "5e86e9029b1060098dfca79b37ee37937ee70af07b4f963713680cc9fe6d67e8"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.effects.templates": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\effects\\templates.py",
+      "sha256": "33be7cc5f0daa23ef0412af8bf3ea7fdf918f9463327f8fe9a768e4359ab5601"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.effect_workspace": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\effect_workspace.py",
+      "sha256": "e31b1aea4fd72efa1f9f771057c3485d6286ea462f5ba7264ee13ca11282ae2f"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.whitewater_types": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\whitewater_types.py",
+      "sha256": "427aabd02d461dcae443bc018bb27e2d098a5a48c374fdacef261acfdd6a9984"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.surface_publication": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\surface_publication.py",
+      "sha256": "c1dec36026575ec714151f02a9782e53c78144b83dee04b3ff570587d78ae0d9"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.output_publication": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\output_publication.py",
+      "sha256": "3c3ee8b64638ba7067f68436ba88b9428bfc8ed88c71ae46bbd40a94d18eb113"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.ui_physics": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\ui_physics.py",
+      "sha256": "e61d66dbf0f00358073a6f223bd2582a50eb44646872726578fb24ac735d5d34"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.io": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\io\\__init__.py",
+      "sha256": "19c62017a18e71a75d27661a9f354fd44106b7d684236f783ea43112e0440f0c"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.io.fsutil": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\io\\fsutil.py",
+      "sha256": "ee7987eb24cf08b5ba48f355fad046956c3f594c624ef0bc0ebda4160786738b"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.io.checkpoint": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\io\\checkpoint.py",
+      "sha256": "d93cd444723cb54958e91507980e911e27dcb3e2184b2190c44327553138530f"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.io.cache_schema": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\io\\cache_schema.py",
+      "sha256": "ab1371f77b624cfe25babc86a62e1762b523947467f9d69ed80ba388d640163d"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.io.cache": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\io\\cache.py",
+      "sha256": "59aaec723dd0defbce57370fd7ef9d7425d153fd32d912aceccd000bac2680c8"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.liquid_display": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\liquid_display.py",
+      "sha256": "e3fa0def4191b9a64232ba1404378561922113c041a3548b4558e9df5271c886"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.playback": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\playback.py",
+      "sha256": "ca88ff76b48bed3aaa0ac3aa3c29ee958b05830749564600e03a68d29db3be83"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.cache_solver_version": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\cache_solver_version.py",
+      "sha256": "a0bc98e9cebca29ad18238e61d04c19f93c2b125c1563acb34b66e763bf6eaed"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.production_bake": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\production_bake.py",
+      "sha256": "d9a96cb345cf4899d4a957594df1fb3138baac78011d9565c0eee0a684e286e0"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.rigid_scene": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\rigid_scene.py",
+      "sha256": "669f2ed37436cd3afa3b7372c5259ae7d13d79ba01551b7748cbbff4ba812530"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.rigid_publication": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\rigid_publication.py",
+      "sha256": "e65535e9d8bb65059f01fd436951ec82c291e8d77359af1c70f3844621e9a03d"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.interchange": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\interchange.py",
+      "sha256": "4bba255226c9e3397d99e5582d0a2ad46d44a48fef9cc9be944b36ae3e81c626"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.narrow_band": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\narrow_band.py",
+      "sha256": "da5fa4dd44b3c4816d64d575d6044dd71c5716955788afcbd2d34528680d86df"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.presets.schema": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\presets\\schema.py",
+      "sha256": "1e21631bf172dcef49860a94c20a30ee2fe7a27038bc961b6bcda0b7fdb9bd3c"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.presets": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\presets\\__init__.py",
+      "sha256": "36a6434aa96990eeddd83d19c0d4c67149deca62b5186aaa19127593d0ae1f86"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.solver_settings": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\solver_settings.py",
+      "sha256": "aaf4ca4435499f6ba1eb9c029e5a55226f6cd9f22a1795cffcd0acbed6961b35"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.pending_settings": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\pending_settings.py",
+      "sha256": "b927b4ef68d877ba1ae6693d4318b333a98da427501d0091438f68932d1988cb"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.ui_stages": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\ui_stages.py",
+      "sha256": "d7a06d5925af0cb71bed8620e891b7c1862ac8d63ad91d5d4555da9a765d9503"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.effects.runtime": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\effects\\runtime.py",
+      "sha256": "c319f3f49bf1b82f134bd76fd1e9bdf24da070e8d93ba52655afff870d033f45"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.simulation_admission": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\simulation_admission.py",
+      "sha256": "fbea6801d19f4c78b436d9c7afc464771c061a067cf532cd265f8be2495b0aaa"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.scene_bridge": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\scene_bridge.py",
+      "sha256": "2bf2fc2bc760a6780719ed34f8891527ee27cc8f3918f24694556fc5a89b7250"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.demo_gallery": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\demo_gallery.py",
+      "sha256": "cad5ec05b6b12941e579afc3b9a4f80539409c1d7fbeee176a8abdebd7d10d4e"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.ui_header": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\ui_header.py",
+      "sha256": "4447deb74fcd22577fed110263f0b26bcf4090248ab037a4da0fcfcb78e769df"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.menus": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\menus.py",
+      "sha256": "767ebb1ca5346adc6ad0b7063bb1822f0d701034ce491e458651f100803f7091"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.sources": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\sources.py",
+      "sha256": "cda1a0be426bb59b9b210e17e80f8adaa335864240d9b7b87b6277bea30752fd"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.render": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\render.py",
+      "sha256": "46f609e37ff117ab5932a8fdadbf1b468c841f6ca7e8a4297c4eef1b03f435e2"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.fspt": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\fspt\\__init__.py",
+      "sha256": "30f41d83a9d3a6b41ae562875975067af7bdb48a39e941b499219e0e72ca7bcf"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.fspt.contracts": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\fspt\\contracts.py",
+      "sha256": "1cc9f1bc76f82b177f0f660d4b8d9f58ac28fe14a3e52971344c1768ae040ca8"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.fspt.viewport": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\fspt\\viewport.py",
+      "sha256": "ac9f357a21b1389a40174a46040174e9af9dae2d9ec07801daf617fd006b5d35"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.unregister_guard": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\unregister_guard.py",
+      "sha256": "f2e1d3cb4a55feadd62eb27a1f3934ceb8f77de873523bb34b3065e2e2465ff1"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.fspt_engine": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\fspt_engine.py",
+      "sha256": "b96b05aaaf2a18695202431f892aec15e68b94f3559be6d0c2e96ffb7ad1cfec"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.gpu_particle_owner": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\gpu_particle_owner.py",
+      "sha256": "e5105267e55d9b805563e4b745fbbcdfc0fe5cc8d943b0525a2218afa57223ec"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.liquid_preview": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\liquid_preview\\__init__.py",
+      "sha256": "14573de062a721d159bab3d47350a672506557b7de916b1c140cac08d617a650"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.liquid_preview.handler": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\liquid_preview\\handler.py",
+      "sha256": "ec31de01d0ee8e47b58df6285c459380258a52cd2b6fe5c67bf1fbb86e8e7b37"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.deck": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\deck\\__init__.py",
+      "sha256": "71fd37fb51cdfc31c367206ae29b61870d9ef56fc0afc38399094fb6c9aacdfb"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.viewport_overlay": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\viewport_overlay.py",
+      "sha256": "ce68a1f7c5726528600b8e61fd2e1ef83410331a8cdab3c27c332aeb07c5a9f4"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.runtime.prewarm_timer": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\runtime\\prewarm_timer.py",
+      "sha256": "4785a2f0375d4d5a4e156f1a604d3cdadfd353b4a73be966334b3f0072f4d06f"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.quality_contract": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\quality_contract.py",
+      "sha256": "aeca0147d265f007fa519e1f2c59e4052f2b7d8494784986afe0497d6dd9bb7a"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.fspt_device_runtime": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\fspt_device_runtime.py",
+      "sha256": "4d1d84d0c7c11507e475a5759a17c2b500a37843f561b9570f498acbf9714448"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.deck.controls": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\deck\\controls.py",
+      "sha256": "bf50f7455c69ec4912eefd2ff1e1aefccbe7e16cba8db1f7eb49255e64855f8f"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.deck.tokens": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\deck\\tokens.py",
+      "sha256": "263c00a3212d00bd0bcc0795142453863e2d058cdfc1a3c2d6d1ad4e6d2cc5f0"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.deck.bar": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\deck\\bar.py",
+      "sha256": "ec16dd4fd80b69fa5814fefbe49982591f7eae76c02cdc2c57ab4df083e4eb29"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.deck._draw": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\deck\\_draw.py",
+      "sha256": "7fa2c75bc6f8a8b9693dcd1b5980a4ff35d27682be10cff9024712c6962cdd68"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.deck.gizmos": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\deck\\gizmos.py",
+      "sha256": "7c1971fe668a5c3081c13b3d31c9699beac3d222f80017e19838e8f254f66c67"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.deck.modal": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\deck\\modal.py",
+      "sha256": "fd1742e677283936b3b653ddabde8e3faacc5b5415ad09708a206be9ee082a51"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.deck.palette": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\deck\\palette.py",
+      "sha256": "5885fb49449a77de3139066005c6f33e4b0772cba4a88554a1bf335fbb6cff3f"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.deck.wheel": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\deck\\wheel.py",
+      "sha256": "74a357b9d87e5c4b539711b4039ec41fcb89d5f109192517e301b5ff7a22bc5c"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.deck.registry": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\deck\\registry.py",
+      "sha256": "d16bb4d8aa3635574ced935e623997f4fbc84c28428d3ab5cc91ca982e4e55c9"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.materials": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\materials.py",
+      "sha256": "780bd681c8e3b0ff3246d6fead9f6bfebc9286261fab2eadbbe85fd24ff70d41"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.geometry_nodes": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\geometry_nodes.py",
+      "sha256": "daecd694d749638171c3a928455eb0baee24d8cb29cd0d8b822f4bdd7d23bed2"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.fspt.final_handoff": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\fspt\\final_handoff.py",
+      "sha256": "28bbc1f9bf4208b57d91f4a9a9b195b4d3abf14fc49d0fbc04435c8fca430636"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.grid_storage_layout": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\grid_storage_layout.py",
+      "sha256": "30826d27d59fbbda9fb0d294b46e644d80a3a29cbf75d213e61b8266e3c5569b"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.particle_storage_layout": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\particle_storage_layout.py",
+      "sha256": "9eeccc1381666eb60c8501257f129eb2d02393c3bcefafa55dab9f0ff9b1f23b"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.whitewater_storage_layout": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\whitewater_storage_layout.py",
+      "sha256": "979d65ace0df9f3a106f57b011098289c565752a16041eafe4ee0b79a2d1e09a"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.sim.memory_safety": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\sim\\memory_safety.py",
+      "sha256": "7623b4a8c837ef94dec369a8cc040367b4bee7898b52ca7be4313fca18b4591e"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.fspt_scene": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\fspt_scene.py",
+      "sha256": "7bb78ae2b539665947c5182f19a61ab1b4cf996659e8c7d7fc491ab3a50f5e5a"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.blender.fspt_bridge": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\blender\\fspt_bridge.py",
+      "sha256": "e8ccdaa2ddfea2621a748caea048ebbdf0a8481dc5b43d98dddc947008c5166b"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.runtime.cuda_driver": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\runtime\\cuda_driver.py",
+      "sha256": "dd93f9ae00acaa542fd93c647cff1878e48c9d39d266911d9e3e0c59888309e1"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.fspt.backend": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\fspt\\backend.py",
+      "sha256": "adb326a1226b03e65921e017ea19cd32aa695859f63ba6d6ec1799fc87ff9433"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.fspt.scheduler": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\fspt\\scheduler.py",
+      "sha256": "9a5a11f2db3146a7e093238bee275305c66d816a4d0044c83018d065b5970d79"
+    },
+    "bl_ext.fluidsim_ci.fluidsim_warp.fspt.async_backend": {
+      "path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository\\fluidsim_warp\\fspt\\async_backend.py",
+      "sha256": "c7d6100855857fd22a72308fabd71062cfa2bd30389d683b746c8699411cc1ef"
+    }
+  },
+  "profile": {
+    "BLENDER_USER_CONFIG": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository-profile\\config",
+    "BLENDER_USER_DATAFILES": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository-profile\\datafiles",
+    "BLENDER_USER_EXTENSIONS": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository-profile\\extensions",
+    "BLENDER_USER_SCRIPTS": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository-profile\\scripts"
+  },
+  "pid": 23296,
+  "environment_fingerprint": "684cc33a38be32f88e21514e95cd807eaed7ea8c2be7672c278956b5ee43dd81"
+}

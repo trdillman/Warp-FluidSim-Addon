@@ -1,3 +1,11 @@
+## Latest continuation — 30 November, runtime recovery and installed GPU
+
+Continue from the existing experimental branch and draft PR89. The product under test remains `c04202628c8729b15a7ae85fbaac8d47aa50a823`. Read [runtime recovery](docs/fspt/RUNTIME_RECOVERY_20261130.md) and [installed qualification](docs/fspt/INSTALLED_C042026_20261130.md) before rerunning anything. The native recovery root is `E:/Codex/FluidSim-FSPT-20261130/runtime-recovery-20261130`; do not restore the absent historical Documents runtime path. Unrelated work and the canonical checkout were preserved.
+
+Full normal gate `b8497b4990cb` is FAILED on unattributed PID44188 contamination. Its interrupted inner RUNNING receipt is historical, not an active job. Keep original failures and individual functional results separate. P0 remains complete; Tasks2–5 retain their existing acceptance boundaries. No merge/release or relaxed guards.
+
+---
+
 # FluidSim FSPT checkpoint and restart
 
 ## Current continuation — 30 November 2026

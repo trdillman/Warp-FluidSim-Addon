@@ -199,3 +199,7 @@ without including their payloads. The tracked source and receipt checkpoint
 is on the existing experimental GitHub branch/PR; restore the implementation
 at `c04202628c8729b15a7ae85fbaac8d47aa50a823` before native reruns and verify
 the environment-specific fingerprints above.
+
+## Later runtime recovery and installed continuation
+
+The follow-on continuation recovered the missing exact pinned Windows wheel/site, preserved the final product source and reran the normal full gate. That gate failed a new unattributed GPU contamination event before completing Live or reaching performance measurement. Separate installed Windows GPU optical/async checks and a 50-cycle viewport component have new evidence. Read [runtime recovery and terminal gate receipts](RUNTIME_RECOVERY_20261130.md) and [installed acceptance](INSTALLED_C042026_20261130.md) for exact identities, failed attempts, current Live outcome and cloud checkpoints. The older results above remain bound to their own trials.

@@ -1,0 +1,17 @@
+{
+  "blender": {
+    "path": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+    "sha256": "0060916d6921eb4d46c57254609d805a2ea711917399051391a52ba14beb6327"
+  },
+  "deps": "C:\\Users\\Tyler\\Documents\\Codex\\2026-11-06\\resolve-and-merge-all-prs-across\\work\\daily-20261117\\fluid65-cpu\\deps",
+  "python": {
+    "path": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\5.2\\python\\bin\\python.exe",
+    "sha256": "7d984ee02e70c22f04d5e26f1328865d75a5da14b677890896a294f35815d37a"
+  },
+  "session": "agent:fspt-p2-20261126",
+  "site": "E:\\Codex\\FluidSim-FSPT-20261130\\runtime-recovery-20261130\\site",
+  "wheel": {
+    "path": "E:\\Codex\\FluidSim-FSPT-20261130\\runtime-recovery-20261130\\wheel\\warp_lang-1.19.0-py3-none-win_amd64.whl",
+    "sha256": "bb4865dde4c2ae916d3d2a4e20ed1cd406e1d0a76ae722c3c574a9d43385c4d9"
+  }
+}

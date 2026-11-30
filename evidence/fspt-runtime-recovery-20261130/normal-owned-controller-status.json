@@ -1,0 +1,28 @@
+{
+  "status": "FINISHED",
+  "source_sha": "c04202628c8729b15a7ae85fbaac8d47aa50a823",
+  "started_at": "20261130T200042Z",
+  "preserved_demos": {},
+  "process_observer": {
+    "pid": 7992,
+    "ready": false,
+    "source_sha256": "db7f08acf794b692377cd6e1efaaac1bfb252b3ba0b7dc771bcd59b899a63fd6",
+    "scope": "Read-only OS process identity events; no GPU work"
+  },
+  "command": [
+    "C:\\Program Files\\Blender Foundation\\Blender 5.2\\5.2\\python\\bin\\python.exe",
+    "-B",
+    "E:\\fsptsub-20261130\\artifacts\\fspt-p0\\run_exclusive_full_gate_session.py",
+    "--head",
+    "c04202628c8729b15a7ae85fbaac8d47aa50a823",
+    "--deadline-utc",
+    "2026-11-30T22:00:44.974647+00:00",
+    "--provenance",
+    "E:\\Codex\\FluidSim-FSPT-20261130\\reviewed-provenance-c042026.json"
+  ],
+  "pid": 29736,
+  "controller_pid": 25264,
+  "returncode": 1,
+  "finished_at": "2026-11-30T20:09:52.883388+00:00",
+  "process_observer_returncode": 1
+}

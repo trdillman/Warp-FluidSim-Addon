@@ -1,0 +1,27 @@
+{
+  "blender_version": [
+    5,
+    2,
+    0
+  ],
+  "blender_build": "fbe6228777e7",
+  "blender_sha256": "0060916d6921eb4d46c57254609d805a2ea711917399051391a52ba14beb6327",
+  "python_version": "3.13.13 (main, May  8 2026, 12:37:03) [MSC v.1944 64 bit (AMD64)]",
+  "python_prefix": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\5.2\\python",
+  "python_executable": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\5.2\\python\\bin\\python.exe",
+  "python_sha256": "7d984ee02e70c22f04d5e26f1328865d75a5da14b677890896a294f35815d37a",
+  "warp_version": "1.19.0",
+  "warp_distribution": "1.19.0",
+  "warp_wheel_sha256": "bb4865dde4c2ae916d3d2a4e20ed1cd406e1d0a76ae722c3c574a9d43385c4d9",
+  "warp_loaded_path": "E:\\Codex\\FluidSim-FSPT-20261130\\installed-live-c042026-20261130T203017Z\\installed-repository-profile\\extensions\\.user\\fluidsim_ci\\fluidsim_warp\\.local\\warp\\__init__.py",
+  "warp_payload_fingerprint": "5f1ab05581310979916ee7381b8945794b7a1003f56dc1cd19b59bd82c081796",
+  "platform": "Windows",
+  "architecture": "AMD64",
+  "gpu_uuid": "GPU-5d09f77b-a936-a6d9-054d-0324aef67adb",
+  "gpu_model": "NVIDIA GeForce RTX 4080 SUPER",
+  "driver": "621.14",
+  "cuda_driver": [
+    13,
+    5
+  ]
+}

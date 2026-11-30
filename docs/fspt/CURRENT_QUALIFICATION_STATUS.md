@@ -1,5 +1,7 @@
 # FSPT qualification status
 
+**Later 30 November continuation:** the missing pinned Windows runtime was recovered without changing product/verifier inputs. Fresh installed Windows P1 optics and asynchronous backend checks passed, and a separate installed viewport component completed 50 cycles. Full normal production remains failed on unattributed GPU contamination; the subsequent full installed Live trial passed 240 initial states and a 600-second soak, while the prior failed identity assertion remains unexplained. Both sampled endpoint screenshots show the waiting guard, so continuous display/artist-quality acceptance stays open. [Runtime recovery and full-gate result](RUNTIME_RECOVERY_20261130.md) · [Installed results and remaining boundaries](INSTALLED_C042026_20261130.md).
+
 **30 November 2026 continuation:** implementation `c042026` retains the
 earlier recovery work and repairs viewport/subscription retirement after
 Blender removes engine RNA. The optional `88e7995` worker moves independent

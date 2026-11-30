@@ -1,0 +1,12 @@
+{
+  "status": "NATIVE_ARCHIVE_AND_LOCAL_DROPBOX_COPY_VERIFIED_CLOUD_SYNC_UNCONFIRMED",
+  "path": "E:\\Codex\\FluidSim-FSPT-20261130\\fspt-c042026-installed-qualification-20261130-final.zip",
+  "dropbox_local_path": "C:\\Users\\Tyler\\Dropbox\\ChatGPT Deliveries\\FluidSim FSPT Backups\\fspt-c042026-installed-qualification-20261130-final.zip",
+  "bytes": 315318667,
+  "sha256": "1da62ca53e67fccf63de61a86651c3a79830e7954e9257eafb2d6a8de55e57e4",
+  "input_files": 1269,
+  "input_bytes": 2149517878,
+  "all_members_crc_verified": true,
+  "manifest_files": 1269,
+  "cloud_source_checkpoint": "id:EtQ5xUNtt8AAAAAAABZwHA"
+}
