@@ -350,6 +350,57 @@ def test_publication_retired_between_collect_and_draw_requests_recapture(adapter
     assert a.engine._view.dirty
 
 
+@pytest.mark.parametrize("device_fallback", [False, True])
+def test_unavailable_evaluated_capture_retries_without_a_publication_notification(
+        adapter, monkeypatch, device_fallback):
+    a = adapter
+    _present(a)
+    a.engine.view_draw(a.context, a.graph)
+    assert a.engine._texture is not None
+    view = a.engine._view
+    view.invalidate(surface_only=True)
+    # Both the ordinary route and the device broker's evaluated fallback use
+    # this capture seam. A temporarily unavailable publication is not fatal.
+    if device_fallback:
+        a.engine._device_subscription_key = (1, 2, "cuda:0")
+        monkeypatch.setattr(a.engine, "_update_device_demand", lambda *_: None)
+        _optional_runtime(a, monkeypatch, poll=lambda *_: None,
+                          device_resources=lambda *_: SimpleNamespace(
+                              broker=SimpleNamespace(ready_mode="EVALUATED")))
+    def unavailable(*args, **kwargs):
+        raise a.bridge.SurfaceNotReadyError("Fluid surface has no eligible publication")
+    monkeypatch.setattr(a.extraction, "extract_scene", unavailable)
+    a.engine.view_update(a.context, a.graph)
+    assert not view.error and view.needs_tick and view.dirty
+    assert view.snapshot is view.presentable is view.presented_snapshot is None
+    a.calls.clear()
+    a.engine.view_draw(a.context, a.graph)
+    assert "draw" not in a.calls
+    assert a.module.LAST_VIEWPORT_INFO["status"] == "WAITING"
+    # Source readiness may change without a new notification (for example,
+    # visibility changes); the timer must still ask Blender for a new capture.
+    a.calls.clear()
+    a.engine._next_update = 0
+    assert a.engine._pump_view()
+    assert "update" in a.calls
+    monkeypatch.setattr(a.extraction, "extract_scene", lambda *_, **__: a.snapshot)
+    a.engine.view_update(a.context, a.graph)
+    assert view.snapshot is a.snapshot and not view.dirty and not view.error
+
+
+def test_invalid_evaluated_capture_still_stops_optional_work(adapter, monkeypatch):
+    a = adapter
+    a.engine.view_update(a.context, a.graph)
+    a.engine._view.invalidate(surface_only=True)
+    def invalid(*args, **kwargs):
+        raise ValueError("invalid evaluated vertices")
+    monkeypatch.setattr(a.extraction, "extract_scene", invalid)
+    a.engine.view_update(a.context, a.graph)
+    view = a.engine._view
+    assert "invalid evaluated vertices" in view.error
+    assert not view.needs_tick and view.snapshot is None
+
+
 def test_registered_history_callbacks_retire_views_and_are_removed(adapter):
     a = adapter
     a.engine.view_update(a.context, a.graph)

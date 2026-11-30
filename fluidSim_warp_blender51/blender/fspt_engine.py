@@ -588,6 +588,7 @@ class FSPTRenderEngine(bpy.types.RenderEngine):
 
     def view_update(self, context, depsgraph):
         from ..fspt.device_scene import DeviceSceneUnavailable
+        from .fspt_bridge import SurfaceNotReadyError
         from .surface_publication import id_token, subscribe_surfaces
 
         view = self._state()
@@ -617,7 +618,9 @@ class FSPTRenderEngine(bpy.types.RenderEngine):
             if not view.defer_capture_for_presentation(
                     self._texture_frame, lambda stamps: self._retains_evaluated_live_image(depsgraph, stamps)):
                 view.capture(lambda: self._capture_view_scene(depsgraph))
-        except DeviceSceneUnavailable:
+        except (DeviceSceneUnavailable, SurfaceNotReadyError):
+            # Evaluated publications can retire during capture too. Keep
+            # optional recapture alive until a fresh eligible source exists.
             view.defer()
         except Exception as exc:
             view.fail(exc)
