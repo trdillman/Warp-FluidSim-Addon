@@ -2157,10 +2157,8 @@ def build_nets_showcase():
     out_dir = DEMOS if ship else REVIEW_DEMOS
     # A build that fails its checks must not leave an older .blend behind: the
     # sim stage would open it and simulate a different scene.
-    for stale in ("nets_showcase.blend", "nets_showcase/meta.json"):
-        stale_path = os.path.join(out_dir, stale)
-        if os.path.exists(stale_path):
-            os.remove(stale_path)
+    from tools.demos.output_history import archive_nets_build_outputs
+    archive_nets_build_outputs(out_dir, REVIEW_DEMOS)
     scene = author_nets_showcase()
     assign_input_identities(scene)
     if session().solver is not None:

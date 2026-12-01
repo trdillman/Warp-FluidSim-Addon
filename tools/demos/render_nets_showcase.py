@@ -38,6 +38,7 @@ if REPO not in sys.path:
     sys.path.insert(0, REPO)
 
 from tools.demos import nets_showcase as ns  # noqa: E402
+from tools.demos.output_history import archive_outputs  # noqa: E402
 
 DEFAULT_BLEND = os.path.join(REPO, "artifacts", "review_demos", "nets_showcase.blend")
 DEFAULT_OUT = os.path.join(REPO, "artifacts", "nets_showcase")
@@ -136,12 +137,10 @@ def run_sim(opts):
     # if Initialize or a frame fails part-way.
     mesh_dir = os.path.join(opts["out"], "meshes")
     os.makedirs(mesh_dir, exist_ok=True)
-    for name in os.listdir(mesh_dir):
-        if name.endswith(".npy"):
-            os.remove(os.path.join(mesh_dir, name))
     manifest = os.path.join(opts["out"], "sim_series.json")
-    if os.path.exists(manifest):
-        os.remove(manifest)
+    archive_outputs(opts["out"], [manifest] + [
+        os.path.join(mesh_dir, name) for name in os.listdir(mesh_dir) if name.endswith(".npy")
+    ])
     # Start the solver here, once. The first frame_set would otherwise start it
     # and then Reset it for the start frame, which plans the old and the new
     # solver together and is refused at hero resolution on a 16 GB card.
@@ -570,6 +569,7 @@ def run_render(opts):
     if opts["look_test"]:
         set_water_mesh(water, *synthetic_splash())
         scene.render.filepath = os.path.join(out, "look_test.png")
+        archive_outputs(out, [scene.render.filepath])
         bpy.ops.render.render(write_still=True)
         log(f"look test written to {scene.render.filepath}")
         return
@@ -611,15 +611,18 @@ def run_render(opts):
         if not keep:
             # PNGs from another configuration must not survive next to the new
             # one, or a later --resume would certify them.
-            for name in os.listdir(frames_dir):
-                if name.startswith("frame_") and name.endswith(".png"):
-                    os.remove(os.path.join(frames_dir, name))
+            archive_outputs(out, [config_path] + [
+                os.path.join(frames_dir, name) for name in os.listdir(frames_dir)
+                if name.startswith("frame_") and name.endswith(".png")
+            ])
         with open(config_path, "w", encoding="utf-8") as fh:
             json.dump(config, fh)
     for f in frames:
         # A still goes beside the sequence, never over a frame the cache vouches for.
         name = f"still_{f:04d}.png" if opts["still"] is not None else f"frame_{f:04d}.png"
         path = os.path.join(frames_dir, name)
+        if opts["still"] is not None:
+            archive_outputs(out, [path])
         if not (keep and os.path.exists(path)) or opts["still"] is not None:
             verts = np.load(os.path.join(mesh_dir, f"verts_{f:04d}.npy"))
             tris = np.load(os.path.join(mesh_dir, f"tris_{f:04d}.npy"))
@@ -632,6 +635,7 @@ def run_render(opts):
     if opts["still"] is not None:
         return
     video = os.path.join(out, "nets_showcase.mp4")
+    archive_outputs(out, [video, os.path.join(frames_dir, "frames.txt")])
     try:
         enc = make_encode_scene(frames_dir, rendered, video, opts["size"])
         bpy.ops.render.render(animation=True, scene=enc.name)

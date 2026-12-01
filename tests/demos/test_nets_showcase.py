@@ -305,7 +305,7 @@ def test_builder_and_renderer_are_wired_to_the_shared_numbers():
     # A paused or failed step must stop the capture, not save the old surface again.
     assert "sess.last_frame != frame" in renderer
     # Meshes from an earlier run must not reach the render.
-    assert 'os.remove(os.path.join(mesh_dir, name))' in renderer
+    assert 'archive_outputs(opts["out"]' in renderer
     assert 'capture["frames"]' in renderer
     assert "FLUIDSIM_SURFACE_BACKEND" in renderer or "ns.BACKEND_ENV" in renderer
 
@@ -358,7 +358,7 @@ def test_old_capture_is_invalidated_before_initialize_and_render_needs_a_manifes
     with open(os.path.join(REPO, "tools", "demos", "render_nets_showcase.py"), encoding="utf-8") as fh:
         renderer = fh.read()
     sim = renderer.split("def run_sim")[1].split("def ")[0]
-    assert sim.index("os.remove(manifest)") < sim.index("bpy.ops.fluidsim.initialize()")
+    assert sim.index("archive_outputs(opts[\"out\"]") < sim.index("bpy.ops.fluidsim.initialize()")
     render = renderer.split("not os.path.exists(manifest)")[1]
     assert "raise SystemExit" in render.split("recorded = set")[0]
     assert "not in the last simulation's capture" in renderer
