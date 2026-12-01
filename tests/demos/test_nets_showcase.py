@@ -218,10 +218,9 @@ def test_hero_fits_a_16gb_card_by_the_addons_own_estimate():
         P._build_settings(args), domain_min=ns.DOMAIN_LO, domain_max=ns.DOMAIN_HI,
         leaf_capacity=p.leaf_capacity, narrow_band_enabled=False,
         surface_max_dense_dim=p.max_dense_dim)
-    # 12.5 GiB, under the 12.6 GiB the add-on's admission left on the 16 GB
-    # RTX 4080 SUPER the hero ran on (it planned 12.2 GiB, was admitted, and
-    # peaked at 11.9 GiB of the whole card, desktop included).
-    assert estimate_solver_bytes(settings) < 12.5 * GIB
+    # Leave estimator headroom under the requested 12 GiB budget. This is not
+    # a measurement of total GPU use or a guarantee of runtime admission.
+    assert estimate_solver_bytes(settings) < 12 * GIB
 
 
 def test_draft_is_the_same_scene_at_half_resolution():
