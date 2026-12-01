@@ -1,4 +1,4 @@
-from tools.demos.output_history import archive_outputs
+from tools.demos.output_history import archive_nets_build_outputs, archive_outputs
 
 
 def test_prior_capture_is_recoverable_and_not_mistaken_for_new_output(tmp_path):
@@ -17,3 +17,17 @@ def test_prior_capture_is_recoverable_and_not_mistaken_for_new_output(tmp_path):
     assert second != history
     assert (history / "meshes" / mesh.name).read_bytes() == b"old mesh"
     assert (second / "meshes" / mesh.name).read_bytes() == b"new mesh"
+
+
+def test_shipped_build_preserves_preview_in_the_separate_review_directory(tmp_path):
+    demos = tmp_path / 'demos'
+    review = tmp_path / 'review'
+    (demos / 'nets_showcase').mkdir(parents=True)
+    review.mkdir()
+    (demos / 'nets_showcase.blend').write_bytes(b'scene')
+    (demos / 'nets_showcase' / 'meta.json').write_bytes(b'metadata')
+    (review / 'nets_showcase_preview.png').write_bytes(b'preview')
+    archive_nets_build_outputs(demos, review)
+    assert next((demos / '.output-history').glob('run-*/nets_showcase.blend')).read_bytes() == b'scene'
+    assert next((demos / '.output-history').glob('run-*/nets_showcase/meta.json')).read_bytes() == b'metadata'
+    assert next((review / '.output-history').glob('run-*/nets_showcase_preview.png')).read_bytes() == b'preview'

@@ -1,8 +1,8 @@
 """Retain earlier demo outputs when a new attempt replaces them."""
 
-from pathlib import Path
 import os
 import tempfile
+from pathlib import Path
 
 
 def archive_outputs(root, paths):
@@ -24,3 +24,11 @@ def archive_outputs(root, paths):
         target.parent.mkdir(parents=True, exist_ok=True)
         os.replace(source, target)
     return destination
+
+
+def archive_nets_build_outputs(out_dir, review_dir):
+    """Keep shipped and opt-in builds' prior scene, metadata and actual preview."""
+    out = Path(out_dir)
+    review = Path(review_dir)
+    archive_outputs(out, [out / 'nets_showcase.blend', out / 'nets_showcase' / 'meta.json'])
+    archive_outputs(review, [review / 'nets_showcase_preview.png'])
