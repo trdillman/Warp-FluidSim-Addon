@@ -1,8 +1,9 @@
 """Demo Gallery for FluidSim canonical scenes in the 3D Viewport N-panel.
 
-Provides discovery, inspection, and safe scene loading of the 9 canonical
+Provides discovery, inspection, and safe scene loading of the 10 canonical
 simulations (Dam Break, Crown Splash, Paddle Stir, Chromatic Vortex, Density
-Ladder, Water Wheel, Viscosity Race, Deep Plunge, Zero-G Droplet).
+Ladder, Water Wheel, Viscosity Race, Deep Plunge, Zero-G Droplet) plus the
+Nets Showcase (Surface Nets mesh).
 Loading always appends the demo into a New Scene, preserving active user
 work and initial empty scenes.
 """
@@ -14,6 +15,7 @@ from typing import Any
 
 import bpy
 
+from . import surface_backend
 from .scene_access import active_domain_settings
 from .scene_bridge import release_session
 from .ui_common import FluidSimView3DPanel
@@ -126,7 +128,42 @@ DEMO_CATALOG: dict[str, dict[str, Any]] = {
         "tags": ("Surface Tension", "Zero Gravity", "Viscosity", "0.002m Voxels"),
         "key_feature": "Surface tension alone shapes the liquid: with it off, the bar just hangs there.",
     },
+    "nets_showcase": {
+        "title": "Nets Showcase",
+        "scene_title": "Nets Showcase (Demo)",
+        "blend_filename": "nets_showcase.blend",
+        "preview_filename": None,
+        "icon": "MOD_OCEAN",
+        "subtitle": "Surface Nets Mesh",
+        "description": "Three drops of different sizes fall into a marble trough one after another, in slow motion: a crown, a drop into its ripples, a drop into the wreckage.",
+        "tags": ("Surface Nets", "~0.5M Particles", "0.002m Voxels", "Slow Motion"),
+        "key_feature": "The Surface Nets render mesh keeps thin crown sheets, fingers and fine drops that the default mesh smooths away.",
+        # The mesh backend is read from the environment when the solver starts and
+        # cannot be saved in a .blend, so loading this demo switches it on.
+        "surface_backend": "nets",
+    },
 }
+
+def _apply_demo_surface_backend(demo: dict[str, Any]) -> str | None:
+    """Switch the render surface backend for ``demo``; return a warning if it cannot apply.
+
+    The scene also carries the request (see ``surface_backend``), so it holds when the
+    artist switches away and back.
+    """
+    wanted = demo.get("surface_backend")
+    if wanted:
+        if wanted == "nets":
+            try:
+                from ..sim import surface
+
+                available = bool(surface.SURFACE_NETS_AVAILABLE)
+            except Exception:  # noqa: BLE001 - a missing runtime is reported at Initialize
+                available = True
+            if not available:
+                return (f"{demo['title']} needs the Surface Nets mesh, which this Warp does not "
+                        "provide; it will use the default mesh")
+    surface_backend.apply(wanted)
+    return None
 
 _preview_collection = None
 
@@ -348,6 +385,15 @@ class FLUIDSIM_OT_load_demo(_Operator):
         desired_title = demo.get("scene_title", demo["title"])
         imported_scene.name = _unique_scene_name(desired_title, imported_scene)
         _migrate_appended_scene(imported_scene)
+
+        wanted_backend = demo.get("surface_backend")
+        if wanted_backend:
+            # Carried on the scene so the request survives switching away and back.
+            imported_scene[surface_backend.SCENE_KEY] = wanted_backend
+        # Only now that the scene is in: a failed import leaves the backend as it was.
+        backend_warning = _apply_demo_surface_backend(demo)
+        if backend_warning:
+            self.report({"WARNING"}, backend_warning)
 
         # Activate the new scene in the active window
         if hasattr(context, "window") and context.window is not None:

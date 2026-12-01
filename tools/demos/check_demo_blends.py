@@ -22,7 +22,8 @@ from tools.repo_addon_loader import enable_repo_addon  # noqa: E402
 DEMOS = os.path.join(REPO, "demos")
 SCENES = ("dam_break", "crown_splash", "chromatic_vortex", "paddle_stir",
           "buoyancy_ladder", "water_wheel",
-          "viscosity_race", "deep_plunge", "capillary_droplet")
+          "viscosity_race", "deep_plunge", "capillary_droplet", "nets_showcase")
+NETS_LIVE_FRAMES = 3
 EXPECTED_AUTO_SEEDS = {
     "crown_splash": {"Crown Pool Seed", "Crown Droplet Seed"},
     "paddle_stir": {"Paddle Stir Pool Seed"},
@@ -593,7 +594,53 @@ def check_capillary_droplet(scene, ds):
     return checks, report
 
 
+def check_nets_showcase(scene, ds):
+    """The shipped 2 mm draft: Surface Nets is the render mesh (requested by the scene
+    itself, with no environment help), the glass front wall is drawn as wire so the
+    liquid shows, the pool is intact, and a few live frames publish a changing surface."""
+    meta = load_meta("nets_showcase")
+    expected_sources = sorted(meta["source_objects"])
+    enabled_sources = sorted(
+        obj.name for obj in scene.objects
+        if obj.fluidsim.role == "SOURCE" and obj.fluidsim.enabled and not obj.hide_viewport
+    )
+    checks = {
+        "shipped_preset_is_draft": meta.get("preset") == "draft",
+        "enabled_sources_match_meta": bool(expected_sources) and enabled_sources == expected_sources,
+        "voxel_matches_meta": bool(
+            ds and abs(float(ds.voxel_size) - float(meta["voxel_size"])) < 1.0e-9),
+        "narrow_band_off": bool(ds and not ds.narrow_band_enabled),
+        # The mesh request is saved on the scene, so reopening the file alone is enough.
+        "scene_asks_for_surface_nets": scene.get("fluidsim_surface_backend") == "nets",
+        "glass_front_wall_is_wire": all(
+            getattr(bpy.data.objects.get(name), "display_type", None) == "WIRE"
+            for name in ("Nets Trough Front",)),
+        "uses_surface_nets": False,
+        "particles_match_meta": False,
+    }
+    report = {"enabled_sources": enabled_sources, "expected_sources": expected_sources}
+    try:
+        from fluidSim_warp_blender51.blender.scene_bridge import session
+
+        start = scene.frame_start
+        for frame in range(scene.frame_current + 1, start + NETS_LIVE_FRAMES + 1):
+            scene.frame_set(frame)
+        solver = session().solver
+        report["surface_backend"] = solver.surface.render_extractor.backend
+        checks["uses_surface_nets"] = report["surface_backend"] == "nets"
+        count = int(solver.particles.refresh_host_count())
+        report["particles"] = count
+        expected = float(meta["source_emitted_particles"])
+        checks["particles_match_meta"] = bool(0.9 * expected <= count <= 1.1 * expected)
+    except Exception as exc:  # noqa: BLE001
+        report["error"] = repr(exc)
+    finally:
+        _release_live(scene)
+    return checks, report
+
+
 FEATURE_DEMO_CHECKS = {
+    "nets_showcase": check_nets_showcase,
     "viscosity_race": check_viscosity_race,
     "deep_plunge": check_deep_plunge,
     "capillary_droplet": check_capillary_droplet,
@@ -821,7 +868,9 @@ def main():
     unknown = sorted(set(requested) - declared_scenes)
     if unknown:
         raise SystemExit(f"DEMO-BLEND-CHECK-FAIL (unknown scenes: {', '.join(unknown)})")
-    results = [check_scene(name) for name in (requested or SCENES)]
+    results = []
+    for name in (requested or SCENES):
+        results.append(check_scene(name))
     passed = all(
         item["exists"] and item["opened"] and all(item["checks"].values())
         for item in results

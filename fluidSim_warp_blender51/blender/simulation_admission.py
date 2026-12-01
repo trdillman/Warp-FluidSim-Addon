@@ -12,11 +12,13 @@ from __future__ import annotations
 import gc
 import math
 import traceback
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from types import SimpleNamespace
 
 from ..sim import constants as C
 from ..sim import narrow_band
+from . import surface_backend
 from .scene_access import active_domain_settings
 from .scene_inputs import SceneInputs
 from .solver_settings import build_settings, domain_transform
@@ -722,8 +724,27 @@ class SimulationAdmission:
         else:
             scene.fluidsim.status = "Replacement failed after cutover; solver released"
 
-    def initialize(self, scene, *, depsgraph=None, ignore_memory_safeguard=False,
-                   frozen_input_state=None, minimum_leaf_capacity=None):
+    @contextmanager
+    def _scene_surface_backend(self, scene):
+        """The mesh a scene asks for applies while its solver is admitted.
+
+        A refused admission keeps the previous solver, so it keeps that solver's
+        mesh request as well.
+        """
+        saved = surface_backend.snapshot()
+        surface_backend.apply_for_scene(scene)
+        try:
+            yield
+        except BaseException:
+            surface_backend.restore(saved)
+            raise
+
+    def initialize(self, scene, **kwargs):
+        with self._scene_surface_backend(scene):
+            return self._initialize(scene, **kwargs)
+
+    def _initialize(self, scene, *, depsgraph=None, ignore_memory_safeguard=False,
+                    frozen_input_state=None, minimum_leaf_capacity=None):
         from ..diagnostics.profiler import Profiler
         from . import cache_identity
 
@@ -940,6 +961,10 @@ class SimulationAdmission:
     def reset(self, scene, *, depsgraph=None):
         if not self._owns_scene(scene):
             return
+        with self._scene_surface_backend(scene):
+            return self._reset(scene, depsgraph=depsgraph)
+
+    def _reset(self, scene, *, depsgraph=None):
         runtime_capacity = int(self.session.solver.particles.capacity)
         candidate = None
         replacement_committed = False

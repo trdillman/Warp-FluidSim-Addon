@@ -42,6 +42,7 @@ Desktop.ini
 /demos/*.blend[0-9]
 /demos/fluidsim_cache/
 /demos/fluidsim_report.json
+/demos/.output-history/
 *.npz
 !/tests/**/fixtures/*.npz
 /fluidsim_report.json
