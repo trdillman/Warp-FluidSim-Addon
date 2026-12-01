@@ -148,6 +148,24 @@ def test_boot_script_properties_exist_on_the_add_on():
     assert os.path.isfile(ld.BOOT_SCRIPT)
 
 
-def test_the_ship_switch_is_set_both_ways_for_the_nets_showcase_build():
-    source = (REPO / "tools" / "demos" / "live_demo.py").read_text(encoding="utf-8")
-    assert 'build_env["NETS_SHOWCASE_SHIP"] = "1" if' in source
+@pytest.mark.parametrize(("preset", "inherited", "expected"), [
+    ("hero", "1", "0"), ("draft", "0", "1"),
+])
+def test_the_ship_switch_is_set_both_ways_for_the_nets_showcase_build(
+    monkeypatch, tmp_path, preset, inherited, expected
+):
+    monkeypatch.setenv("NETS_SHOWCASE_SHIP", inherited)
+    monkeypatch.setattr(ld, "launch_environment", lambda *a: {})
+    monkeypatch.setattr(ld, "builder_environment", lambda profile, env: env)
+    seen = []
+
+    def stop_after_builder(command, env):
+        seen.append(env)
+        raise RuntimeError("builder captured")
+
+    monkeypatch.setattr(ld, "_run", stop_after_builder)
+    with pytest.raises(RuntimeError, match="builder captured"):
+        ld.main(["--blender", str(tmp_path / "blender"), "--demo", "nets_showcase",
+                 "--preset", preset, "--build"])
+    assert seen[0]["NETS_SHOWCASE_SHIP"] == expected
+    assert seen[0]["NETS_SHOWCASE_PRESET"] == preset
