@@ -538,7 +538,7 @@ class FSPTRenderEngine(bpy.types.RenderEngine):
         from .surface_publication import id_token
 
         view = self._view
-        if view is None or not view.needs_tick:
+        if view is None:
             return False
         window = self._active_region()
         if window is None:
@@ -547,6 +547,11 @@ class FSPTRenderEngine(bpy.types.RenderEngine):
         source = (id_token(window.scene), id_token(window.view_layer))
         if source != self._scene_layer:
             view.rebind()
+        # A completed or failed view still owns its backend, subscriptions and
+        # timer lifetime. Check region/source ownership before skipping idle
+        # tracing, since Blender may retain valid engine RNA across this change.
+        if not view.needs_tick:
+            return False
         if self._device_subscription_key is not None:
             _device_runtime().poll(window.scene, view.request.device)
         def eligible(stamps):
