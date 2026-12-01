@@ -78,7 +78,7 @@ class Preset:
 
 
 PRESETS = {
-    HERO: Preset(HERO, voxel=0.001, leaf_capacity=52000,
+    HERO: Preset(HERO, voxel=0.001, leaf_capacity=48000,
                  max_particles=6_700_000, max_dense_dim=640),
     DRAFT: Preset(DRAFT, voxel=0.002, leaf_capacity=16384,
                   max_particles=1_300_000, max_dense_dim=320),

@@ -59,8 +59,8 @@ The numbers live in `tools/demos/nets_showcase.py` and are checked by
   (`TIME_SCALE` 0.20, slower slow-motion), the trough is smaller (300 x 160 mm inside, 180 mm
   walls), and the drops land at 1.2 m/s. The planner books about 16,800 leaves at a
   halo of 1 and 25,000 at 2, 34,000 at 3 and about 43,000 at 4 (the most the 32-substep
-  limit allows); hero's leaf capacity is 52,000 (about 9 GiB of the 12.2 GiB
-  estimate).
+  limit allows); hero's leaf capacity is 48,000, leaving about 5,000 leaves above
+  the planner's maximum. This is a planning margin, not measured peak usage.
 - Every drop is at least 32 voxels across at hero resolution. Surface Nets
   shrinks very small droplets more than marching cubes (about 2.5 voxels: 83%
   of the volume against 91%); fine spray will shrink a little, the drops will not.
@@ -69,7 +69,8 @@ The numbers live in `tools/demos/nets_showcase.py` and are checked by
   would be budgeted at tens of millions of particles whatever the band.
 - The domain is a long box (600 x 260 x 300 cells), not a cube. The Surface Nets
   extractor works in a dense box, and the add-on's own estimate puts the whole
-  hero scene at about 12.2 GiB, which is tight on a 16 GB card.
+  hero scene at about 11.36 GiB, below the 12 GiB estimator budget. Actual GPU
+  use and admission depend on the runtime and other allocations.
 - The backend is chosen by `FLUIDSIM_SURFACE_BACKEND=nets` and is not saved in a
   `.blend` or a bake. A misspelt value silently falls back to marching cubes, so
   both scripts set it themselves and then read the backend the render surface
