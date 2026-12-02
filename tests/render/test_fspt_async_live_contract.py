@@ -189,3 +189,46 @@ def test_soak_rejects_new_pixels_with_reused_source_identity():
     pixels = np.ones((2, 3, 4))
     with pytest.raises(AssertionError, match="did not advance"):
         harness().verify_soak_advance(prior, prior, pixels, pixels + 0.1)
+
+
+@pytest.mark.parametrize(("index", "value", "field"), [
+    (1, "camera-b", "camera_digest"), (2, 4, "width"), (3, 4, "height"),
+    (4, 12, "max_bounces"), (5, 99, "seed"),
+])
+def test_soak_records_each_fixed_key_rejection_before_counting(tmp_path, index, value, field):
+    from test_fspt_live_acceptance_contract import key_mismatch_run
+    run, prior, current, pixels = key_mismatch_run(tmp_path)
+    current["telemetry"]["key"] = ["scene-b", "camera-a", 3, 2, 6, 31]
+    current["telemetry"]["key"][index] = value
+    run.stage = "soak"
+    run.report["soak"] = {"new_states": 11, "changed_images": 10}
+    with pytest.raises(AssertionError, match="Soak changed its ray/quality settings"):
+        harness().verify_soak_advance(prior, current, run.prior_pixels, pixels,
+                                      record_key_mismatch=run.record_key_mismatch)
+    receipt = run.report["key_mismatches"][0]
+    assert receipt["stage"] == "soak" and receipt["accepted_soak_count"] == 11
+    assert receipt["differing_fields"] == [field]
+    assert receipt["expected_key"] == ["scene-a", "camera-a", 3, 2, 6, 31]
+    assert receipt["actual_key"] == current["telemetry"]["key"]
+    assert run.report["soak"] == {"new_states": 11, "changed_images": 10}
+
+
+def test_soak_recorder_failure_preserves_original_assertion_and_guard_order(capsys):
+    prior = {"epoch": 1, "timeline_frame": 2, "solver_frame": 1, "state_revision": 1,
+             "generation": 1, "geometry_sha256": "old", "telemetry": {"key": ["old", "camera"]}}
+    current = dict(prior, timeline_frame=3, solver_frame=2, state_revision=2, generation=2,
+                   geometry_sha256="new", telemetry={"key": ["new", "other-camera"]})
+    pixels = np.ones((2, 3, 4))
+    calls = []
+    def broken(*args):
+        calls.append(args)
+        raise PermissionError("recorder denied")
+    module = harness()
+    with pytest.raises(AssertionError, match="Soak changed its ray/quality settings"):
+        module.verify_soak_advance(prior, current, pixels, pixels + 0.1, record_key_mismatch=broken)
+    assert len(calls) == 1
+    assert "recorder denied" in capsys.readouterr().out
+    current["epoch"] = 9
+    with pytest.raises(AssertionError, match="crossed a solver epoch"):
+        module.verify_soak_advance(prior, current, pixels, pixels + 0.1, record_key_mismatch=broken)
+    assert len(calls) == 1

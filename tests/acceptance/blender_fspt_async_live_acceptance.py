@@ -145,10 +145,12 @@ def join_geometry_audit(snapshot, audits):
     return audit
 
 
-def verify_soak_advance(prior, current, prior_pixels, pixels):
+def verify_soak_advance(prior, current, prior_pixels, pixels, *, record_key_mismatch=None):
     assert current["epoch"] == prior["epoch"], "Soak crossed a solver epoch"
     for name in ("timeline_frame", "solver_frame", "state_revision", "generation"):
         assert current[name] > prior[name], f"Soak did not advance {name}"
+    if current["telemetry"]["key"][1:] != prior["telemetry"]["key"][1:]:
+        reference.record_key_mismatch_safely(record_key_mismatch, prior, current, pixels)
     assert current["telemetry"]["key"][1:] == prior["telemetry"]["key"][1:], "Soak changed its ray/quality settings"
     assert pixels.shape == prior_pixels.shape and np.isfinite(pixels).all()
     delta = float(np.mean(np.abs(pixels[..., :3] - prior_pixels[..., :3])))
@@ -435,7 +437,8 @@ class AsyncLiveAcceptance(reference.LiveAcceptance):
                 if identity != prior_identity:
                     if self.soak_last is not None:
                         prior, prior_pixels = self.soak_last
-                        delta = verify_soak_advance(prior, row, prior_pixels, pixels)
+                        delta = verify_soak_advance(prior, row, prior_pixels, pixels,
+                                                    record_key_mismatch=self.record_key_mismatch)
                         if row["geometry_sha256"] != prior["geometry_sha256"] and delta > 1e-6:
                             self.report["soak"]["changed_images"] += 1
                     self.soak_last = row, pixels
