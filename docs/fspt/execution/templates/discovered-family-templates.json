@@ -1,0 +1,154 @@
+[
+  {
+    "title": "Implement one inventoried procedural texture family",
+    "phase": "P4",
+    "milestones": [
+      "P4"
+    ],
+    "kind": "implementation",
+    "model": "FD",
+    "reviewer_model": "FD",
+    "reason": "Procedural semantics can be algorithmically distinct; each required family needs an isolated correctness review.",
+    "depends_on": [
+      "FSPT-126",
+      "FSPT-131",
+      "FSPT-137"
+    ],
+    "required": true,
+    "conditional_on": null,
+    "environment": "HOST",
+    "resource_locks": [
+      "file:fluidSim_warp_blender51/blender/fspt_scene.py",
+      "file:fluidSim_warp_blender51/fspt/contracts.py",
+      "file:fluidSim_warp_blender51/fspt/kernels.py",
+      "file:tests/render/test_fspt_material_translation.py",
+      "writer:appearance-scene",
+      "writer:fspt-contracts",
+      "writer:fspt-integrator"
+    ],
+    "files": [
+      "fluidSim_warp_blender51/blender/fspt_scene.py",
+      "fluidSim_warp_blender51/fspt/contracts.py",
+      "fluidSim_warp_blender51/fspt/kernels.py",
+      "tests/render/test_fspt_material_translation.py"
+    ],
+    "inputs": [
+      "Exact source binding at a8e92f054f3e9202f733e5e3fe8cb110b3665323 or an explicitly rebound reviewed successor; no historical receipt promotion",
+      "Frozen fspt-p0-20261127-v1 contract and its canonical JSON SHA256; existing source ownership and runner policy",
+      "Use the accepted native inventory and exact reviewed family semantics; replace every template marker before publication."
+    ],
+    "outputs": [
+      "NEW_TASK_ID reviewed change and bounded outcome receipt"
+    ],
+    "steps": [
+      "Bind this newly allocated task ID to exactly one inventoried family with finite named modes, sockets, coordinates, seed behavior and certified semantic reference.",
+      "Create independent certified-Blender value samples and boundary/transform fixtures before implementing that family.",
+      "Implement only that family's required modes through the reviewed expression boundary; preserve explicit diagnostics for other unresolved families.",
+      "Run its value/reference controls and update only that family's compatibility row."
+    ],
+    "gate": [
+      "Each instantiated family has its own command, reference/sample hash, implementation receipt and independent review.",
+      "All required modes in that family match reference values within a pre-reviewed numeric precision bound; no image gate is relaxed.",
+      "The aggregate requirement remains OPEN until every enumerated required family is individually verified."
+    ],
+    "negative_control": "Select one deliberately unsupported mode or perturb a required procedural coordinate/seed; require visible refusal or failed reference comparison.",
+    "evidence": [
+      "NEW_TASK_ID.result.json: candidate, verifier, commands, exit codes, test/control outcomes",
+      "NEW_TASK_ID.review.md: independent review and finding dispositions"
+    ],
+    "failure_action": "Keep this task and dependent compatibility rows open. Retain the failing control and original evidence, identify the deepest shared owner and affected sibling route, then repair only the demonstrated defect; a required unsupported feature is not a passing exclusion.",
+    "requirement_refs": [
+      "docs/fspt/P0_ACCEPTANCE_CONTRACT.md §7 Compatibility inventory and required product endpoints",
+      "docs/superpowers/plans/2026-12-01-fspt-remaining-work.md Package 4",
+      "https://chatgpt.com/space/page_e736fb28ec2881918bc688878f62ab03#material-and-scene-compatibility"
+    ],
+    "id": "NEW_TASK_ID",
+    "template_kind": "procedural_family",
+    "coverage_parent": "FSPT-146",
+    "condition_type": null,
+    "parameters": {
+      "required_family_id": "BIND_ONE_ACTUALLY_INVENTORIED_FAMILY",
+      "required_modes": [
+        "BIND_FINITE_MODES"
+      ]
+    },
+    "estimate_minutes_advisory": "60–180 per family",
+    "card": "docs/fspt/execution/tasks/NEW_TASK_ID.md"
+  },
+  {
+    "title": "Implement one additional required Principled input or lobe family",
+    "phase": "P4",
+    "milestones": [
+      "P4"
+    ],
+    "kind": "implementation",
+    "model": "FD",
+    "reviewer_model": "FD",
+    "reason": "The native inventory may reveal required coat, sheen, subsurface or other semantics that cannot be presumed equivalent.",
+    "depends_on": [
+      "FSPT-126",
+      "FSPT-138"
+    ],
+    "required": true,
+    "conditional_on": null,
+    "environment": "HOST",
+    "resource_locks": [
+      "file:fluidSim_warp_blender51/blender/fspt_scene.py",
+      "file:fluidSim_warp_blender51/fspt/contracts.py",
+      "file:fluidSim_warp_blender51/fspt/kernels.py",
+      "file:tests/render/test_fspt_material_translation.py",
+      "file:tests/render/test_fspt_sampling.py",
+      "writer:appearance-scene",
+      "writer:fspt-integrator"
+    ],
+    "files": [
+      "fluidSim_warp_blender51/blender/fspt_scene.py",
+      "fluidSim_warp_blender51/fspt/contracts.py",
+      "fluidSim_warp_blender51/fspt/kernels.py",
+      "tests/render/test_fspt_material_translation.py",
+      "tests/render/test_fspt_sampling.py"
+    ],
+    "inputs": [
+      "Exact source binding at a8e92f054f3e9202f733e5e3fe8cb110b3665323 or an explicitly rebound reviewed successor; no historical receipt promotion",
+      "Frozen fspt-p0-20261127-v1 contract and its canonical JSON SHA256; existing source ownership and runner policy",
+      "Use the accepted native inventory and exact reviewed family semantics; replace every template marker before publication."
+    ],
+    "outputs": [
+      "NEW_TASK_ID reviewed change and bounded outcome receipt"
+    ],
+    "steps": [
+      "Bind this newly allocated task ID to exactly one inventoried family with finite named modes, sockets, coordinates, seed behavior and certified semantic reference.",
+      "Add independent limiting/energy/reference controls before extending the reviewed closure record.",
+      "Implement that family, including its weighting and sampling interactions, without altering unrelated already-qualified lobes.",
+      "Obtain independent optical review and close only the named row; split multiple independent algorithms before execution."
+    ],
+    "gate": [
+      "Every additional required socket belongs to an individually reviewed and tested instance; an unimplemented socket cannot default away.",
+      "Sampling/evaluation/energy and parameter-identity controls pass for that family.",
+      "Any policy or unsupported engine-semantic decision remains blocked pending a concrete owner decision."
+    ],
+    "negative_control": "Set the family contribution to zero while keeping the socket accepted; the independent required-feature fixture must fail.",
+    "evidence": [
+      "NEW_TASK_ID.result.json: candidate, verifier, commands, exit codes, test/control outcomes",
+      "NEW_TASK_ID.review.md: independent review and finding dispositions"
+    ],
+    "failure_action": "Keep this task and dependent compatibility rows open. Retain the failing control and original evidence, identify the deepest shared owner and affected sibling route, then repair only the demonstrated defect; a required unsupported feature is not a passing exclusion.",
+    "requirement_refs": [
+      "docs/fspt/P0_ACCEPTANCE_CONTRACT.md §7 Compatibility inventory and required product endpoints",
+      "docs/superpowers/plans/2026-12-01-fspt-remaining-work.md Package 4",
+      "https://chatgpt.com/space/page_e736fb28ec2881918bc688878f62ab03#material-and-scene-compatibility"
+    ],
+    "id": "NEW_TASK_ID",
+    "template_kind": "additional_principled_family",
+    "coverage_parent": "FSPT-149",
+    "condition_type": null,
+    "parameters": {
+      "required_family_id": "BIND_ONE_ACTUALLY_INVENTORIED_FAMILY",
+      "required_modes": [
+        "BIND_FINITE_MODES"
+      ]
+    },
+    "estimate_minutes_advisory": "90–180 per family",
+    "card": "docs/fspt/execution/tasks/NEW_TASK_ID.md"
+  }
+]

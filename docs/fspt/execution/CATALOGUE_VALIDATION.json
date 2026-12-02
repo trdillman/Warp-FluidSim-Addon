@@ -1,0 +1,172 @@
+{
+  "catalogue_id": "fspt-atomic-execution-20261202-v1",
+  "task_count": 648,
+  "required_tasks": 560,
+  "conditional_tasks": 88,
+  "optional_tasks": 88,
+  "native_tasks": 403,
+  "models": {
+    "OR": 4,
+    "OF": 10,
+    "MB": 323,
+    "FD": 151,
+    "FB": 155,
+    "VR": 5
+  },
+  "groups": [
+    {
+      "group": "01-recovery",
+      "title": "Candidate binding, stability and visible Live recovery",
+      "start": "FSPT-001",
+      "end": "FSPT-035",
+      "count": 35,
+      "required": 35,
+      "native": 14
+    },
+    {
+      "group": "02-gpu-bridge",
+      "title": "Ordinary GPU geometry, channels and evaluated fallback",
+      "start": "FSPT-036",
+      "end": "FSPT-063",
+      "count": 28,
+      "required": 28,
+      "native": 7
+    },
+    {
+      "group": "03-resources",
+      "title": "Persistent assets, traversal, refit and resource ownership",
+      "start": "FSPT-064",
+      "end": "FSPT-080",
+      "count": 17,
+      "required": 17,
+      "native": 3
+    },
+    {
+      "group": "04-backend-display",
+      "title": "Backend and display qualification; selected alternatives",
+      "start": "FSPT-081",
+      "end": "FSPT-092",
+      "count": 12,
+      "required": 2,
+      "native": 4
+    },
+    {
+      "group": "05-scheduling",
+      "title": "Solver-first scheduling and integrated Live workflows",
+      "start": "FSPT-093",
+      "end": "FSPT-123",
+      "count": 31,
+      "required": 31,
+      "native": 18
+    },
+    {
+      "group": "06-appearance",
+      "title": "Production materials, lighting, liquid optics and cameras",
+      "start": "FSPT-124",
+      "end": "FSPT-192",
+      "count": 69,
+      "required": 69,
+      "native": 18
+    },
+    {
+      "group": "07-exports",
+      "title": "Ten passes, color/alpha and exact-frame/sequence export",
+      "start": "FSPT-193",
+      "end": "FSPT-211",
+      "count": 19,
+      "required": 19,
+      "native": 7
+    },
+    {
+      "group": "08-research",
+      "title": "Optional measured rendering research",
+      "start": "FSPT-212",
+      "end": "FSPT-213",
+      "count": 2,
+      "required": 0,
+      "native": 0
+    },
+    {
+      "group": "09-gateway",
+      "title": "Conditional authenticated gateway and native transport work",
+      "start": "FSPT-214",
+      "end": "FSPT-288",
+      "count": 75,
+      "required": 0,
+      "native": 18
+    },
+    {
+      "group": "10-performance",
+      "title": "Frozen fixtures, references and joint performance matrix",
+      "start": "FSPT-289",
+      "end": "FSPT-422",
+      "count": 134,
+      "required": 134,
+      "native": 109
+    },
+    {
+      "group": "11-source-package",
+      "title": "Final source gates and exact platform packages",
+      "start": "FSPT-423",
+      "end": "FSPT-431",
+      "count": 9,
+      "required": 9,
+      "native": 1
+    },
+    {
+      "group": "12-windows",
+      "title": "Fresh Windows installed qualification",
+      "start": "FSPT-432",
+      "end": "FSPT-535",
+      "count": 104,
+      "required": 104,
+      "native": 102
+    },
+    {
+      "group": "13-linux",
+      "title": "Fresh Linux installed qualification",
+      "start": "FSPT-536",
+      "end": "FSPT-639",
+      "count": 104,
+      "required": 104,
+      "native": 102
+    },
+    {
+      "group": "14-final-review",
+      "title": "Independent reviews, restorable evidence and technical decision",
+      "start": "FSPT-640",
+      "end": "FSPT-648",
+      "count": 9,
+      "required": 8,
+      "native": 0
+    }
+  ],
+  "anchors": {
+    "@source_binding": "FSPT-001",
+    "@runtime_binding": "FSPT-005",
+    "@crash_resolved": "FSPT-028",
+    "@uninstall_resolved": "FSPT-020",
+    "@recorder_native": "FSPT-018",
+    "@key_closed": "FSPT-031",
+    "@visible_diagnostic": "FSPT-033",
+    "@core_scene_contract": "FSPT-038",
+    "@core_asset_contract": "FSPT-064",
+    "@core_integrated": "FSPT-123",
+    "@appearance_integrated": "FSPT-192",
+    "@exports_integrated": "FSPT-211",
+    "@gateway_bound": "FSPT-219",
+    "@joint_passed": "FSPT-422",
+    "@release_evidence": "FSPT-648"
+  },
+  "checks": [
+    "All stable IDs unique",
+    "Dependency DAG acyclic",
+    "All dependencies resolved",
+    "All existing source paths verified at exact base",
+    "No mandatory task depends on optional work",
+    "Each native row has common native:gpu lock",
+    "Every row has gate/model/reviewer/evidence",
+    "Full catalogue and initial ledger accepted by the execution helper"
+  ],
+  "qualification": "Planning/tooling validation only; no product/native execution or new product acceptance."
+}

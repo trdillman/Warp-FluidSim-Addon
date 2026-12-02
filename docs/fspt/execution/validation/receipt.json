@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-02",
+  "result": "PASS",
+  "scope": "Coordination helper and planning catalogue only",
+  "python": "3.12.16",
+  "platform": "Linux",
+  "black_box_tests": 33,
+  "test_command": "python tests/tools/test_fspt_tasks.py",
+  "native_gpu_product_runs": 0,
+  "catalogue_tasks": 648,
+  "required_baseline_tasks": 560,
+  "optional_tasks": 88,
+  "expanded_family_parents": [
+    "FSPT-146",
+    "FSPT-149"
+  ],
+  "initial_task_status": "PLANNED",
+  "checks": [
+    "All stable IDs unique",
+    "Dependency DAG acyclic",
+    "All dependencies resolved",
+    "All existing source paths verified at exact base",
+    "No mandatory task depends on optional work",
+    "Each native row has common native:gpu lock",
+    "Every row has gate/model/reviewer/evidence",
+    "Full catalogue and initial ledger accepted by the execution helper",
+    "All required tasks are in the final technical-seal dependency closure",
+    "Evidence-only matrix parents have no native cleanup or GPU ownership",
+    "Unexpanded shader family parents reject claims",
+    "All 648 cards have 3\u20136 concrete work steps"
+  ],
+  "files": {
+    "tools/fspt_tasks.py": "2cf928a8c3c95124352a0d772117320207b323a95080031d6e7ec0fe29951c84",
+    "tests/tools/test_fspt_tasks.py": "870893365048929bf7c5156f4d4e9d216296cfe85ee4424c05cafe35c65412c3",
+    "docs/fspt/execution/catalogue.json": "d6e8a6df4d5aeac7e9c1238fcde4661ecd8992e28bcf7d996efb1471b4825d3d",
+    "docs/fspt/execution/ledger.json": "7435861749e1d556b89ee3d11f8da4367189b0a2f869836a31c32e4cd5123a39"
+  }
+}

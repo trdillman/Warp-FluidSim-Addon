@@ -1,0 +1,6 @@
+{
+  "decision": "SATISFIED",
+  "condition": "COPY_EXACT_TASK_CONDITION",
+  "evidence_ref": "Durable accepted inventory or existing route-decision receipt",
+  "selected_instances": []
+}

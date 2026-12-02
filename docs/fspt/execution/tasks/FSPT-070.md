@@ -1,0 +1,72 @@
+# FSPT-070 — Make refit and rebuild transactional with old readers
+
+[Execution runbook](../RUN_TASK.md) · [Current ledger](../ledger.json) · [Task index](../README.md)
+
+| Field | Value |
+| --- | --- |
+| Recommended model | FD — Frontier, large, highest reasoning; deliberate pace |
+| Independent reviewer | FD — Frontier, large, highest reasoning; deliberate pace |
+| Why this model | This is the central acceleration lifetime risk and requires FD implementation/review. |
+| Phase / milestones | M3 / M3 |
+| Environment | HOST |
+| Required baseline | True |
+| Dependencies | [FSPT-060](FSPT-060.md), [FSPT-066](FSPT-066.md), [FSPT-069](FSPT-069.md) |
+| Advisory effort | [75, 160] |
+
+Current status comes from the remote ledger. This card defines the task; it does not claim completion.
+
+## Inputs
+
+1. Source binding at a8e92f054f3e9202f733e5e3fe8cb110b3665323 or its explicitly rebound successor; retain historical baseline scopes.
+2. Frozen fspt-p0-20261127-v1 and repository AGENTS.md ownership/workflow rules.
+
+## Files / inspected seams
+
+1. fluidSim_warp_blender51/fspt/backend.py
+2. fluidSim_warp_blender51/fspt/device_backend.py
+3. fluidSim_warp_blender51/fspt/async_backend.py
+4. tests/render/test_fspt_persistent_assets.py
+5. tests/render/test_fspt_stream_retirement.py
+
+## Work steps
+
+1. Admit updates only into unreferenced storage or a bounded replacement candidate and retain old arrays/acceleration through all readers.
+2. Commit the candidate after successful update/build and matching scene/epoch checks; invalidate any actually mutated accepted storage on failure.
+3. Extend failed in-place write, failed refit/build, lost retirement and partial shading upload controls.
+
+## Proven completion gate
+
+1. No refit or index/position mutation races an old trace.
+2. Failure after mutation cannot restore the old identity merely by restoring a handle.
+3. Candidate and retired resources stay charged to existing slot/byte limits.
+
+## Outputs
+
+1. Make refit and rebuild transactional with old readers implementation/qualification result with explicit source-only or native scope.
+
+## Evidence to submit
+
+1. artifacts/fspt-execution/FSPT-070/transactional-update-controls.json
+2. artifacts/fspt-execution/FSPT-070/reader-update-order.jsonl
+
+## Source requirements
+
+1. https://chatgpt.com/space/page_bfe819484c448191951c75b707b2d507#final-gpu-surface-protocol
+2. https://chatgpt.com/space/page_fcaa1c84864081918959ec241a535863#correctness-and-adversarial-tests
+3. https://github.com/trdillman/Warp-FluidSim-Addon/blob/a8e92f054f3e9202f733e5e3fe8cb110b3665323/docs/fspt/P0_ACCEPTANCE_CONTRACT.md#9-evidence-and-executable-controls
+
+## Shared resource locks
+
+1. file:fluidSim_warp_blender51/fspt/async_backend.py
+2. file:fluidSim_warp_blender51/fspt/backend.py
+3. file:fluidSim_warp_blender51/fspt/device_backend.py
+4. file:tests/render/test_fspt_persistent_assets.py
+5. file:tests/render/test_fspt_stream_retirement.py
+6. source:backend-lifetime
+7. source:persistent-assets
+
+**Negative control:** Hold an old reader, attempt a position refit, then inject failure after the first write; the accepted old state must never be falsely restored.
+
+**If the gate fails:** Retain failing artifacts and the last qualified route; mark this task FAILED or BLOCKED with its exact unmet assertion. Do not widen tolerances, change runtime pins or infer downstream acceptance.
+
+Claim before editing. Submit original hashed evidence using the runbook template. An independent reviewer accepts the bounded result. Preserve every failed attempt and exact source/package/runtime identity; no threshold change, automatic merge or release is authorized.

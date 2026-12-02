@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "FSPT-001",
+  "attempt_id": "COPY_FROM_CONFIRMED_CLAIM",
+  "base_candidate_sha": "COPY_FULL_STARTING_PRODUCT_SHA",
+  "candidate_sha": "COPY_FULL_ATTEMPT_OUTPUT_SHA",
+  "reason": "Exact failed gate, missing input, unavailable runtime, or unresolved ownership",
+  "next_action": "One concrete evidence-led action and owner",
+  "evidence_refs": [],
+  "ownership_retired": false,
+  "cleanup": {
+    "owned_jobs_drained": false,
+    "lease_retired": false,
+    "lease_clean": false,
+    "private_profile_retired": false,
+    "evidence": []
+  },
+  "artifacts": [],
+  "ownership_evidence": []
+}

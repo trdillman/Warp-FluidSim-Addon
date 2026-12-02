@@ -1,0 +1,8 @@
+{
+  "owned_jobs_drained": false,
+  "owned_resources_retired": false,
+  "owned_private_profiles_retired": false,
+  "evidence": [
+    "owned-process-cleanup.json"
+  ]
+}

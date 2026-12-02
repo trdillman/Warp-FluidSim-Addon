@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "task_id": "FSPT-001",
+  "attempt_id": "COPY_FROM_CONFIRMED_CLAIM",
+  "base_candidate_sha": "COPY_FULL_STARTING_PRODUCT_SHA",
+  "candidate_sha": "COPY_FULL_OUTPUT_PRODUCT_SHA",
+  "result": "PASS",
+  "summary": "Replace with the precise bounded result, not overall product readiness",
+  "model": "Actual model and reasoning setting",
+  "harness": "Actual harness/version",
+  "commands": [
+    {
+      "command": "Actual command, with secrets removed",
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "log_artifact": "command.log"
+    }
+  ],
+  "gate_results": [
+    {
+      "gate": 1,
+      "result": "PASS",
+      "observation": "Observed fact supporting assertion 1",
+      "evidence": [
+        "result.json"
+      ]
+    }
+  ],
+  "instance_results": [],
+  "artifacts": [
+    {
+      "path": "result.json",
+      "sha256": "COPY_SHA256",
+      "durable_uri": "Persistent original locator"
+    },
+    {
+      "path": "command.log",
+      "sha256": "COPY_SHA256",
+      "durable_uri": "Persistent original locator"
+    }
+  ],
+  "negative_control": "Actual intended fault reached and rejected, or task-specific justified N/A",
+  "failed_attempts": [],
+  "limitations": [],
+  "runtime": {
+    "manifest_artifact": "runtime-manifest.json",
+    "admission_artifact": "admission-receipt.json"
+  },
+  "cleanup": {
+    "owned_jobs_drained": false,
+    "lease_retired": false,
+    "lease_clean": false,
+    "private_profile_retired": false,
+    "evidence": [
+      "cleanup-receipt.json"
+    ]
+  }
+}

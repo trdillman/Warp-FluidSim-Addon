@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "task_id": "FSPT-001",
+  "submission_sha256": "COPY_FROM_CURRENT_REMOTE_LEDGER",
+  "candidate_sha": "COPY_EXACT_SUBMITTED_PRODUCT_SHA",
+  "decision": "ACCEPT",
+  "model": "Actual independent reviewer model and reasoning setting",
+  "summary": "Precise bounded conclusion",
+  "gate_results": [
+    {"gate": 1, "result": "PASS", "observation": "Independent check supporting assertion 1"}
+  ],
+  "instance_results": [],
+  "evidence_checked": false,
+  "candidate_checked": false,
+  "dependency_bindings_checked": false,
+  "negative_control_checked": false,
+  "findings": []
+}

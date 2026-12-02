@@ -1,0 +1,13 @@
+{
+  "owned_jobs_drained": false,
+  "delegated_work_settled": false,
+  "owned_listener_retired": false,
+  "owned_resources_retired": false,
+  "owner_lease_unchanged": false,
+  "owner_lease_healthy": false,
+  "owned_private_profiles_retired": false,
+  "owner_release_attempted": false,
+  "evidence": [
+    "delegated-cleanup-receipt.json"
+  ]
+}

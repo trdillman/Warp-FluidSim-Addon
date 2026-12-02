@@ -1,0 +1,6 @@
+{
+  "decision": "APPROVED",
+  "condition": "COPY_EXACT_TASK_CONDITION",
+  "owner_authorization_ref": "Durable existing authorization for the selected route or experiment",
+  "selected_instances": []
+}

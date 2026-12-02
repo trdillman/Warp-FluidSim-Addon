@@ -1,0 +1,17 @@
+{
+  "result": "PASS",
+  "scope": "Full catalogue against disposable local Git remote; no product execution",
+  "task_count": 648,
+  "initial_ready_ids": [
+    "FSPT-001"
+  ],
+  "range_prompt_ids": [
+    "FSPT-001",
+    "FSPT-002",
+    "FSPT-003",
+    "FSPT-004",
+    "FSPT-005"
+  ],
+  "working_tree_unchanged": true,
+  "catalogue_sha256": "d6e8a6df4d5aeac7e9c1238fcde4661ecd8992e28bcf7d996efb1471b4825d3d"
+}
