@@ -798,3 +798,114 @@ def test_visibility_times_report_json_and_write_without_patching_global_json(tmp
     finally:
         for guard in reversed(f.run.guards):
             guard.stop()
+
+
+def test_visibility_journal_records_owned_receipts_only_outside_draw(tmp_path, monkeypatch):
+    module = harness()
+    f = visibility_run(module, tmp_path, monkeypatch)
+    observer = f.run.visibility
+    with monkeypatch.context() as guard:
+        guard.setattr(observer.journal, "_write", lambda _data: pytest.fail("journal IO inside observation hook"))
+        f.draw(f.renderer, f.context, object())
+        observer.record_timing("independent_audit", 11.0, 11.02)
+        observer.capture_screen(f.run.folder / "journal-screen.png")
+    assert not observer.journal.path.exists()
+    observer.flush_journal(force=True)
+    rows = [module.json.loads(line) for line in observer.journal.path.read_text().splitlines()]
+    assert rows[0]["record"] == "header"
+    assert rows[0]["metadata"]["helper_sha256"] == f.run.base.sha(observer.helper_path)
+    assert rows[0]["metadata"]["run_report_path"] == str(f.run.path)
+    kinds = {row["kind"] for row in rows if row["record"] == "event"}
+    assert {"request_change", "draw", "cpu_timing", "screen_capture"} <= kinds
+    audit = next(row for row in rows if row.get("kind") == "cpu_timing"
+                 and row["payload"]["boundary"] == "independent_audit")
+    assert audit["payload"]["stage"] == "live"
+
+
+def test_visibility_periodic_journal_flush_has_no_timing_feedback(tmp_path, monkeypatch):
+    module = harness()
+    f = visibility_run(module, tmp_path, monkeypatch)
+    observer = f.run.visibility
+    f.draw(f.renderer, f.context, object())
+    observer.flush_journal(force=True)
+    first = observer.journal.summary()
+    assert first["pending_events"] == 0
+    before = observer.journal.path.read_bytes()
+    for _ in range(4):
+        observer.flush_journal(force=True)
+    assert observer.journal.path.read_bytes() == before
+    assert observer.journal.summary()["pending_events"] == 0
+    assert observer.journal.summary()["timings"]["flush_count"] == first["timings"]["flush_count"]
+
+
+def test_visibility_journal_failure_preserves_acceptance_exception_and_final_raw(tmp_path, monkeypatch):
+    module = harness()
+    f = visibility_run(module, tmp_path, monkeypatch)
+    def denied(_data):
+        raise PermissionError("journal write denied")
+    monkeypatch.setattr(f.run.visibility.journal, "_write", denied)
+    captured = []
+    def fail_without_exit(run):
+        captured.append((module.traceback.format_exc(), run.report["visibility"]))
+    monkeypatch.setattr(module.reference.LiveAcceptance, "fail", fail_without_exit)
+    try:
+        raise AssertionError("original product rejection")
+    except AssertionError:
+        f.run.fail()
+    original, report = captured[0]
+    assert "original product rejection" in original
+    assert report["journal"]["status"] == "ERROR"
+    assert report["raw_trace"]["status"] == "WRITTEN"
+    assert Path(report["raw_trace"]["path"]).is_file()
+
+
+@pytest.mark.parametrize("failure", [KeyboardInterrupt, SystemExit])
+@pytest.mark.parametrize("boundary", ["copy", "checkpoint", "finalize"])
+def test_visibility_diagnostic_interrupt_preserves_fixed_key_failure_report(tmp_path, monkeypatch,
+                                                                          failure, boundary):
+    from test_fspt_live_acceptance_contract import key_mismatch_run
+    module = harness()
+    reference_run, prior, current, pixels = key_mismatch_run(tmp_path)
+    run = object.__new__(module.AsyncLiveAcceptance)
+    run.__dict__.update(reference_run.__dict__)
+    run.frozen_payload = None
+    run.visibility = module.VisibilityObserver(run)
+    def diagnostic_failure(*args, **kwargs):
+        raise failure("injected diagnostic interruption")
+    monkeypatch.setattr(run.visibility, boundary, diagnostic_failure)
+    if boundary == "checkpoint":
+        monkeypatch.setattr(run.visibility.trace, "mark_coverage_gap", diagnostic_failure)
+    exits = []
+    monkeypatch.setattr(module.reference.os, "_exit", exits.append)
+    try:
+        run.accept_live()
+    except BaseException as original:
+        assert isinstance(original, AssertionError)
+        assert "keep camera, resolution and trace settings fixed" in str(original)
+        try:
+            run.fail()
+        except BaseException as diagnostic:
+            pytest.fail(f"diagnostic replaced original fixed-key failure: {diagnostic!r}")
+    else:
+        pytest.fail("fixed-key mismatch was accepted")
+    report = module.json.loads(run.path.read_text())
+    assert report["status"] == "FAILED"
+    assert "keep camera, resolution and trace settings fixed" in report["error"]
+    assert "injected diagnostic interruption" not in report["error"]
+    assert report["key_mismatches"][0]["actual_key"] == current["telemetry"]["key"]
+    assert run.visibility.error_count > 0 and exits == [1]
+
+
+@pytest.mark.parametrize("failure", [KeyboardInterrupt, SystemExit])
+def test_visibility_diagnostic_protection_does_not_swallow_product_interrupt(tmp_path, monkeypatch, failure):
+    module = harness()
+    f = visibility_run(module, tmp_path, monkeypatch)
+    original = failure("original product callback interruption")
+    def product():
+        raise original
+    def diagnostic(*args, **kwargs):
+        raise SystemExit("secondary diagnostic interruption")
+    monkeypatch.setattr(f.run.visibility, "record_timing", diagnostic)
+    with pytest.raises(failure) as observed:
+        f.run.visibility.timed("scene_capture", product)
+    assert observed.value is original

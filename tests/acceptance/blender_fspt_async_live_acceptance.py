@@ -205,6 +205,17 @@ class VisibilityObserver:
         self.screen_started = self.screen_next = self.screen_finished = None
         self.screen_attempts = 0
         self.screen_status = "PENDING" if screen_seconds else "NOT_REQUESTED"
+        self.journal = module.VisibilityJournal(
+            run.path.with_name(run.path.stem + "-visibility-journal.jsonl"),
+            clock=lambda: self.clock(), header={
+                "run_report_path": str(run.path), "pid": os.getpid(),
+                "helper_sha256": hashlib.sha256(helper.read_bytes()).hexdigest(),
+                "settings": {"trace_events": max_events, "draw_gap_seconds": 0.25,
+                             "screen_seconds": screen_seconds, "screen_interval": screen_interval},
+                "age_clocks": ["publication_age_seconds", "solver_state_age_seconds"],
+                "scope": "host callback receipts; graphics completion and scan-out unmeasured"})
+        self.trace.event_sink = lambda event: self.journal.enqueue(event["kind"], event)
+        self.journal_next_flush = 0.0
 
     @staticmethod
     def copy(value):
@@ -214,13 +225,13 @@ class VisibilityObserver:
         """Diagnostic failures cannot replace a product exception or key assertion."""
         try:
             return function(*args, **kwargs)
-        except Exception as exc:
+        except BaseException as exc:  # Diagnostic hooks cannot replace an active product failure.
             self.error_count += 1
             self.errors.append({"operation": operation, "error": f"{type(exc).__name__}: {exc}"[:2048]})
             try:
                 if not self.stopped:
                     self.trace.mark_coverage_gap(reason=f"visibility observer failed: {operation}")
-            except Exception:
+            except BaseException:  # The diagnostic fallback has the same failure-preservation boundary.
                 pass
             return None
 
@@ -275,9 +286,11 @@ class VisibilityObserver:
         summary["total_seconds"] += duration
         summary["maximum_seconds"] = max(summary["maximum_seconds"], duration)
         self.timing_count += 1
-        self.timing_events.append({"boundary": boundary, "started_at": started,
-                                   "finished_at": finished, "duration_seconds": duration,
-                                   "detail": detail})
+        event = {"boundary": boundary, "stage": self.run.stage, "started_at": started,
+                 "finished_at": finished, "duration_seconds": duration, "detail": detail}
+        self.timing_events.append(event)
+        if not self.stopped:
+            self.journal.enqueue("cpu_timing", event)
 
     @staticmethod
     def sources(stamps):
@@ -326,6 +339,7 @@ class VisibilityObserver:
             self.requests.append({"observed_at": self.clock(), "stage": self.run.stage,
                                   "view_identity": self.identity(renderer),
                                   "changed_fields": changed, "context": native})
+            self.journal.enqueue("request_change", self.requests[-1])
             self.current_request = native
 
     def request_context(self, renderer):
@@ -543,6 +557,7 @@ class VisibilityObserver:
         if receipt["correlation"] != "BRACKETED":
             self.trace.mark_coverage_gap(reason=receipt.get("reason", "screen correlation missing"))
         self.captures.append(receipt)
+        self.journal.enqueue("screen_capture", receipt)
         return self.copy(receipt)
 
     def screen_tick(self):
@@ -569,6 +584,14 @@ class VisibilityObserver:
         receipt = self.capture_screen(self.run.folder / f"visibility-window-{self.screen_attempts:03d}.png")
         receipt["sampling_lateness_seconds"] = late
         self.captures[-1]["sampling_lateness_seconds"] = late
+
+    def flush_journal(self, *, force=False):
+        assert not getattr(self.run.callback, "drawing", False), "Journal IO ran inside draw"
+        now = self.clock()
+        if self.stopped or (not force and now < self.journal_next_flush):
+            return self.journal.summary()
+        self.journal_next_flush = now + 0.5
+        return self.journal.flush()
 
     def annotate_draw(self, row, frame, draw_started):
         current = self.current_draw
@@ -617,7 +640,7 @@ class VisibilityObserver:
                         "latest_capture": {name: last_screen[name] for name in
                             ("path", "sha256", "bytes", "correlation", "capture_started_at", "capture_finished_at")
                             if name in last_screen}},
-            "raw_trace": self.raw_trace})
+            "raw_trace": self.raw_trace, "journal": self.journal.summary()})
         finished = self.clock()
         self.record_timing("visibility_checkpoint_snapshot", started, finished)
         report["checkpoint_snapshot_seconds"] = finished - started
@@ -631,6 +654,7 @@ class VisibilityObserver:
             if self.screen_seconds and self.screen_status not in {"COMPLETE", "INCOMPLETE"}:
                 self.screen_status, self.screen_finished = "INCOMPLETE", self.stopped_at
                 self.trace.mark_coverage_gap(reason="requested screenshot window ended before complete coverage")
+        self.journal.finish()
         if not self.raw_attempted:
             self.raw_attempted = True
             timings = {}
@@ -666,6 +690,7 @@ class VisibilityObserver:
         return self.copy({
             "observations_stopped_at": self.stopped_at,
             "raw_trace_timing_location": "main acceptance report: visibility.raw_trace",
+            "journal": self.journal.summary(),
             "trace": self.trace.snapshot(finished_at=self.stopped_at if self.stopped else self.clock()),
             "cpu_timing_scope": "host callback duration; overlapping scopes are not additive; not GPU performance",
             "cpu_timings": self.timings, "cpu_events": list(self.timing_events),
@@ -1021,6 +1046,7 @@ class AsyncLiveAcceptance(reference.LiveAcceptance):
         visibility = getattr(self, "visibility", None)
         if visibility is not None:
             visibility.safe("screen_tick", visibility.screen_tick)
+            visibility.safe("journal_flush", visibility.flush_journal)
         if self.stage != "soak":
             return super().tick()
         try:

@@ -258,3 +258,211 @@ def test_compact_checkpoint_does_not_iterate_retained_raw_history():
     assert report["summary"]["retained_event_count"] == 3
     assert report["summary"]["serialized_event_count"] == 0
     assert report["coverage"]["events_omitted_from_checkpoint"] == 3
+
+
+def journal_module():
+    spec = importlib.util.spec_from_file_location("fspt_journal_test", HELPER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_journal_interruption_reopens_as_incomplete_valid_prefix(tmp_path):
+    module = journal_module()
+    path = tmp_path / "trace.jsonl"
+    journal = module.VisibilityJournal(path, header={"run": "owned"})
+    journal.enqueue("draw", {"state": "CURRENT"})
+    assert not path.exists(), "enqueue must not perform file IO"
+    journal.flush()
+    journal.enqueue("draw", {"state": "WAITING"})  # Lost with an interrupted process.
+    receipt = module.inspect_visibility_journal(path)
+    assert receipt["status"] == "INCOMPLETE_PREFIX" and receipt["missing_tail"]
+    assert receipt["committed_events"] == 1
+    assert receipt["continuous_visible_status"] == "NOT_EVALUATED"
+    original = path.read_bytes()
+    reopened = module.VisibilityJournal(path, header={"run": "different"})
+    reopened.flush()
+    assert reopened.summary()["status"] == "ERROR"
+    assert path.read_bytes() == original
+
+
+def test_journal_partial_tail_preserves_only_complete_batches(tmp_path):
+    module = journal_module()
+    path = tmp_path / "trace.jsonl"
+    journal = module.VisibilityJournal(path, header={})
+    journal.enqueue("pump", {"action": "waiting"})
+    journal.flush()
+    prefix = path.read_bytes()
+    with path.open("ab") as stream:
+        stream.write(b'{"record":"event","sequence":2')
+    receipt = module.inspect_visibility_journal(path)
+    assert receipt["status"] == "INCOMPLETE_PREFIX"
+    assert receipt["committed_events"] == 1
+    assert receipt["valid_prefix_bytes"] == len(prefix)
+    assert receipt["tail_error"]
+
+
+def test_journal_orderly_end_is_explicit_and_does_not_qualify_visibility(tmp_path):
+    module = journal_module()
+    path = tmp_path / "trace.jsonl"
+    journal = module.VisibilityJournal(path, header={"clock": "time.monotonic"})
+    journal.enqueue("cpu_timing", {"stage": "live", "duration_seconds": 0.01})
+    journal.finish()
+    receipt = module.inspect_visibility_journal(path)
+    assert receipt["status"] == "CLOSED" and not receipt["missing_tail"]
+    assert receipt["continuous_visible_status"] == "NOT_EVALUATED"
+    assert receipt["committed_events"] == 1 and receipt["terminal_marker"]
+    original = path.read_bytes()
+    journal.finish()
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("limit", ["pending_events", "pending_bytes", "events", "bytes"])
+def test_journal_caps_are_hard_and_omissions_stay_explicit(tmp_path, limit):
+    module = journal_module()
+    options = dict(max_events=100, max_pending=8, max_pending_bytes=32768,
+                   max_bytes=32768, batch_events=4, batch_bytes=8192, max_record_bytes=2048)
+    if limit == "pending_events":
+        options["max_pending"] = 2
+    elif limit == "pending_bytes":
+        options["max_pending_bytes"] = 2048
+    elif limit == "events":
+        options["max_events"] = 2
+    else:
+        options["max_bytes"] = 12288
+    path = tmp_path / "trace.jsonl"
+    journal = module.VisibilityJournal(path, header={}, **options)
+    for index in range(40):
+        journal.enqueue("pump", {"index": index, "detail": "x" * 1400})
+        if limit in {"events", "bytes"}:
+            journal.flush()
+        state = journal.summary()
+        assert state["pending_events"] <= options["max_pending"]
+        assert state["pending_bytes"] <= options["max_pending_bytes"]
+    journal.finish()
+    summary = journal.summary()
+    assert summary["dropped_events"] > 0
+    assert summary["written_events"] <= options["max_events"]
+    assert path.stat().st_size <= options["max_bytes"]
+    assert module.inspect_visibility_journal(path)["coverage"] == "MISSING"
+
+
+def test_journal_large_backlog_flushes_only_one_bounded_batch(tmp_path, monkeypatch):
+    module = journal_module()
+    journal = module.VisibilityJournal(tmp_path / "trace.jsonl", header={},
+                                       max_pending=1024, batch_events=7)
+    for index in range(1000):
+        journal.enqueue("pump", {"index": index})
+    encoded = []
+    original = journal._encode_event
+    def counted(event):
+        encoded.append(event["sequence"])
+        return original(event)
+    monkeypatch.setattr(journal, "_encode_event", counted)
+    journal.flush()
+    assert len(encoded) == 7
+    assert journal.summary()["pending_events"] == 993
+    assert journal.summary()["written_events"] == 7
+
+
+def test_journal_payload_is_owned_and_oversize_details_are_bounded(tmp_path):
+    module = journal_module()
+    journal = module.VisibilityJournal(tmp_path / "trace.jsonl", header={})
+    payload = {"matrix": [[1.0]]}
+    journal.enqueue("request_change", payload)
+    payload["matrix"][0][0] = 99
+    journal.enqueue("draw", {"large": "x" * 1_000_000})
+    journal.finish()
+    rows = [json.loads(line) for line in journal.path.read_text().splitlines()]
+    events = [row for row in rows if row["record"] == "event"]
+    assert events[0]["payload"]["matrix"] == [[1.0]]
+    assert events[1]["payload"]["details_omitted"]
+    assert journal.summary()["omitted_details"] == 1
+    assert max(len(line) for line in journal.path.read_bytes().splitlines()) <= journal.max_record_bytes
+
+
+def test_journal_write_failure_stays_explicit_without_raising(tmp_path, monkeypatch):
+    module = journal_module()
+    journal = module.VisibilityJournal(tmp_path / "trace.jsonl", header={})
+    def denied(_data):
+        raise PermissionError("owned journal denied")
+    monkeypatch.setattr(journal, "_write", denied)
+    journal.enqueue("draw", {"state": "CURRENT"})
+    journal.flush()
+    assert journal.summary()["status"] == "ERROR"
+    assert "owned journal denied" in journal.summary()["error"]
+    journal.finish()
+    assert journal.summary()["written_events"] == 0
+
+
+@pytest.mark.parametrize("event_limit", [2, 10000])
+def test_journal_repeated_capacity_rejections_reserve_an_orderly_terminal(tmp_path, event_limit):
+    module = journal_module()
+    journal = module.VisibilityJournal(tmp_path / "trace.jsonl", header={}, max_events=event_limit,
+                                       max_bytes=12288, batch_bytes=8192, max_record_bytes=2048)
+    for index in range(1000):
+        journal.enqueue("pump", {"index": index, "detail": "x" * 1400})
+        journal.flush()
+    assert journal.summary()["status"] != "ERROR"
+    journal.finish()
+    receipt = module.inspect_visibility_journal(journal.path)
+    assert receipt["status"] == "CLOSED"
+    assert receipt["coverage"] == "MISSING" and receipt["dropped_events"] > 0
+    assert journal.path.stat().st_size <= journal.max_bytes
+
+
+def test_real_windows_child_exit_leaves_only_a_durable_incomplete_prefix(tmp_path):
+    import os
+    import subprocess
+    import sys
+    import textwrap
+    if os.name != "nt":
+        pytest.skip("This control records actual Windows child process creation identity")
+    script = tmp_path / "journal_abrupt_child.py"
+    journal_path = tmp_path / "abrupt-journal.jsonl"
+    child_receipt = tmp_path / "abrupt-child-receipt.json"
+    script.write_text(textwrap.dedent('''
+        import ctypes, importlib.util, json, os, sys
+        from ctypes import wintypes as w
+        from pathlib import Path
+        spec = importlib.util.spec_from_file_location("journal_child", sys.argv[1])
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        journal = module.VisibilityJournal(sys.argv[2], header={"pid": os.getpid(), "run": "abrupt-child-control"})
+        journal.enqueue("draw", {"state": "CURRENT"})
+        journal.flush()
+        assert journal.summary()["written_events"] == 1
+        journal.enqueue("draw", {"state": "WAITING"})
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetCurrentProcess.restype = w.HANDLE
+        kernel.GetProcessTimes.argtypes = [w.HANDLE] + [ctypes.POINTER(w.FILETIME)] * 4
+        kernel.GetProcessTimes.restype = w.BOOL
+        values = [w.FILETIME() for _ in range(4)]
+        assert kernel.GetProcessTimes(kernel.GetCurrentProcess(), *(ctypes.byref(v) for v in values))
+        receipt = {"pid": os.getpid(), "argv": [sys.executable, *sys.argv],
+                   "creation_filetime": str((values[0].dwHighDateTime << 32) | values[0].dwLowDateTime),
+                   "environment": {key: os.environ.get(key) for key in
+                       ("CUDA_VISIBLE_DEVICES", "FLUIDSIM_TEST_DEVICE", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE")},
+                   "journal": journal.summary(), "exit_method": "os._exit(23)"}
+        with Path(sys.argv[3]).open("w", encoding="utf-8") as stream:
+            json.dump(receipt, stream, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os._exit(23)
+    '''), encoding="utf-8")
+    env = os.environ.copy()
+    env.update(CUDA_VISIBLE_DEVICES="-1", PYTHONDONTWRITEBYTECODE="1")
+    env.pop("FLUIDSIM_TEST_DEVICE", None)
+    result = subprocess.run([sys.executable, str(script), str(HELPER), str(journal_path), str(child_receipt)],
+                            env=env, capture_output=True, timeout=15, check=False)
+    assert result.returncode == 23, result.stderr.decode(errors="replace")
+    child = json.loads(child_receipt.read_text())
+    assert child["pid"] != os.getpid() and int(child["creation_filetime"]) > 0
+    assert child["environment"]["CUDA_VISIBLE_DEVICES"] == "-1"
+    assert child["environment"]["FLUIDSIM_TEST_DEVICE"] is None
+    assert child["journal"]["pending_events"] == 1
+    receipt = journal_module().inspect_visibility_journal(journal_path)
+    assert receipt["status"] == "INCOMPLETE_PREFIX" and receipt["committed_events"] == 1
+    assert receipt["missing_tail"] and not receipt["terminal_marker"]
+    rows = [json.loads(line) for line in journal_path.read_text().splitlines()]
+    assert [row["payload"]["state"] for row in rows if row["record"] == "event"] == ["CURRENT"]
