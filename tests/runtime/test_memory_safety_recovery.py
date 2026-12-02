@@ -495,7 +495,7 @@ def _gate_lanes(monkeypatch, tmp_path, *, drop=None):
     gate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gate)
     from tools.gate import fspt_evidence
-    monkeypatch.setattr(fspt_evidence, "validate_report", lambda *_args: {})
+    monkeypatch.setattr(fspt_evidence, "validate_report", lambda *_args, **_kwargs: {})
     lanes = []
 
     def run_step(label, command, env, reject_output, expect_marker):
