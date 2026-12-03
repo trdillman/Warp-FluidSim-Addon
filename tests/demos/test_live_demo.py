@@ -3,6 +3,7 @@
 import ast
 import json
 import os
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -173,3 +174,48 @@ def test_the_ship_switch_is_set_both_ways_for_the_nets_showcase_build(
                  "--preset", preset, "--build"])
     assert seen[0]["NETS_SHOWCASE_SHIP"] == expected
     assert seen[0]["NETS_SHOWCASE_PRESET"] == preset
+
+
+def test_only_one_launcher_holds_the_saved_profile(tmp_path):
+    first = ld.lock_profile(tmp_path / "p.lock")
+    assert first is not None
+    assert ld.lock_profile(tmp_path / "p.lock") is None
+    first.close()
+    again = ld.lock_profile(tmp_path / "p.lock")
+    assert again is not None
+    again.close()
+
+
+def test_a_stale_or_changed_installed_add_on_is_detected(tmp_path):
+    package = tmp_path / "p.zip"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("__init__.py", "new")
+        archive.writestr("sim/solver.py", "s")
+    installed = tmp_path / "installed"
+    (installed / "sim" / "__pycache__").mkdir(parents=True)
+    (installed / "__init__.py").write_text("new")
+    (installed / "sim" / "solver.py").write_text("s")
+    assert ld.stale_addon_files(package, installed) == []
+    (installed / "__init__.py").write_text("old")
+    (installed / "sim" / "removed_module.py").write_text("x")
+    assert ld.stale_addon_files(package, installed) == ["__init__.py", "sim/removed_module.py"]
+
+
+def test_install_removes_the_previous_copy_first(tmp_path, monkeypatch):
+    old = tmp_path / "extension-repo" / ld.EXTENSION_ID / "gone.py"
+    old.parent.mkdir(parents=True)
+    old.write_text("x")
+    monkeypatch.setattr(ld, "_run", lambda command, env: None)
+    ld.install_package(Path("blender"), tmp_path / "p.zip", tmp_path, {})
+    assert not old.exists()
+
+
+def test_profile_and_quit_options(tmp_path):
+    args = ld.parse_args(["--blender", "b", "--demo", "dam_break"])
+    assert not args.fresh_profile and args.quit_after is None
+    args = ld.parse_args(["--blender", "b", "--demo", "dam_break", "--fresh-profile",
+                          "--quit-after", "30"])
+    assert args.fresh_profile and args.quit_after == 30
+    boot = (REPO / "tools" / "demos" / "live_demo_boot.py").read_text(encoding="utf-8")
+    assert "quit_after_s" in boot and "bpy.ops.wm.quit_blender()" in boot
+

@@ -11,7 +11,9 @@ Layout, under ``<main checkout>/.runtime`` (git-ignored, shared by every worktre
 Build it once with ``tools/runtime/setup_warp_runtime.py``.
 
 ``FLUIDSIM_WARP_RUNTIME`` picks the version (``1.20`` or ``1.19``);
-``FLUIDSIM_WARP_RUNTIME_DIR`` moves the folder.
+``FLUIDSIM_WARP_RUNTIME_DIR`` moves the folder. A checkout that is not a worktree
+of the one holding the runtime can name it in a ``.runtime-path`` file instead (one
+line, the folder path; git-ignored).
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ DEFAULT_VERSION = "1.20"
 VERSION_ENV = "FLUIDSIM_WARP_RUNTIME"
 DIR_ENV = "FLUIDSIM_WARP_RUNTIME_DIR"
 RUNTIME_DIR_NAME = ".runtime"
+POINTER_NAME = ".runtime-path"
 SETUP_SCRIPT = Path("tools") / "runtime" / "setup_warp_runtime.py"
 
 
@@ -54,12 +57,24 @@ def main_checkout(repo: Path = REPO) -> Path:
     return common.parent if common.name == ".git" else Path(repo)
 
 
+def pointer_target(repo: Path = REPO) -> Path | None:
+    """The folder a ``.runtime-path`` file in this or the main checkout names."""
+    for folder in dict.fromkeys((Path(repo), main_checkout(repo))):
+        try:
+            text = (folder / POINTER_NAME).read_text(encoding="utf-8-sig").strip()
+        except OSError:
+            continue
+        if text:
+            return (folder / text).resolve()  # an absolute path replaces the folder
+    return None
+
+
 def runtime_root(environ: Mapping[str, str] | None = None, repo: Path = REPO) -> Path:
     environ = os.environ if environ is None else environ
     override = str(environ.get(DIR_ENV, "")).strip()
     if override:
         return Path(override).resolve()
-    return main_checkout(repo) / RUNTIME_DIR_NAME
+    return pointer_target(repo) or main_checkout(repo) / RUNTIME_DIR_NAME
 
 
 def selected_version(requested: str | None = None,
@@ -119,7 +134,8 @@ def activate_in_process(requested: str | None = None) -> WarpRuntime | None:
     machine that has no runtime folder at all (CI, a cloud node) and did not ask
     for one keeps whatever Warp it has installed, and ``None`` is returned.
     """
-    asked = requested or os.environ.get(VERSION_ENV) or os.environ.get(DIR_ENV)
+    asked = (requested or os.environ.get(VERSION_ENV) or os.environ.get(DIR_ENV)
+             or pointer_target())
     if not asked and not runtime_root().is_dir():
         return None
     runtime = resolve(requested)

@@ -48,3 +48,12 @@ def test_a_machine_without_a_runtime_keeps_its_own_warp(tmp_path, monkeypatch):
     monkeypatch.delenv(rt.VERSION_ENV, raising=False)
     monkeypatch.setattr(rt, "runtime_root", lambda *a: tmp_path / "absent")
     assert rt.activate_in_process() is None
+
+
+def test_a_pointer_file_names_a_runtime_elsewhere(tmp_path):
+    shared = tmp_path / "shared" / ".runtime"
+    clone = tmp_path / "clone"
+    clone.mkdir()
+    (clone / rt.POINTER_NAME).write_text(f"{shared}\n", encoding="utf-8")
+    assert rt.runtime_root({}, clone) == shared.resolve()
+    assert rt.runtime_root({rt.DIR_ENV: str(tmp_path / "env")}, clone) == (tmp_path / "env").resolve()

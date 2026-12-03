@@ -104,7 +104,7 @@ def prepare(window, area, region):
     # The add-on that loaded must be the fresh copy in this temporary profile.
     status["addon_in_temp_profile"] = bool(path) and PROFILE in path.parents
     if not status["addon_in_temp_profile"]:
-        raise RuntimeError(f"add-on loaded from {path}, not from the temporary profile")
+        raise RuntimeError(f"add-on loaded from {path}, not from the launch profile")
     try:
         version = __import__(module_name + ".version", fromlist=["x"])
         status["fluidsim_version"] = version.VERSION_STRING
@@ -217,6 +217,11 @@ def tick():
             write()
             return 2.0
         heartbeat()
+        limit = CONFIG.get("quit_after_s")
+        if limit and time.time() - state.setdefault("playing_since", time.time()) >= limit:
+            print("FLUIDSIM-LIVE-DEMO closing Blender as asked", flush=True)
+            bpy.ops.wm.quit_blender()
+            return None
     except Exception as exc:  # noqa: BLE001
         status["stage"] = "error"
         status["ok"] = False

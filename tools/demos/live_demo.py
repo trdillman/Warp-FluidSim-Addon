@@ -11,7 +11,11 @@ replayed from a cache.
     python tools/demos/live_demo.py --blender ... --demo nets_showcase --build
     python tools/demos/live_demo.py --list
 
-The temporary profile is deleted when Blender closes (``--keep-profile`` keeps it).
+One saved Blender profile lives in the runtime folder (``blender-profile``), so
+Blender settings persist between launches. The add-on in it is rebuilt from this
+checkout, reinstalled and compared file by file on every launch. ``--fresh-profile``
+uses a throwaway temporary profile instead (deleted when Blender closes;
+``--keep-profile`` keeps it), as does a launch while another demo holds the saved one.
 Warp is never downloaded here: it comes from the reusable runtime built once by
 ``tools/runtime/setup_warp_runtime.py`` (Warp 1.20 by default, ``--warp 1.19`` or
 ``FLUIDSIM_WARP_RUNTIME=1.19`` for the legacy release). The Warp kernel cache
@@ -35,6 +39,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -46,6 +51,7 @@ finally:
     sys.path.pop(0)
 EXTENSION_ID = "fluidsim_warp"
 REPOSITORY_ID = "fluidsim_live"
+SAVED_PROFILE_NAME = "blender-profile"
 
 SHIPPED = (
     "dam_break", "crown_splash", "paddle_stir", "chromatic_vortex",
@@ -150,9 +156,39 @@ def builder_environment(build_profile: Path, base: dict[str, str], runtime) -> d
     return env
 
 
+def lock_profile(lock_path: Path):
+    """Hold the saved profile for this launcher's lifetime; ``None`` if another has it.
+    The operating system drops the lock when the process ends, however it ends."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = lock_path.open("a+b")
+    try:
+        handle.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle
+
+
+def stale_addon_files(package: Path, installed: Path) -> list[str]:
+    """How the installed add-on differs from the package just built from this checkout."""
+    with zipfile.ZipFile(package) as archive:
+        wanted = {n: archive.read(n) for n in archive.namelist() if not n.endswith("/")}
+    wrong = [name for name, data in wanted.items()
+             if not (installed / name).is_file() or (installed / name).read_bytes() != data]
+    wrong += [path.relative_to(installed).as_posix() for path in installed.rglob("*.py")
+              if path.relative_to(installed).as_posix() not in wanted]
+    return sorted(wrong)
+
+
 def write_config(path: Path, *, demo: str, report: Path, profile: Path,
                  shading: str, camera_view: bool, warp_path: Path,
-                 warp_version: str | None = None) -> None:
+                 warp_version: str | None = None, quit_after: float | None = None) -> None:
     path.write_text(json.dumps({
         "demo": demo,
         "report": str(report),
@@ -163,6 +199,7 @@ def write_config(path: Path, *, demo: str, report: Path, profile: Path,
         "camera_view": camera_view,
         "warp_path": str(warp_path),
         "warp_version": warp_version,
+        "quit_after_s": quit_after,
         "viewport_wire": list(VIEWPORT_WIRE.get(demo, ())),
         "expected_env": DEMO_ENV.get(demo, {}),
     }, indent=2), encoding="utf-8")
@@ -191,6 +228,9 @@ def install_package(blender: Path, package: Path, profile: Path, env: dict[str, 
     """Install the zip into the temp profile's own extension repository and switch it on."""
     repo_dir = profile / "extension-repo"
     repo_dir.mkdir(parents=True, exist_ok=True)
+    # A saved profile still holds the last launch's copy: remove it so nothing stale stays.
+    if (repo_dir / EXTENSION_ID).exists():
+        shutil.rmtree(repo_dir / EXTENSION_ID)
     prefix = [str(blender), "--background", "--offline-mode"]
     _run([*prefix, "--command", "extension", "repo-add", REPOSITORY_ID,
           "--name", "FluidSim Live Demo", "--directory", str(repo_dir), "--clear-all"], env)
@@ -216,8 +256,12 @@ def parse_args(argv=None):
                              "Blender does not offer it (default MATERIAL)")
     parser.add_argument("--no-camera-view", action="store_true",
                         help="stay in the free viewport instead of looking through the camera")
+    parser.add_argument("--fresh-profile", action="store_true",
+                        help="use a throwaway temporary profile instead of the saved one")
     parser.add_argument("--keep-profile", action="store_true",
                         help="do not delete the temporary profile when Blender closes")
+    parser.add_argument("--quit-after", type=float,
+                        help="close Blender by itself after this many seconds of playback")
     parser.add_argument("--report", type=Path,
                         help="where Blender writes its live status JSON (default: in the profile)")
     parser.add_argument("--prepare-only", action="store_true",
@@ -247,8 +291,17 @@ def main(argv=None) -> int:
         return 2
     print(f"Warp runtime: {runtime.full_version} from {runtime.site}", flush=True)
     # Short path: Blender's Python on Windows struggles beyond MAX_PATH.
-    profile = Path(tempfile.mkdtemp(prefix="fsl-")).resolve()
+    scratch = Path(tempfile.mkdtemp(prefix="fsl-")).resolve()
+    profile, lock = scratch, None
     try:
+        if not args.fresh_profile:
+            lock = lock_profile(runtime.root / f"{SAVED_PROFILE_NAME}.lock")
+            if lock is None:
+                print("another live demo is using the saved profile; using a temporary one",
+                      flush=True)
+            else:
+                profile = (runtime.root / SAVED_PROFILE_NAME).resolve()
+                profile.mkdir(parents=True, exist_ok=True)
         env = launch_environment(args.demo, profile, profile / "config.json", None, runtime)
         if args.build or (args.demo in OPT_IN and not blend.is_file()):
             build_env = dict(os.environ)
@@ -258,19 +311,27 @@ def main(argv=None) -> int:
                 # The tracked copy is the draft; the hero is built beside it, untracked.
                 # Set both ways so a value inherited from the shell cannot mismatch the preset.
                 build_env["NETS_SHOWCASE_SHIP"] = "1" if (args.preset or "draft") == "draft" else "0"
-            builder_env = builder_environment(profile / "build", build_env, runtime)
+            builder_env = builder_environment(scratch / "build", build_env, runtime)
             _run(build_builder_command(blender, args.demo, runtime.site), builder_env)
         if not blend.is_file():
             print(f"error: {blend} does not exist. "
                   f"Run again with --build to create it.", file=sys.stderr)
             return 2
-        package = build_package(blender, profile)
+        package = build_package(blender, scratch)
         install_package(blender, package, profile, env)
+        wrong = stale_addon_files(package, profile / "extension-repo" / EXTENSION_ID)
+        if wrong:
+            print(f"error: the installed add-on does not match this checkout: {wrong[:5]}",
+                  file=sys.stderr)
+            return 2
         report = args.report.resolve() if args.report else (profile / "live_status.json")
         report.parent.mkdir(parents=True, exist_ok=True)
+        # A saved profile keeps the last run's status; never let it pass for this one.
+        report.write_text(json.dumps({"stage": "launching", "ok": False}), encoding="utf-8")
         write_config(profile / "config.json", demo=args.demo, report=report, profile=profile,
                      shading=args.shading, camera_view=not args.no_camera_view,
-                     warp_path=runtime.site, warp_version=runtime.full_version)
+                     warp_path=runtime.site, warp_version=runtime.full_version,
+                     quit_after=args.quit_after)
         print(f"profile: {profile}\nstatus file: {report}", flush=True)
         if args.prepare_only:
             args.keep_profile = True
@@ -281,10 +342,12 @@ def main(argv=None) -> int:
         print(f"Blender closed after {time.time() - started:.0f} s", flush=True)
         return result.returncode
     finally:
-        if args.keep_profile:
-            print(f"kept temporary profile: {profile}")
+        if args.keep_profile and profile == scratch:
+            print(f"kept temporary profile: {scratch}")
         else:
-            shutil.rmtree(profile, ignore_errors=True)
+            shutil.rmtree(scratch, ignore_errors=True)
+        if lock is not None:
+            lock.close()
 
 
 if __name__ == "__main__":
