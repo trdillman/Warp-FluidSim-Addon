@@ -210,13 +210,26 @@ def _run(command: list[str], env: dict[str, str]) -> None:
     subprocess.run(command, env=env, check=True, cwd=REPO)
 
 
+def stage_addon(work: Path) -> Path:
+    """Copy this checkout's add-on to build from, leaving behind local leftovers (an old
+    wheels folder, build output, caches) that the extension builder rightly refuses."""
+    source = work / "src"
+    ignore = shutil.ignore_patterns(
+        "wheels", "dist", "__pycache__", ".pytest_cache", ".ruff_cache")
+    shutil.copytree(REPO / "fluidSim_warp_blender51", source / "fluidSim_warp_blender51",
+                    ignore=ignore)
+    shutil.copytree(REPO / "tools" / "release", source / "tools" / "release", ignore=ignore)
+    return source / "fluidSim_warp_blender51"
+
+
 def build_package(blender: Path, work: Path) -> Path:
     sys.path.insert(0, str(REPO))
     try:
         from tools.release import build_extension as be
     finally:
         sys.path.pop(0)
-    packages = be.build(be.ROOT, blender, work / "dist", run_python_checks=False)
+    packages = be.build(stage_addon(work), blender, work / "dist", run_python_checks=False,
+                        demo_source=REPO / "demos")
     wanted = f"-{host_platform_suffix()}.zip"
     for package in packages:
         if str(package).endswith(wanted):

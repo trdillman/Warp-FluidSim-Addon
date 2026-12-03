@@ -219,3 +219,18 @@ def test_profile_and_quit_options(tmp_path):
     boot = (REPO / "tools" / "demos" / "live_demo_boot.py").read_text(encoding="utf-8")
     assert "quit_after_s" in boot and "bpy.ops.wm.quit_blender()" in boot
 
+
+def test_leftover_wheels_in_the_checkout_are_left_out_of_the_demo_build(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    addon = repo / "fluidSim_warp_blender51"
+    (addon / "wheels").mkdir(parents=True)
+    (addon / "wheels" / "warp_lang-1.18.0.whl").write_text("old")
+    (addon / "__init__.py").write_text("x")
+    (repo / "tools" / "release").mkdir(parents=True)
+    (repo / "tools" / "release" / "wheels.lock.json").write_text("{}")
+    monkeypatch.setattr(ld, "REPO", repo)
+    staged = ld.stage_addon(tmp_path / "work")
+    assert (staged / "__init__.py").is_file() and not (staged / "wheels").exists()
+    assert (staged.parent / "tools" / "release" / "wheels.lock.json").is_file()
+    assert (addon / "wheels" / "warp_lang-1.18.0.whl").is_file()  # the original stays
+
