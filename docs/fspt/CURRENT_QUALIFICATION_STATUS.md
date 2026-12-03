@@ -1,5 +1,28 @@
 # FSPT qualification status
 
+## Current progress audit — 2 December 2026
+
+**Published source remains `a8e92f054f3e9202f733e5e3fe8cb110b3665323`; production Live and full release qualification remain open.** The remote audit at 20:58 America/Toronto (3 December 01:58 UTC) found the coordination branch `planning/fspt-task-queue-20261202` at its initial catalogue commit `e9f9985832fc89bb4c58cd5890357e28841ae7e0`. Its ledger still records **648 PLANNED, 0 CLAIMED, 0 SUBMITTED and 0 ACCEPTED**, with no history events. This is recorded queue progress, not a product-readiness percentage.
+
+A separate local read confirmed `E:/fspt-postp0-20261201` is clean at the same source commit. The older P1 checkout retains its historical untracked evidence and was left untouched. The execution thread referenced for this audit could not be retrieved through the available sources, so unpublished work in it is **unverified**. No product test, native run or task acceptance was performed for this documentation audit. [Audit receipt](execution/progress/2026-12-02-progress-audit.json).
+
+| Area | Current evidence boundary |
+| --- | --- |
+| Completed foundation | P0/M0 and the historical P1/M1 reference retain their original accepted scopes. Durable fixed-key rejection capture is implemented at `bbd154bc`; its diagnostic controls do not explain or repair FSPT-KEY-001. |
+| Published source | `experimental/fspt-postp0-20261201` at `a8e92f05`. The last recorded source suite has 4,974 passes, 68 skips and 375 deselections; these are historical source results, not a fresh installed or native acceptance. |
+| Historical installed product | Exact `c04202628c8729b15a7ae85fbaac8d47aa50a823` and Windows ZIP SHA-256 `01e243496a5d176f74f77767592abc76cb608fca64b1a2e838f65a22408fd9d9` have bounded installed functional receipts. They do not qualify later source changes. |
+| Immediate open work | Direct Live-child crash attribution, the separate uninstall failure, native recorder finalization, FSPT-KEY-001 and continuously visible changing fluid. Original failures and incomplete retries remain failures/incomplete. |
+| Gateway | Retained direct-v1 HOST-01 passed 3→0→3 and GEO-01 passed 11/11 on different exact candidates. Same-candidate binding, authenticated v2 acquire/attach, lifecycle/recovery integration and FSPT adoption remain open. |
+| Full endpoint | Ordinary GPU routing, complete appearance and exports, joint quality/performance, fresh Windows/Linux installed qualification and release assessment remain open. |
+
+**Next runnable card: [FSPT-001 — bind source candidates and work owners](execution/tasks/FSPT-001.md).** Read the current remote [ledger](execution/ledger.json) and [runbook](execution/RUN_TASK.md) before claiming work. Later recovery cards cover recorder 018, uninstall 020, crash 028, KEY-001 031 and short visible capture 033; their dependencies still apply. Canonical runtime imagery remains **Provisional**. This audit changes documentation only.
+
+[Milestone tracker](https://chatgpt.com/space/page_fcaa1c84864081918959ec241a535863) · [Canonical source map](execution/SOURCE_MAP.md) · [Task catalogue](execution/README.md) · [Frozen acceptance contract](P0_ACCEPTANCE_CONTRACT.md)
+
+## Historical continuations — 30 November 2026
+
+The records below retain their original dates, candidates and claim scopes. Their references to current or successor builds apply to those historical checkpoints.
+
 **Later 30 November continuation:** the missing pinned Windows runtime was recovered without changing product/verifier inputs. Fresh installed Windows P1 optics and asynchronous backend checks passed, and a separate installed viewport component completed 50 cycles. Full normal production remains failed on unattributed GPU contamination; the subsequent full installed Live trial passed 240 initial states and a 600-second soak, while the prior failed identity assertion remains unexplained. Both sampled endpoint screenshots show the waiting guard, so continuous display/artist-quality acceptance stays open. [Runtime recovery and full-gate result](RUNTIME_RECOVERY_20261130.md) · [Installed results and remaining boundaries](INSTALLED_C042026_20261130.md).
 
 **30 November 2026 continuation:** implementation `c042026` retains the
@@ -10,7 +33,7 @@ Final source checks passed 4,698 Linux CPU tests, 828 renderer/gate tests and
 78 focused Windows CPU tests. Native, package and production outcomes remain
 separately bound; neither host counts nor an instrumented soak qualify the
 full renderer/performance contract.
-[Current continuation, exact results and open gates](SESSION_20261130_CONTINUATION.md).
+[Historical continuation, exact results and open gates](SESSION_20261130_CONTINUATION.md).
 The [earlier same-day recovery](SESSION_20261130.md) remains historical.
 
 ## Historical checkpoint — 28 November

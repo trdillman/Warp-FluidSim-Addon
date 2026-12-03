@@ -1,5 +1,7 @@
 # FSPT Remaining Work Implementation Plan
 
+**Reconciled 2 December 2026:** this is the historical package-level plan. Use the [numbered execution catalogue](../../fspt/execution/README.md), [current remote ledger](../../fspt/execution/ledger.json) and [runbook](../../fspt/execution/RUN_TASK.md) for task claims and independent acceptance. The published source checkpoint is now `a8e92f054f3e9202f733e5e3fe8cb110b3665323`; the last audit records 648 planned tasks and no claims, submissions or acceptances. Unchecked historical package steps below are not a second live status ledger. [Current status and source-coverage limits](../../fspt/CURRENT_QUALIFICATION_STATUS.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans or superpowers:subagent-driven-development to execute an approved work package. Steps use checkbox syntax. This document plans work; it does not authorize a merge, release, backend switch or a change to the frozen contract.
 
 **Goal:** Complete the remaining FSPT product and qualification work, starting with trustworthy failure evidence and continuously visible Live fluid.
@@ -13,12 +15,12 @@
 ## Baseline and completion boundary
 
 - **P0/M0 is complete**, closed at `1995a7548e632566674a3bda08c7201491a57e5c`: reconciliation, ownership, frozen contract and bounded runtime/API/graphics/OptiX feasibility. [Closure](../../fspt/P0_RECONCILIATION.md). Reopen only evidence invalidated by a relevant runtime/contract change.
-- Planning baseline: current integrated source `f0cf2f32e7247e1910180c85c045e36f8add473f`, including the idle-view lifecycle repair at `848aae4` and merged master/demo changes. Historical evidence head is `0770d2cd752fccac0e3f2e1db1547262975309ca`; last qualified bounded product `c04202628c8729b15a7ae85fbaac8d47aa50a823`. Preserve the existing experimental branch and draft PR 89.
-- Current source is newer than the bounded receipts: requalify relevant deltas, including `test_fspt_idle_view_lifecycle.py`, simulation admission, Surface Nets/demo and packaging changes. Do not transplant c042026 pass labels onto this integrated source. The current authored demo inventory is ten, including `nets_showcase`; frozen four-scene performance workloads remain unchanged.
+- Original 1 December planning baseline: integrated source `f0cf2f32e7247e1910180c85c045e36f8add473f`, including the idle-view lifecycle repair at `848aae4` and merged master/demo changes. Historical evidence head is `0770d2cd752fccac0e3f2e1db1547262975309ca`; last qualified bounded product `c04202628c8729b15a7ae85fbaac8d47aa50a823`. Preserve the existing experimental branch and draft PR 89.
+- The planning source was newer than the bounded receipts; the a8e92f05 successor is also unqualified by those installed results: requalify relevant deltas, including `test_fspt_idle_view_lifecycle.py`, simulation admission, Surface Nets/demo and packaging changes. Do not transplant c042026 pass labels onto this integrated source. The current authored demo inventory is ten, including `nets_showcase`; frozen four-scene performance workloads remain unchanged.
 - Proof bundles were intentionally removed from the active PR at `7f6a3e3`; keep future raw proofs in owned external archives and reference historical commit/cloud/native manifests. Do not add them back to the PR.
 - Verified historical slices: static P1 subset, evaluated Live ownership/image progress, installed optical/async controls, 50 viewport lifecycle cycles, and a separate installed 240-state/600.044252-second functional run. These are not complete P2–P6 exits.
 - Open incidents: **FSPT-KEY-001** (earlier installed Live failed after 180 states; rejected key was not retained), visible WAITING at both sampled endpoints of the passing run, and unattributed GPU contamination in the full normal gate. A later pass did not repair or explain either failure.
-- Gateway evidence is limited: reported 10/10 in-memory model; deployed acquire/attach integration unverified; HOST-01 not run; GEO-01 0/11. Re-read the actual advertised schema before implementation; do not treat the proposed interface as deployed.
+- Gateway reconciliation: canonical v1 `gpu_lease` acquisition/Job containment was observed. Retained direct-v1 HOST-01 passed 3→0→3 and GEO-01 passed 11/11 on different exact candidates, superseding the earlier not-run/0-of-11 inventory. Same-candidate SDK binding, authenticated v2 acquire/attach, lifecycle/recovery integration and FSPT adoption remain open. Use the tracker's detailed LG evidence table and re-read the actual advertised schema before implementation.
 - [Exact installed outcomes](../../fspt/INSTALLED_C042026_20261130.md) and [runtime/full-gate outcomes](../../fspt/RUNTIME_RECOVERY_20261130.md) remain the baseline evidence. No new implementation or test result is claimed by this plan.
 
 ## Global constraints
@@ -69,7 +71,7 @@ The first three packages use the current CUDA/reference route. Gateway source wo
 - [ ] If reproduced, trace the changed field to the deepest shared owner, add a regression failing before the causal repair, and test a sibling/contrasting route. If not reproduced, retain OPEN status; allow only a trace-supported next probe with a fixed attempt/deadline budget.
 - [ ] Investigate full-gate foreign-work attribution using actual PID/creation/parent/job evidence. Keep unknown ownership unknown; external broker changes require its discovered source/owner and independent integration controls. Do not clear contamination or kill unproven processes.
 
-**First reviewable checkpoint:** verifier-only diagnostic capture with passing injection controls and an actual deliberately rejected mismatch receipt. It closes diagnostic coverage, not FSPT-KEY-001. Incident closure requires a demonstrated mechanism, regression/repair and applicable fresh source/installed acceptance.
+**Completed diagnostic-capture checkpoint:** `bbd154bc` retains the verifier change, passing injection controls and an actual deliberately rejected mismatch receipt; the current tracker records that proof. Reuse the two retained 240-state, zero-soak functional diagnostics within their exact recorded scope. Remaining work includes direct crash attribution, the separate uninstall investigation, native recorder finalization, causal KEY-001 repair and visible-Live evidence. FSPT-KEY-001 remains open; its closure requires a demonstrated mechanism, regression/repair and applicable fresh source/installed acceptance. Follow numbered-task dependencies before starting a new run.
 
 ## Package 2 — Continuous visible Live
 

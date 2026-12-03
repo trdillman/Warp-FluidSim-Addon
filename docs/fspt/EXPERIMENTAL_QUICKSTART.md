@@ -1,13 +1,10 @@
 # FSPT experimental quickstart
 
-The 30 November implementation `c042026` preserves transient capture recovery
-and adds viewport/subscription cleanup after Blender removes engine RNA.
-The audit worker is optional acceptance instrumentation. See the
-[current continuation record](SESSION_20261130_CONTINUATION.md) for exact
-source, native, package and open-gate results before using the historical
-runtime claims below. The build remains experimental and provisional.
+**2 December 2026 status:** the published experimental source is `a8e92f054f3e9202f733e5e3fe8cb110b3665323`. Sustained artist-quality Live, the full production/performance gate and final Windows/Linux installed qualification remain open. Read [current qualification status](CURRENT_QUALIFICATION_STATUS.md) for source/package boundaries and the [task runbook](execution/RUN_TASK.md) for development.
 
-Use FSPT to preview a supported FluidSim surface and render a still from a solved frame. These instructions apply to the reviewed experimental Windows source. Earlier native source tests verified the CUDA broker, a controlled device viewport and an actual Blender Final render. The ce6afc9a scheduling fix awaits an admitted native GUI rerun. The normal production gate is blocked and sustained Live remains unqualified. Package and installed evidence keep their exact source identities. See [device viewport qualification](DEVICE_VIEWPORT_QUALIFICATION.md) for the tested builds and scope.
+The historical `c042026` implementation preserves transient capture recovery and adds viewport/subscription cleanup after Blender removes engine RNA. Its exact Windows ZIP has bounded installed P1/async, evaluated viewport and functional Live receipts. These results remain tied to that package; they do not qualify the later `a8e92f05` source. The audit worker is optional acceptance instrumentation. [Exact installed results](INSTALLED_C042026_20261130.md).
+
+Use FSPT experimentally to preview a supported FluidSim surface and render a still from a solved frame. The workflows below describe the existing supported subset. Keep the authored scene and normal Blender profile separate from qualification work, and keep each package and native result bound to its executed identity.
 
 ## Install the provisional build
 
@@ -19,10 +16,12 @@ separately. Use **Upgrade to Locked Warp** for an older extension-owned
 installation, or **Install from File** to select the exact platform wheel
 listed in the lock. Restart Blender if Preferences reports a staged change.
 The recorded Windows source tests used Blender 5.2.0 and Warp 1.19.0.
-The current Windows ZIP passed generic CPU smoke. Installed FSPT GPU
-verification and native Linux execution remain open.
+The historical ce6afc9a ZIP passed generic CPU smoke. The later exact
+c042026 Windows ZIP has bounded installed FSPT GPU/functional results;
+full qualification of the newer source and native Linux execution remain open.
 
-[Platform ZIP hashes and test scope](CURRENT_QUALIFICATION_STATUS.md#successor-provisional-package) ·
+[Exact c042026 Windows package and test scope](INSTALLED_C042026_20261130.md) ·
+[Historical ce6afc9a platform ZIP hashes](CURRENT_QUALIFICATION_STATUS.md#successor-provisional-package) ·
 [FluidSim installation guide](../../fluidSim_warp_blender51/docs/user_guide.md) ·
 [Warp wheel lock](../../fluidSim_warp_blender51/warp_wheels.lock.json)
 

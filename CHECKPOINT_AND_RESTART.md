@@ -1,4 +1,18 @@
-## Latest continuation — 30 November, runtime recovery and installed GPU
+# FluidSim FSPT checkpoint and restart
+
+## Current restart — 2 December 2026
+
+The published source checkpoint is `a8e92f054f3e9202f733e5e3fe8cb110b3665323` on `experimental/fspt-postp0-20261201`. The numbered execution catalogue and subordinate task ledger are on `planning/fspt-task-queue-20261202`. At the 20:58 America/Toronto remote audit, that branch remained at initial catalogue commit `e9f9985832fc89bb4c58cd5890357e28841ae7e0`, with 648 planned tasks and no recorded claims, submissions or acceptances.
+
+1. Read [current qualification status](docs/fspt/CURRENT_QUALIFICATION_STATUS.md), the [source map](docs/fspt/execution/SOURCE_MAP.md) and the [runbook](docs/fspt/execution/RUN_TASK.md). Fetch current remote coordination state before claiming a task; the first ready card at this audit is **FSPT-001**.
+2. Bind source, verifier, fixture, package and work owner for the selected card. The inspected `E:/fspt-postp0-20261201` checkout is clean at `a8e92f05`. Preserve the older P1 checkout and its untracked evidence; PR 89 is a historical P1 integration line, not the numbered queue's current branch.
+3. Before any native task, re-observe the actual runtime and normal exclusive GPU admission. Use the runbook's isolated worktree/ownership procedure, private profiles, contamination checks and required storage hooks. A historical clean lease is not current admission.
+4. Reuse retained evidence only within its exact candidate/runtime and claim scope. Historical installed `c042026` results do not qualify `a8e92f05`. Keep the Live crash, uninstall failure, recorder finalization, KEY-001 and continuous-display obligations open until their own gates pass.
+5. Submit original evidence through the execution ledger and obtain independent acceptance. The documentation audit itself changes no task state and supplies no new native/product qualification.
+
+The referenced execution thread was unavailable to this audit; unpublished work remains unverified. [Audit receipt](docs/fspt/execution/progress/2026-12-02-progress-audit.json). The dated recovery instructions below are retained for reproducing their original candidates.
+
+## Historical continuation — 30 November, runtime recovery and installed GPU
 
 Continue from the existing experimental branch and draft PR89. The product under test remains `c04202628c8729b15a7ae85fbaac8d47aa50a823`. Read [runtime recovery](docs/fspt/RUNTIME_RECOVERY_20261130.md) and [installed qualification](docs/fspt/INSTALLED_C042026_20261130.md) before rerunning anything. The native recovery root is `E:/Codex/FluidSim-FSPT-20261130/runtime-recovery-20261130`; do not restore the absent historical Documents runtime path. Unrelated work and the canonical checkout were preserved.
 
@@ -6,9 +20,7 @@ Full normal gate `b8497b4990cb` is FAILED on unattributed PID44188 contamination
 
 ---
 
-# FluidSim FSPT checkpoint and restart
-
-## Current continuation — 30 November 2026
+## Historical source continuation — 30 November 2026
 
 Continue from implementation `c04202628c8729b15a7ae85fbaac8d47aa50a823`
 on the same experimental branch. It preserves `84c48b05` and adds independent
@@ -16,7 +28,7 @@ RNA-safe viewport/subscription retirement; `88e7995` adds an opt-in bounded
 audit verifier. Final source checks passed 4,698 Linux CPU tests, 828
 renderer/gate tests and 78 focused Windows CPU tests. Native acceptance,
 production and packaging retain separate executed identities.
-[Current results, evidence and restart boundaries](docs/fspt/SESSION_20261130_CONTINUATION.md)
+[Historical results, evidence and restart boundaries](docs/fspt/SESSION_20261130_CONTINUATION.md)
 are authoritative over the historical records below. P0 remains complete;
 the full remaining roadmap and performance contract are unqualified.
 

@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "kind": "documentation_progress_audit",
+  "recorded_at_utc": "2026-12-03 02:07:26 UTC",
+  "remote_observed_at_utc": "2026-12-03T01:58:11Z",
+  "remote_observed_at_local": "2026-12-02T20:58:11-05:00",
+  "timezone": "America/Toronto",
+  "repository": "trdillman/Warp-FluidSim-Addon",
+  "coordination_at_audit": {
+    "branch": "planning/fspt-task-queue-20261202",
+    "commit": "e9f9985832fc89bb4c58cd5890357e28841ae7e0",
+    "tree": "8414d3ecc2a1f4779dcf162eee3a0de4ab88c6f5",
+    "ledger_git_blob": "be9253e6105ccde73e060ec389df0b4e43060e76",
+    "total_tasks": 648,
+    "counts": {
+      "PLANNED": 648,
+      "CLAIMED": 0,
+      "SUBMITTED": 0,
+      "ACCEPTED": 0,
+      "BLOCKED": 0,
+      "FAILED": 0
+    },
+    "history_events": 0,
+    "first_ready_task": "FSPT-001"
+  },
+  "source_at_audit": {
+    "branch": "experimental/fspt-postp0-20261201",
+    "commit": "a8e92f054f3e9202f733e5e3fe8cb110b3665323",
+    "tree": "d514020ee5ea3071367af059b9366152bce2e580"
+  },
+  "local_read_only_checks": {
+    "source_checkout_head": "a8e92f054f3e9202f733e5e3fe8cb110b3665323",
+    "source_checkout_status_porcelain_lines": 0,
+    "legacy_p1_checkout_head": "0770d2cd752fccac0e3f2e1db1547262975309ca",
+    "legacy_p1_tracked_changes": 0,
+    "legacy_p1_untracked_status_entries": 58,
+    "registered_worktrees": 21,
+    "other_worktree_cleanliness": "not checked",
+    "existing_work_preserved": true
+  },
+  "pages_read_before_reconciliation": {
+    "engineering_tracker": {
+      "url": "https://chatgpt.com/space/page_fcaa1c84864081918959ec241a535863",
+      "sequence": 35
+    },
+    "roadmap": {
+      "url": "https://chatgpt.com/space/page_e736fb28ec2881918bc688878f62ab03",
+      "sequence": 29
+    },
+    "bridge": {
+      "url": "https://chatgpt.com/space/page_bfe819484c448191951c75b707b2d507",
+      "sequence": 8
+    }
+  },
+  "coverage": {
+    "requested_execution_thread": "not retrieved",
+    "unpublished_thread_work": "unverified",
+    "scope_note": "The published ledger and inspected source checkout establish only their own state. They do not establish absence of progress in the unavailable execution thread or other uninspected workspaces."
+  },
+  "scope": {
+    "task_states_changed": false,
+    "product_code_changed": false,
+    "product_tests_run": 0,
+    "native_gpu_runs": 0,
+    "release_or_merge": false,
+    "canonical_image": "Provisional",
+    "next_owned_capture_task": "FSPT-033 after prerequisites"
+  },
+  "corrections": [
+    "Separate published a8e92f05 source from historical c042026 installed evidence.",
+    "Point restart and current status to the numbered execution queue.",
+    "Recognize the completed bbd154bc diagnostic-capture checkpoint without closing KEY-001.",
+    "Recognize retained HOST-01 and GEO-01 direct-v1 results on different candidates without qualifying v2 or FSPT adoption.",
+    "Date historical ce6afc9a status language and preserve original failures and receipts."
+  ],
+  "evidence_urls": {
+    "ledger": "https://github.com/trdillman/Warp-FluidSim-Addon/blob/e9f9985832fc89bb4c58cd5890357e28841ae7e0/docs/fspt/execution/ledger.json",
+    "initial_catalogue": "https://github.com/trdillman/Warp-FluidSim-Addon/commit/e9f9985832fc89bb4c58cd5890357e28841ae7e0",
+    "source": "https://github.com/trdillman/Warp-FluidSim-Addon/commit/a8e92f054f3e9202f733e5e3fe8cb110b3665323",
+    "retained_source_map": "https://github.com/trdillman/Warp-FluidSim-Addon/blob/e9f9985832fc89bb4c58cd5890357e28841ae7e0/docs/fspt/execution/SOURCE_MAP.md"
+  }
+}

@@ -6,6 +6,7 @@ This catalogue decomposes the existing approved endpoint. It does not change sco
 
 | Canonical source | What it owns / how to use it |
 | --- | --- |
+| [Current qualification status](../CURRENT_QUALIFICATION_STATUS.md) and [restart](../../../CHECKPOINT_AND_RESTART.md) | Current source/coordination identities, recorded progress, immediate blockers and audit coverage. The [2 December audit receipt](progress/2026-12-02-progress-audit.json) binds the observed branch heads and unchanged ledger; it does not qualify native work. |
 | [Architecture roadmap](https://chatgpt.com/space/page_e736fb28ec2881918bc688878f62ab03) | Product scope, artist workflows, P0–P6 order, material/scene requirements, joint quality/performance and full-release conditions. Planning read: sequence 29. |
 | [Engineering and qualification tracker](https://chatgpt.com/space/page_fcaa1c84864081918959ec241a535863) | Current milestone status, blockers, ownership and evidence reconciliation for Tasks 0–7, M0–M7 and LG0–LG6. It links this subordinate numbered-task ledger. Planning read before this catalogue's addition: sequence 34. |
 | [Realtime bridge design](https://chatgpt.com/space/page_bfe819484c448191951c75b707b2d507) | Geometry/publication identity, ownership, scheduling, resource lifetime, evaluated fallback and display behavior. Its older status prose is historical; use the current Tracker for status. Planning read: sequence 8. |
@@ -34,7 +35,7 @@ This catalogue decomposes the existing approved endpoint. It does not change sco
 
 The last recorded session drained its owned jobs and cleanly retired its lease. That is a historical cleanup receipt, not permission to assume the GPU is currently available. Every native task must reobserve real admission, ownership and isolation.
 
-For gateway status, prefer the newer detailed LG evidence table over older prose on the same Tracker: bounded HOST-01 and GEO-01 v1 evidence exists on distinct candidates. It does not close authenticated v2 acquisition/attachment, restart/recovery, or FSPT/native product adoption. The optional gateway workstream must never become an automatic prerequisite for the established CUDA/evaluated route.
+For gateway status, use the detailed LG evidence table on the Tracker: bounded HOST-01 and GEO-01 v1 evidence exists on distinct candidates. It does not close authenticated v2 acquisition/attachment, restart/recovery, or FSPT/native product adoption. The optional gateway workstream must never become an automatic prerequisite for the established CUDA/evaluated route.
 
 ## Essential frozen requirements
 
