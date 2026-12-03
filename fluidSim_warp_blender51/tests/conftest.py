@@ -21,6 +21,18 @@ if PACKAGE_NAME not in sys.modules:
     package.__path__ = [str(ROOT)]
     sys.modules[PACKAGE_NAME] = package
 
+# This machine's reusable Warp runtime, as in the repository tests/conftest.py. A
+# copy of the add-on folder on its own has no tools/ and keeps its installed Warp.
+try:
+    from tools.runtime import warp_runtime
+except ImportError:
+    RUNTIME = None
+else:
+    try:
+        RUNTIME = warp_runtime.activate_in_process()
+    except warp_runtime.WarpRuntimeError as exc:
+        raise pytest.UsageError(str(exc)) from None
+
 # Keep in sync with the repository tests/conftest.py; this suite also runs
 # standalone from the add-on folder, so it cannot import that copy.
 TEST_DEVICE_ENV = "FLUIDSIM_TEST_DEVICE"
@@ -109,6 +121,9 @@ def _writable_warp_kernel_cache(tmp_path_factory):
     try:
         import warp as wp
     except ImportError:
+        yield
+        return
+    if RUNTIME is not None:  # the runtime keeps one cache, so kernels compile once
         yield
         return
     previous = wp.config.kernel_cache_dir

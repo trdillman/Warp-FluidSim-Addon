@@ -30,15 +30,38 @@ def test_opt_in_demos_are_read_from_where_their_builder_saves():
     assert "REVIEW_DEMOS" not in builder[start:end]
 
 
-def test_builder_finds_the_provisioned_warp_on_pythonpath(tmp_path, monkeypatch):
-    from tools.release import build_extension as be
+def fake_runtime(tmp_path):
+    root = tmp_path / "rt"
+    return ld.warp_runtime.WarpRuntime("1.20", "1.20.0", root, root / "warp-1.20")
 
-    seen = []
-    monkeypatch.setattr(be, "_provision_smoke_warp", lambda target: seen.append(target))
-    env = ld.builder_environment(tmp_path / "b", {"PYTHONPATH": "C:/dev"})
-    assert seen == [tmp_path / "b" / "warp-site"]
-    assert env["PYTHONPATH"].split(os.pathsep)[0] == str(tmp_path / "b" / "warp-site")
+
+def test_builder_finds_the_runtime_warp_on_pythonpath(tmp_path):
+    runtime = fake_runtime(tmp_path)
+    env = ld.builder_environment(tmp_path / "b", {"PYTHONPATH": "C:/dev"}, runtime)
+    assert env["PYTHONPATH"].split(os.pathsep)[0] == str(runtime.site)
     assert "C:/dev" in env["PYTHONPATH"]
+    assert env["WARP_CACHE_PATH"] == str(runtime.kernel_cache)
+
+
+def test_runtime_warp_and_kernel_cache_persist_while_settings_stay_temporary(tmp_path):
+    runtime = fake_runtime(tmp_path)
+    env = ld.launch_environment("dam_break", tmp_path / "p", tmp_path / "c.json",
+                                {"PROCESSOR_ARCHITECTURE": "AMD64"}, runtime)
+    assert env["WARP_CACHE_PATH"] == str(runtime.kernel_cache)
+    assert Path(env["BLENDER_USER_CONFIG"]).is_relative_to(tmp_path / "p")
+    command = ld.blender_command(Path("blender"), Path("x.blend"), Path("boot.py"), runtime.site)
+    assert command.index("--python-expr") < command.index("x.blend")
+    assert repr(str(runtime.site)) in command[command.index("--python-expr") + 1]
+
+
+def test_a_missing_runtime_stops_with_one_line_and_no_download(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(ld.warp_runtime.DIR_ENV, str(tmp_path / "none"))
+    monkeypatch.setattr(ld, "build_package", lambda *a: pytest.fail("must stop first"))
+    assert ld.main(["--blender", str(tmp_path / "blender"), "--demo", "dam_break"]) == 2
+    message = capsys.readouterr().err.strip()
+    assert "\n" not in message and "setup_warp_runtime.py" in message
+    source = (REPO / "tools" / "demos" / "live_demo.py").read_text(encoding="utf-8")
+    assert "_provision_smoke_warp" not in source and "fetch_wheels" not in source
 
 
 def test_nets_showcase_is_tracked_as_the_draft_and_the_hero_is_built_aside():
@@ -69,26 +92,6 @@ def test_builder_command_lets_blender_see_pythonpath():
     assert "sys.path.insert(0," in command[command.index("--python-expr") + 1]
 
 
-def test_warp_download_is_retried_and_leftovers_cleared(tmp_path, monkeypatch):
-    from tools.release import build_extension as be
-
-    calls = []
-
-    def flaky(target):
-        calls.append(target)
-        if len(calls) < 3:
-            raise TimeoutError("read timed out")
-
-    monkeypatch.setattr(be, "_provision_smoke_warp", flaky)
-    monkeypatch.setattr(ld.time, "sleep", lambda _s: None)
-    ld.provision_warp(tmp_path / "w", attempts=3)
-    assert len(calls) == 3
-    monkeypatch.setattr(be, "_provision_smoke_warp",
-                        lambda target: (_ for _ in ()).throw(TimeoutError("x")))
-    with pytest.raises(TimeoutError):
-        ld.provision_warp(tmp_path / "w", attempts=2)
-
-
 def test_glass_walls_are_drawn_as_wire_so_the_liquid_shows():
     assert ld.VIEWPORT_WIRE["nets_showcase"] == ns.GLASS_WALLS
 
@@ -113,7 +116,7 @@ def test_environment_is_isolated_and_drops_developer_imports(tmp_path):
 def test_config_round_trip(tmp_path):
     path = tmp_path / "config.json"
     ld.write_config(path, demo="dam_break", report=tmp_path / "r.json", profile=tmp_path,
-                    shading="MATERIAL", camera_view=True)
+                    shading="MATERIAL", camera_view=True, warp_path=tmp_path / "w")
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data["demo"] == "dam_break" and data["camera_view"] is True
     assert data["expected_env"] == {}
@@ -155,8 +158,9 @@ def test_the_ship_switch_is_set_both_ways_for_the_nets_showcase_build(
     monkeypatch, tmp_path, preset, inherited, expected
 ):
     monkeypatch.setenv("NETS_SHOWCASE_SHIP", inherited)
+    monkeypatch.setattr(ld.warp_runtime, "resolve", lambda requested=None: fake_runtime(tmp_path))
     monkeypatch.setattr(ld, "launch_environment", lambda *a: {})
-    monkeypatch.setattr(ld, "builder_environment", lambda profile, env: env)
+    monkeypatch.setattr(ld, "builder_environment", lambda profile, env, runtime: env)
     seen = []
 
     def stop_after_builder(command, env):

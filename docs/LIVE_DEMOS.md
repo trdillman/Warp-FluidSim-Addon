@@ -19,6 +19,26 @@ the opt-in `tsunami_parthenon` and `upres_cove`. The shipped ten are also in the
 add-on's Demo Gallery and the Liquid Deck's demo palette, which load them the same
 way (the gallery switches the Surface Nets mesh on for the Nets Showcase).
 
+## The reusable Warp runtime
+
+Launching never downloads Warp. Warp 1.20 (default) and 1.19 (legacy) live side by
+side in `.runtime/` at the root of the main checkout (git-ignored, shared by every
+worktree), with the Warp kernel cache in `.runtime/kc`. Build it once:
+
+```powershell
+python tools/runtime/setup_warp_runtime.py --from-site <venv>\Lib\site-packages --wheel <wheel>
+```
+
+Both options may be repeated, once per version. Add `--download` only when a version
+exists nowhere on the machine. A launcher whose runtime or version is missing stops
+and prints that command.
+
+Pick the legacy release with `--warp 1.19` on the live demo, or
+`$env:FLUIDSIM_WARP_RUNTIME = '1.19'` for it, the demo build and render scripts and
+pytest. `FLUIDSIM_WARP_RUNTIME_DIR` points at a runtime somewhere else. The release
+smoke test and the production gate always use the certified 1.19. Machines without a
+`.runtime` folder (CI, cloud nodes) run tests and builders with their installed Warp.
+
 ## Opt-in demos and the 1 mm hero
 
 `tsunami_parthenon`, `upres_cove` and the 1 mm hero of `nets_showcase` are not
@@ -40,8 +60,8 @@ is the one to show at a comfortable pace.
 
 1. Builds the extension zip from this checkout (`tools/release/build_extension.py`,
    Python checks skipped).
-2. Creates a temporary profile and installs the zip into it, then fetches the
-   certified Warp (checksum locked) into that profile.
+2. Creates a temporary profile and installs the zip into it. Warp and its kernel
+   cache come from the reusable runtime (above) and survive closing Blender.
 3. Starts Blender on the demo. A small script (`live_demo_boot.py`) checks the
    add-on that loaded is the one in the temporary profile, turns on Live, turns off
    cache writing and playback, shows the Liquid Deck, switches the viewport to

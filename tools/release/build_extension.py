@@ -805,7 +805,20 @@ def _provision_smoke_warp(target: Path) -> None:
     happens here, before Blender launches. The destination is this extension's
     owned user directory inside the temporary smoke profile. The extension zip
     stays wheel-free.
+
+    A machine with the reusable runtime (tools/runtime) never downloads: the locked
+    release is copied from it, verified against the lock when it was built.
     """
+    sys.path.insert(0, str(TOOL_ROOT.parents[1]))
+    try:
+        from tools.runtime import warp_runtime
+    finally:
+        sys.path.pop(0)
+    if os.environ.get(warp_runtime.DIR_ENV) or warp_runtime.runtime_root().is_dir():
+        locked = json.loads((TOOL_ROOT / "wheels.lock.json").read_text(encoding="utf-8"))
+        version = next(name.split("-")[1] for name in locked["files"])
+        shutil.copytree(warp_runtime.resolve(version).site, target, dirs_exist_ok=True)
+        return
     sys.path.insert(0, str(TOOL_ROOT))
     try:
         from fetch_warp_wheels import fetch_wheels, host_platform
