@@ -31,6 +31,7 @@ from ..sim.whitewater_types import (
     partition_type_indices,
     validate_type_values,
 )
+from .evaluated_geometry import builtin_array
 from .scene_access import active_domain_object, active_domain_settings
 
 SURFACE_NAME = "FluidSim Surface"
@@ -694,18 +695,30 @@ def _swap_mesh(obj, verts, tris, colors=None, attributes=None):
         raise ValueError("surface triangle index is outside the vertex range")
     if nv:
         mesh.vertices.add(nv)
-        mesh.vertices.foreach_set("co", verts.ravel())
+        positions = builtin_array(mesh, "position", nv)
+        if positions is None:
+            mesh.vertices.foreach_set("co", verts.ravel())
+        else:
+            positions.foreach_set("vector", verts.ravel())
     if nt:
         mesh.loops.add(nt * 3)
-        mesh.loops.foreach_set(
-            "vertex_index", _rna_int_buffer(tris.ravel(), unsigned=True))
+        corners = builtin_array(mesh, ".corner_vert", nt * 3)
+        if corners is None:
+            mesh.loops.foreach_set(
+                "vertex_index", _rna_int_buffer(tris.ravel(), unsigned=True))
+        else:
+            # A C int buffer is copied as a block; per-loop vertex_index is not.
+            corners.foreach_set(
+                "value", np.ascontiguousarray(tris, dtype=np.intc).ravel())
         mesh.polygons.add(nt)
         mesh.polygons.foreach_set(
             "loop_start", _rna_int_buffer(
                 np.arange(0, nt * 3, 3, dtype=np.int32), unsigned=True))
-        mesh.polygons.foreach_set(
-            "loop_total", _rna_int_buffer(
-                np.full(nt, 3, dtype=np.int32), unsigned=True))
+        if corners is None:
+            # Real meshes derive loop_total from the loop_start offsets.
+            mesh.polygons.foreach_set(
+                "loop_total", _rna_int_buffer(
+                    np.full(nt, 3, dtype=np.int32), unsigned=True))
         mesh.shade_smooth()
     if nv:
         _write_mesh_colors(mesh, tris, colors)
