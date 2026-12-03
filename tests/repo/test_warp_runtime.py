@@ -47,6 +47,7 @@ def test_a_machine_without_a_runtime_keeps_its_own_warp(tmp_path, monkeypatch):
     monkeypatch.delenv(rt.DIR_ENV, raising=False)
     monkeypatch.delenv(rt.VERSION_ENV, raising=False)
     monkeypatch.setattr(rt, "runtime_root", lambda *a: tmp_path / "absent")
+    monkeypatch.setattr(rt, "pointer_target", lambda *a: None)
     assert rt.activate_in_process() is None
 
 
