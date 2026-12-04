@@ -11,9 +11,15 @@ replayed from a cache.
     python tools/demos/live_demo.py --blender ... --demo nets_showcase --build
     python tools/demos/live_demo.py --list
 
-The temporary profile is deleted when Blender closes (``--keep-profile`` keeps it).
-The extension needs the certified Warp; it is fetched once (checksum locked) into
-the temporary profile, the same way the release smoke test does it.
+One saved Blender profile lives in the runtime folder (``blender-profile``), so
+Blender settings persist between launches. The add-on in it is rebuilt from this
+checkout, reinstalled and compared file by file on every launch. ``--fresh-profile``
+uses a throwaway temporary profile instead (deleted when Blender closes;
+``--keep-profile`` keeps it), as does a launch while another demo holds the saved one.
+Warp is never downloaded here: it comes from the reusable runtime built once by
+``tools/runtime/setup_warp_runtime.py`` (Warp 1.20 by default, ``--warp 1.19`` or
+``FLUIDSIM_WARP_RUNTIME=1.19`` for the legacy release). The Warp kernel cache
+lives in that runtime too, so kernels compile once and survive closing Blender.
 Needs a CUDA GPU, like every FluidSim run.
 
 Opt-in demos (``tsunami_parthenon``, ``upres_cove``) and the 1 mm hero of
@@ -33,12 +39,19 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 BOOT_SCRIPT = Path(__file__).resolve().with_name("live_demo_boot.py")
+sys.path.insert(0, str(REPO))
+try:
+    from tools.runtime import warp_runtime
+finally:
+    sys.path.pop(0)
 EXTENSION_ID = "fluidsim_warp"
 REPOSITORY_ID = "fluidsim_live"
+SAVED_PROFILE_NAME = "blender-profile"
 
 SHIPPED = (
     "dam_break", "crown_splash", "paddle_stir", "chromatic_vortex",
@@ -81,25 +94,24 @@ def host_platform_suffix() -> str:
     return "windows_x64" if os.name == "nt" else "linux_x64"
 
 
-def blender_command(blender: Path, blend: Path, boot: Path) -> list[str]:
+def blender_command(blender: Path, blend: Path, boot: Path,
+                    warp_site: Path | None = None) -> list[str]:
     """Normal interactive start, offline. No --factory-startup: it would ignore the
-    profile's preferences, which is where the installed extension is switched on."""
-    return [str(blender), "--offline-mode", str(blend), "--python", str(boot)]
+    profile's preferences, which is where the installed extension is switched on.
+    The runtime's Warp goes on the search path before the .blend is opened."""
+    command = [str(blender), "--offline-mode"]
+    if warp_site is not None:
+        command += ["--python-expr", warp_first_expression(warp_site)]
+    return [*command, str(blend), "--python", str(boot)]
 
 
 def warp_first_expression(warp_site: Path) -> str:
     """Python that puts the launcher's Warp ahead of anything else Blender can import.
 
-    A Blender install can carry its own (older) Warp in its site-packages, and the
-    add-on only appends its certified copy to the search path, so the older one wins
-    unless ours is put in front. PYTHONPATH alone is not enough.
+    A Blender install can carry its own (older) Warp in its site-packages, so that
+    one wins unless ours is put in front. PYTHONPATH alone is not enough.
     """
     return f"import sys; sys.path.insert(0, {str(warp_site)!r})"
-
-
-def warp_site_for(profile: Path) -> Path:
-    """Where the installed extension keeps its Warp inside the temporary profile."""
-    return profile / "extensions" / ".user" / REPOSITORY_ID / EXTENSION_ID / ".local"
 
 
 def build_builder_command(blender: Path, demo: str, warp_site: Path) -> list[str]:
@@ -109,37 +121,8 @@ def build_builder_command(blender: Path, demo: str, warp_site: Path) -> list[str
             "--python", str(REPO / "tools" / "demos" / "build_demo_scenes.py"), "--", demo]
 
 
-def provision_warp(target: Path, attempts: int = 3, pause: float = 5.0) -> None:
-    """Unpack the locked Warp, retrying: the ~135 MB download can time out near the end."""
-    sys.path.insert(0, str(REPO))
-    try:
-        from tools.release import build_extension as be
-    finally:
-        sys.path.pop(0)
-    sys.path.insert(0, str(be.TOOL_ROOT))
-    try:
-        import fetch_warp_wheels
-    finally:
-        sys.path.pop(0)
-    for attempt in range(1, attempts + 1):
-        try:
-            be._provision_smoke_warp(target)
-            return
-        except Exception as exc:  # noqa: BLE001
-            # A half-finished download leaves a .part file that blocks the next try.
-            for leftover in fetch_warp_wheels.WHEEL_DIR.glob("*.part"):
-                try:
-                    leftover.unlink()
-                except OSError:
-                    pass
-            if attempt == attempts:
-                raise
-            print(f"Warp download failed ({exc!r}); retrying {attempt}/{attempts - 1}...",
-                  flush=True)
-            time.sleep(pause)
-
-
-def launch_environment(demo: str, profile: Path, config: Path, base=None) -> dict[str, str]:
+def launch_environment(demo: str, profile: Path, config: Path, base=None,
+                       runtime=None) -> dict[str, str]:
     """A profile-isolated environment for one demo. Installed add-on only: developer
     import overrides (PYTHONPATH and friends) are dropped so the temp install is what runs."""
     sys.path.insert(0, str(REPO))
@@ -151,12 +134,14 @@ def launch_environment(demo: str, profile: Path, config: Path, base=None) -> dic
         dict(os.environ if base is None else base), profile_dir=profile)
     env.update(DEMO_ENV.get(demo, {}))
     env["FLUIDSIM_LIVE_DEMO_CONFIG"] = str(config)
+    if runtime is not None:
+        runtime.apply(env)  # settings stay in the temp profile; Warp and kernels persist
     return env
 
 
-def builder_environment(build_profile: Path, base: dict[str, str]) -> dict[str, str]:
+def builder_environment(build_profile: Path, base: dict[str, str], runtime) -> dict[str, str]:
     """Environment for the scene builder. It loads the add-on from source, which only
-    finds Warp on PYTHONPATH, so the locked Warp is unpacked there (not into an extension)."""
+    finds Warp on PYTHONPATH, so the runtime's Warp goes there."""
     sys.path.insert(0, str(REPO))
     try:
         from tools.release import build_extension as be
@@ -165,15 +150,45 @@ def builder_environment(build_profile: Path, base: dict[str, str]) -> dict[str, 
     build_profile.mkdir(parents=True, exist_ok=True)
     env = be._blender_process_environment(
         base, profile_dir=build_profile, allow_source_imports=True)
-    warp_site = build_profile / "warp-site"
-    provision_warp(warp_site)
     existing = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = str(warp_site) + (os.pathsep + existing if existing else "")
+    env["PYTHONPATH"] = str(runtime.site) + (os.pathsep + existing if existing else "")
+    runtime.apply(env)
     return env
 
 
+def lock_profile(lock_path: Path):
+    """Hold the saved profile for this launcher's lifetime; ``None`` if another has it.
+    The operating system drops the lock when the process ends, however it ends."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = lock_path.open("a+b")
+    try:
+        handle.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle
+
+
+def stale_addon_files(package: Path, installed: Path) -> list[str]:
+    """How the installed add-on differs from the package just built from this checkout."""
+    with zipfile.ZipFile(package) as archive:
+        wanted = {n: archive.read(n) for n in archive.namelist() if not n.endswith("/")}
+    wrong = [name for name, data in wanted.items()
+             if not (installed / name).is_file() or (installed / name).read_bytes() != data]
+    wrong += [path.relative_to(installed).as_posix() for path in installed.rglob("*.py")
+              if path.relative_to(installed).as_posix() not in wanted]
+    return sorted(wrong)
+
+
 def write_config(path: Path, *, demo: str, report: Path, profile: Path,
-                 shading: str, camera_view: bool, warp_path: Path | None = None) -> None:
+                 shading: str, camera_view: bool, warp_path: Path,
+                 warp_version: str | None = None, quit_after: float | None = None) -> None:
     path.write_text(json.dumps({
         "demo": demo,
         "report": str(report),
@@ -182,7 +197,9 @@ def write_config(path: Path, *, demo: str, report: Path, profile: Path,
         "repository_id": REPOSITORY_ID,
         "shading": shading,
         "camera_view": camera_view,
-        "warp_path": str(warp_path or warp_site_for(profile)),
+        "warp_path": str(warp_path),
+        "warp_version": warp_version,
+        "quit_after_s": quit_after,
         "viewport_wire": list(VIEWPORT_WIRE.get(demo, ())),
         "expected_env": DEMO_ENV.get(demo, {}),
     }, indent=2), encoding="utf-8")
@@ -193,13 +210,26 @@ def _run(command: list[str], env: dict[str, str]) -> None:
     subprocess.run(command, env=env, check=True, cwd=REPO)
 
 
+def stage_addon(work: Path) -> Path:
+    """Copy this checkout's add-on to build from, leaving behind local leftovers (an old
+    wheels folder, build output, caches) that the extension builder rightly refuses."""
+    source = work / "src"
+    ignore = shutil.ignore_patterns(
+        "wheels", "dist", "__pycache__", ".pytest_cache", ".ruff_cache")
+    shutil.copytree(REPO / "fluidSim_warp_blender51", source / "fluidSim_warp_blender51",
+                    ignore=ignore)
+    shutil.copytree(REPO / "tools" / "release", source / "tools" / "release", ignore=ignore)
+    return source / "fluidSim_warp_blender51"
+
+
 def build_package(blender: Path, work: Path) -> Path:
     sys.path.insert(0, str(REPO))
     try:
         from tools.release import build_extension as be
     finally:
         sys.path.pop(0)
-    packages = be.build(be.ROOT, blender, work / "dist", run_python_checks=False)
+    packages = be.build(stage_addon(work), blender, work / "dist", run_python_checks=False,
+                        demo_source=REPO / "demos")
     wanted = f"-{host_platform_suffix()}.zip"
     for package in packages:
         if str(package).endswith(wanted):
@@ -211,8 +241,9 @@ def install_package(blender: Path, package: Path, profile: Path, env: dict[str, 
     """Install the zip into the temp profile's own extension repository and switch it on."""
     repo_dir = profile / "extension-repo"
     repo_dir.mkdir(parents=True, exist_ok=True)
-    provision_warp(
-        Path(env["BLENDER_USER_EXTENSIONS"]) / ".user" / REPOSITORY_ID / EXTENSION_ID / ".local")
+    # A saved profile still holds the last launch's copy: remove it so nothing stale stays.
+    if (repo_dir / EXTENSION_ID).exists():
+        shutil.rmtree(repo_dir / EXTENSION_ID)
     prefix = [str(blender), "--background", "--offline-mode"]
     _run([*prefix, "--command", "extension", "repo-add", REPOSITORY_ID,
           "--name", "FluidSim Live Demo", "--directory", str(repo_dir), "--clear-all"], env)
@@ -225,6 +256,8 @@ def parse_args(argv=None):
     parser.add_argument("--blender", type=Path, help="blender executable")
     parser.add_argument("--demo", choices=ALL_DEMOS, help="demo to show")
     parser.add_argument("--list", action="store_true", help="list demos and exit")
+    parser.add_argument("--warp", choices=warp_runtime.VERSIONS,
+                        help="runtime Warp version (default: FLUIDSIM_WARP_RUNTIME, else 1.20)")
     parser.add_argument("--build", action="store_true",
                         help="build the opt-in demo's .blend first (or rebuild it)")
     parser.add_argument("--preset", choices=("hero", "draft"),
@@ -236,8 +269,12 @@ def parse_args(argv=None):
                              "Blender does not offer it (default MATERIAL)")
     parser.add_argument("--no-camera-view", action="store_true",
                         help="stay in the free viewport instead of looking through the camera")
+    parser.add_argument("--fresh-profile", action="store_true",
+                        help="use a throwaway temporary profile instead of the saved one")
     parser.add_argument("--keep-profile", action="store_true",
                         help="do not delete the temporary profile when Blender closes")
+    parser.add_argument("--quit-after", type=float,
+                        help="close Blender by itself after this many seconds of playback")
     parser.add_argument("--report", type=Path,
                         help="where Blender writes its live status JSON (default: in the profile)")
     parser.add_argument("--prepare-only", action="store_true",
@@ -260,10 +297,25 @@ def main(argv=None) -> int:
         return 0
     blender = args.blender.resolve()
     blend = demo_blend(args.demo, preset=args.preset)
-    # Short path: Blender's Python on Windows struggles beyond MAX_PATH.
-    profile = Path(tempfile.mkdtemp(prefix="fsl-")).resolve()
     try:
-        env = launch_environment(args.demo, profile, profile / "config.json")
+        runtime = warp_runtime.resolve(args.warp)
+    except warp_runtime.WarpRuntimeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"Warp runtime: {runtime.full_version} from {runtime.site}", flush=True)
+    # Short path: Blender's Python on Windows struggles beyond MAX_PATH.
+    scratch = Path(tempfile.mkdtemp(prefix="fsl-")).resolve()
+    profile, lock = scratch, None
+    try:
+        if not args.fresh_profile:
+            lock = lock_profile(runtime.root / f"{SAVED_PROFILE_NAME}.lock")
+            if lock is None:
+                print("another live demo is using the saved profile; using a temporary one",
+                      flush=True)
+            else:
+                profile = (runtime.root / SAVED_PROFILE_NAME).resolve()
+                profile.mkdir(parents=True, exist_ok=True)
+        env = launch_environment(args.demo, profile, profile / "config.json", None, runtime)
         if args.build or (args.demo in OPT_IN and not blend.is_file()):
             build_env = dict(os.environ)
             build_env.update(DEMO_ENV.get(args.demo, {}))
@@ -272,33 +324,43 @@ def main(argv=None) -> int:
                 # The tracked copy is the draft; the hero is built beside it, untracked.
                 # Set both ways so a value inherited from the shell cannot mismatch the preset.
                 build_env["NETS_SHOWCASE_SHIP"] = "1" if (args.preset or "draft") == "draft" else "0"
-            builder_env = builder_environment(profile / "build", build_env)
-            _run(build_builder_command(blender, args.demo, profile / "build" / "warp-site"),
-                 builder_env)
+            builder_env = builder_environment(scratch / "build", build_env, runtime)
+            _run(build_builder_command(blender, args.demo, runtime.site), builder_env)
         if not blend.is_file():
             print(f"error: {blend} does not exist. "
                   f"Run again with --build to create it.", file=sys.stderr)
             return 2
-        package = build_package(blender, profile)
+        package = build_package(blender, scratch)
         install_package(blender, package, profile, env)
+        wrong = stale_addon_files(package, profile / "extension-repo" / EXTENSION_ID)
+        if wrong:
+            print(f"error: the installed add-on does not match this checkout: {wrong[:5]}",
+                  file=sys.stderr)
+            return 2
         report = args.report.resolve() if args.report else (profile / "live_status.json")
         report.parent.mkdir(parents=True, exist_ok=True)
+        # A saved profile keeps the last run's status; never let it pass for this one.
+        report.write_text(json.dumps({"stage": "launching", "ok": False}), encoding="utf-8")
         write_config(profile / "config.json", demo=args.demo, report=report, profile=profile,
-                     shading=args.shading, camera_view=not args.no_camera_view)
+                     shading=args.shading, camera_view=not args.no_camera_view,
+                     warp_path=runtime.site, warp_version=runtime.full_version,
+                     quit_after=args.quit_after)
         print(f"profile: {profile}\nstatus file: {report}", flush=True)
         if args.prepare_only:
             args.keep_profile = True
             return 0
         started = time.time()
-        result = subprocess.run(blender_command(blender, blend, BOOT_SCRIPT), env=env, cwd=REPO,
-                                check=False)
+        result = subprocess.run(blender_command(blender, blend, BOOT_SCRIPT, runtime.site),
+                                env=env, cwd=REPO, check=False)
         print(f"Blender closed after {time.time() - started:.0f} s", flush=True)
         return result.returncode
     finally:
-        if args.keep_profile:
-            print(f"kept temporary profile: {profile}")
+        if args.keep_profile and profile == scratch:
+            print(f"kept temporary profile: {scratch}")
         else:
-            shutil.rmtree(profile, ignore_errors=True)
+            shutil.rmtree(scratch, ignore_errors=True)
+        if lock is not None:
+            lock.close()
 
 
 if __name__ == "__main__":

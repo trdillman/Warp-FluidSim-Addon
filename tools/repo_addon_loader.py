@@ -11,6 +11,14 @@ ADDON_NAME = "fluidSim_warp_blender51"
 
 
 def _ensure_warp_available(repo_root: str) -> None:
+    # This machine's reusable runtime goes first, so Blender's bundled Warp never wins.
+    try:
+        from tools.runtime import warp_runtime
+    except ImportError:
+        warp_runtime = None
+    if warp_runtime is not None and warp_runtime.activate_in_process() is not None:
+        import warp  # first import comes from the runtime
+        return
     try:
         import warp  # noqa: F401
         return
