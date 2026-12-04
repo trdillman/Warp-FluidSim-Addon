@@ -34,13 +34,15 @@ def test_a_missing_version_is_one_line_with_the_build_command(tmp_path):
 
 
 def test_a_linked_worktree_shares_the_main_checkout_runtime(tmp_path):
-    git_dir = tmp_path / "main" / ".git" / "worktrees" / "side"
+    # `André` is not ASCII: main_checkout() reads this file as UTF-8, so a
+    # locale encoding such as cp1252 would raise UnicodeDecodeError.
+    git_dir = tmp_path / "André" / "main" / ".git" / "worktrees" / "side"
     git_dir.mkdir(parents=True)
-    (git_dir / "commondir").write_text("../..\n")
+    (git_dir / "commondir").write_text("../..\n", encoding="utf-8")
     side = tmp_path / "side"
     side.mkdir()
-    (side / ".git").write_text(f"gitdir: {git_dir.as_posix()}\n")
-    assert rt.runtime_root({}, side) == (tmp_path / "main").resolve() / ".runtime"
+    (side / ".git").write_text(f"gitdir: {git_dir.as_posix()}\n", encoding="utf-8")
+    assert rt.runtime_root({}, side) == (tmp_path / "André" / "main").resolve() / ".runtime"
 
 
 def test_a_machine_without_a_runtime_keeps_its_own_warp(tmp_path, monkeypatch):
