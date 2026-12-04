@@ -721,6 +721,22 @@ def _on_playback_pre(scene, *_args):
         print(f"FluidSim playback arm failed: {exc!r}")
 
 
+def catch_up_deferred_outputs(scene):
+    """Publish outputs held back during playback (hidden, render-only)."""
+    from . import output_publication
+    if scene is None or not output_publication.has_deferred_outputs(scene):
+        return
+    try:
+        output_publication.catch_up_deferred_outputs(scene, _bridge().session())
+    except Exception as exc:  # noqa: BLE001 - never break playback/render/save
+        print(f"FluidSim deferred output catch-up failed: {exc!r}")
+
+
+@persistent
+def _on_playback_post(scene, *_args):
+    catch_up_deferred_outputs(scene)
+
+
 @persistent
 def _on_frame_change(scene, depsgraph):
     global _IN_FRAME_HANDLER
@@ -755,12 +771,14 @@ def register_handlers():
     with handler_registration((
         (getattr(handlers, "frame_change_post", None), _on_frame_change),
         (getattr(handlers, "animation_playback_pre", None), _on_playback_pre),
+        (getattr(handlers, "animation_playback_post", None), _on_playback_post),
     )):
         pass
 
 
 def _remove_handlers():
-    for name in ("frame_change_post", "animation_playback_pre"):
+    for name in ("frame_change_post", "animation_playback_pre",
+                 "animation_playback_post"):
         handlers = getattr(bpy.app.handlers, name, None)
         if handlers is None:
             continue
