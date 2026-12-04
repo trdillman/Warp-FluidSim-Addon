@@ -1787,13 +1787,14 @@ def publish_payload(scene, payload, *, preserve_preview_points=False):
     """
     _require_bpy()
     policies = {p.name: p for p in output_family_policy(scene, payload=payload)}
+    deferred = getattr(payload, "deferred", frozenset())
     materials = None
     if (payload.retain_cache_geometry or payload.surface_visible or payload.viewport_surface
             or payload.particles_visible or payload.viewport_particles
             or payload.whitewater_visible):
         from . import materials
 
-    if SURFACE_NAME in payload.deferred:
+    if SURFACE_NAME in deferred:
         pass
     elif policies[SURFACE_NAME].visible or payload.viewport_surface or payload.retain_cache_geometry:
         if payload.publish_surface:
@@ -1818,7 +1819,7 @@ def publish_payload(scene, payload, *, preserve_preview_points=False):
             )
 
     particle_output = None
-    if PARTICLES_NAME in payload.deferred:
+    if PARTICLES_NAME in deferred:
         pass
     elif policies[PARTICLES_NAME].visible or payload.viewport_particles or payload.retain_cache_geometry:
         values = _selected_attribute_values(
@@ -2014,7 +2015,7 @@ def update_outputs(scene, sess, *, force_surface=False, defer_hidden=None):
     payload = prepare_live_payload(
         scene, host, publish_surface=publish_surface,
         defer_hidden=defer_hidden)
-    if payload.deferred:
+    if getattr(payload, "deferred", None):
         _DEFERRED_SCENES.add(getattr(scene, "name", None))
     elif not defer_hidden:
         _DEFERRED_SCENES.discard(getattr(scene, "name", None))
