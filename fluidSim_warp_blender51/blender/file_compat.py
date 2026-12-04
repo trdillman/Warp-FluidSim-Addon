@@ -421,6 +421,12 @@ def _on_compat_load_pre(_arg):
 def _on_save_pre(_arg):
     stamp_domain_schema()
     stamp_scene_schema()
+    try:
+        from . import playback
+        for scene in tuple(getattr(bpy.data, "scenes", ()) or ()):
+            playback.catch_up_deferred_outputs(scene)
+    except Exception as exc:  # noqa: BLE001 - saving must never fail here
+        print(f"FluidSim deferred output catch-up before save failed: {exc!r}")
 
 
 @persistent
