@@ -17,7 +17,7 @@ import math
 import numpy as np
 
 from ..output_publication import _point_capacity_for
-from . import shaders
+from . import gpu_source, shaders
 
 MAX_FILTER_RADIUS = 24
 REFRACTION_KAPPA = 0.05
@@ -184,6 +184,13 @@ class LiquidPreviewRenderer:
         self._quad = None
         self._noise = None
         self._ubo = None
+        # GPU path: positions in a CUDA-filled texture, drawn by index.
+        self._texture_shaders = None
+        self._positions = None
+        self._index_batch = None
+        self._index_capacity = 0
+        self._pos_texture = None
+        self.gpu_uploads = 0
 
     # --- resources ---------------------------------------------------------
 
@@ -211,19 +218,64 @@ class LiquidPreviewRenderer:
         """
         count = record.particle_count
         self._particles = None
+        self._pos_texture = None
+        device = getattr(record, "device_positions", None)
+        host_positions = record.positions
+        if count and device is not None:
+            if self._upload_device(gpu, device, count):
+                self._particle_count = count
+                self._upload_whitewater(gpu, record)
+                return
+            host_positions = device.numpy()
         if count:
             capacity = _point_capacity_for(count)
             if len(self._scratch) < capacity:
                 self._scratch = np.zeros((capacity, 3), dtype=np.float32)
             scratch = self._scratch[:capacity]
-            scratch[:count] = record.positions
+            scratch[:count] = host_positions
             fmt = gpu.types.GPUVertFormat()
             fmt.attr_add(id="pos", comp_type="F32", len=3, fetch_mode="FLOAT")
             vbo = gpu.types.GPUVertBuf(fmt, capacity)
             vbo.attr_fill("pos", scratch)
             self._particles = gpu.types.GPUBatch(type="POINTS", buf=vbo)
         self._particle_count = count
+        self._upload_whitewater(gpu, record)
 
+    def _upload_device(self, gpu, device, count):
+        """Copy device positions into the position texture; False = fall back."""
+        if not gpu_source.available(gpu):
+            return False
+        try:
+            if self._texture_shaders is None:
+                self._texture_shaders = shaders.build_texture_point_shaders(gpu)
+            if self._positions is None:
+                self._positions = gpu_source.PositionTexture()
+            self._pos_texture = self._positions.upload(gpu, device)
+            capacity = _point_capacity_for(count)
+            if self._index_capacity < count:
+                fmt = gpu.types.GPUVertFormat()
+                fmt.attr_add(id="pidx", comp_type="F32", len=1, fetch_mode="FLOAT")
+                vbo = gpu.types.GPUVertBuf(fmt, capacity)
+                vbo.attr_fill("pidx", np.arange(capacity, dtype=np.float32))
+                self._index_batch = gpu.types.GPUBatch(type="POINTS", buf=vbo)
+                self._index_capacity = capacity
+        except Exception as exc:  # noqa: BLE001 - fall back to the CPU upload
+            gpu_source.disable(exc)
+            self._free_device()
+            return False
+        self._particles = self._index_batch
+        self.gpu_uploads += 1
+        return True
+
+    def _free_device(self):
+        if self._positions is not None:
+            self._positions.free()
+        self._positions = None
+        self._pos_texture = None
+        self._index_batch = None
+        self._index_capacity = 0
+
+    def _upload_whitewater(self, gpu, record):
         ww_count = record.whitewater_count
         self._whitewater = None
         if ww_count:
@@ -263,8 +315,10 @@ class LiquidPreviewRenderer:
                 target.free()
         self._targets.clear()
         self._particles = self._whitewater = None
+        self._free_device()
         self._quad = self._noise = self._ubo = None
         self._shaders = None
+        self._texture_shaders = None
         self._frame_id = None
 
     # --- passes ------------------------------------------------------------
@@ -322,6 +376,16 @@ class LiquidPreviewRenderer:
         shader.uniform_block("params", self._ubo)
         return shader
 
+    def _bind_sprite_shader(self, name):
+        """Depth/thickness sprite shader for the current particle source."""
+        if self._pos_texture is None:
+            return self._bind_shader(name)
+        shader = self._texture_shaders[name]
+        shader.bind()
+        shader.uniform_block("params", self._ubo)
+        shader.uniform_sampler("pos_tex", self._pos_texture)
+        return shader
+
     def _depth_pass(self, gpu, targets, size):
         with targets["depth"].bind():
             gpu.state.viewport_set(0, 0, *size)
@@ -330,7 +394,7 @@ class LiquidPreviewRenderer:
             gpu.state.blend_set("NONE")
             gpu.state.depth_test_set("LESS")
             gpu.state.depth_mask_set(True)
-            shader = self._bind_shader("depth")
+            shader = self._bind_sprite_shader("depth")
             self._particles.draw_range(
                 shader, elem_start=0, elem_count=self._particle_count)
 
@@ -342,7 +406,7 @@ class LiquidPreviewRenderer:
             gpu.state.depth_test_set("NONE")
             gpu.state.depth_mask_set(False)
             gpu.state.blend_set("ADDITIVE_PREMULT")
-            shader = self._bind_shader("thickness")
+            shader = self._bind_sprite_shader("thickness")
             shader.uniform_sampler("noise_tex", self._noise)
             self._particles.draw_range(
                 shader, elem_start=0, elem_count=self._particle_count)
