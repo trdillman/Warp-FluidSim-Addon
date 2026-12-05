@@ -1515,3 +1515,170 @@ def test_live_preview_survives_save_reopen_with_selected_render_outputs(monkeypa
     assert output.latest_published_points() is None
     handler.unregister()
     output.clear_published_points()
+
+
+# --- GPU-resident particles (CUDA -> OpenGL texture path) -----------------
+
+class _WarpParticles:
+    def __init__(self, positions, live):
+        import warp as wp
+
+        self.position = wp.array(positions, dtype=wp.vec3, device="cpu")
+        self._live = live
+
+    def refresh_host_count(self):
+        return self._live
+
+
+class _WarpSolver:
+    frame = 4
+    settings = SimpleNamespace(voxel_size=.1)
+
+    def __init__(self, positions, live):
+        self.particles = _WarpParticles(positions, live)
+
+
+def test_device_snapshot_packs_strided_live_points_without_readback():
+    from fluidSim_warp_blender51.sim.frame_output import (
+        HostFrame,
+        host_output_operation_counts,
+    )
+
+    positions = np.arange(30, dtype=np.float32).reshape(10, 3)
+    host = HostFrame(_WarpSolver(positions, live=7))
+    before = host_output_operation_counts()["device_readbacks"]
+    points = host.device_positions_strided(2, row_width=4, capacity=5)
+    assert host_output_operation_counts()["device_readbacks"] == before
+    assert points.count == 4 and points.row_width == 4 and points.rows == 1
+    assert points.array.shape[0] == 8, "capacity rounded up to whole rows"
+    packed = points.array.numpy()
+    np.testing.assert_array_equal(packed[:4, :3], positions[0:7:2])
+    assert np.all(packed[:4, 3] == 1.0) and np.all(packed[4:] == 0.0)
+    np.testing.assert_array_equal(points.numpy(), positions[0:7:2])
+    assert host.device_positions_strided(2, row_width=4, capacity=5) is points
+
+
+def _device_points(count=6, row_width=4):
+    from fluidSim_warp_blender51.sim.frame_output import HostFrame
+
+    positions = np.arange(count * 3, dtype=np.float32).reshape(count, 3)
+    host = HostFrame(_WarpSolver(positions, live=count))
+    return positions, host.device_positions_strided(1, row_width=row_width)
+
+
+def test_record_carries_device_points_and_reads_back_only_on_request():
+    from fluidSim_warp_blender51.blender import output_publication
+
+    positions, points = _device_points()
+    payload = dataclasses.replace(
+        _payload(particles_visible=False), device_particles=points)
+    scene = SimpleNamespace(frame_current=7,
+                            fluidsim=SimpleNamespace(liquid_preview_enabled=True))
+    record = _publish(output_publication, payload, scene=scene)
+    assert record.device_positions is points
+    assert record.particle_count == 6
+    assert len(record.positions) == 0
+    np.testing.assert_array_equal(record.host_positions(), positions)
+
+
+def test_preview_only_live_frame_stays_on_the_device(monkeypatch):
+    from fluidSim_warp_blender51.blender import output_publication
+    from fluidSim_warp_blender51.blender.liquid_preview import gpu_source
+    from fluidSim_warp_blender51.sim.frame_output import (
+        HostFrame,
+        host_output_operation_counts,
+    )
+
+    scene, domain = _live_scene(True)
+    scene.fluidsim.show_particles = False
+    monkeypatch.setattr(output_publication, "_domain_settings",
+                        lambda _scene: domain)
+    monkeypatch.setattr(gpu_source, "available", lambda *_a: True)
+    positions = np.ones((64, 3), np.float32)
+    host = HostFrame(_WarpSolver(positions, live=50))
+    before = host_output_operation_counts()["device_readbacks"]
+    payload = output_publication.prepare_live_payload(
+        scene, host, publish_surface=False)
+    assert host_output_operation_counts()["device_readbacks"] == before
+    assert len(payload.particles) == 0
+    assert payload.device_particles.count == 50
+
+    monkeypatch.setattr(gpu_source, "available", lambda *_a: False)
+    payload = output_publication.prepare_live_payload(
+        scene, HostFrame(_WarpSolver(positions, live=50)), publish_surface=False)
+    assert payload.device_particles is None and len(payload.particles) == 50
+
+
+def test_renderer_draws_device_points_from_the_position_texture(monkeypatch):
+    from fluidSim_warp_blender51.blender import output_publication
+    from fluidSim_warp_blender51.blender.liquid_preview import gpu_source, passes
+
+    log = _install_gpu_double(monkeypatch)
+    uploads = []
+
+    class _FakePositions:
+        def upload(self, gpu, points):
+            uploads.append(points.count)
+            return "pos-texture"
+
+        def free(self):
+            uploads.append("freed")
+
+    monkeypatch.setattr(gpu_source, "available", lambda *_a: True)
+    monkeypatch.setattr(gpu_source, "PositionTexture", _FakePositions)
+    _positions, points = _device_points(count=6)
+    monkeypatch.setattr(type(points), "numpy",
+                        lambda self: pytest.fail("host readback on GPU path"))
+    record = dataclasses.replace(
+        _publish(output_publication, _payload(particles_visible=False)),
+        device_positions=points)
+    renderer = passes.LiquidPreviewRenderer()
+    for _ in range(3):
+        renderer.draw(record, view_matrix=np.eye(4),
+                      projection_matrix=_region_data().window_matrix,
+                      viewport=(0, 0, 640, 360),
+                      settings=passes.PreviewSettings())
+    assert uploads == [6], "one GPU copy per frame id"
+    assert renderer.gpu_uploads == 1
+    index = next(buf for buf in log.vertbufs if "pidx" in buf.filled)
+    assert index.length == output_publication._point_capacity_for(6)
+    assert not any("pos" in buf.filled for buf in log.vertbufs)
+    assert ("range", "POINTS", 6) in log.draws
+    renderer.free()
+    assert uploads[-1] == "freed"
+
+
+def test_renderer_falls_back_to_cpu_when_the_gpu_copy_fails(monkeypatch, capsys):
+    from fluidSim_warp_blender51.blender import output_publication
+    from fluidSim_warp_blender51.blender.liquid_preview import gpu_source, passes
+
+    log = _install_gpu_double(monkeypatch)
+
+    class _BrokenPositions:
+        def upload(self, gpu, points):
+            raise RuntimeError("cuGraphicsGLRegisterImage failed")
+
+        def free(self):
+            return None
+
+    gpu_source.reset()
+    monkeypatch.setattr(gpu_source, "PositionTexture", _BrokenPositions)
+    monkeypatch.setattr(gpu_source, "_platform_ok", lambda *_a: True)
+    positions, points = _device_points(count=6)
+    record = dataclasses.replace(
+        _publish(output_publication, _payload(particles_visible=False)),
+        device_positions=points)
+    renderer = passes.LiquidPreviewRenderer()
+    try:
+        renderer.draw(record, view_matrix=np.eye(4),
+                      projection_matrix=_region_data().window_matrix,
+                      viewport=(0, 0, 640, 360),
+                      settings=passes.PreviewSettings())
+        vbo = next(buf for buf in log.vertbufs if "pos" in buf.filled)
+        np.testing.assert_array_equal(vbo.filled["pos"][:6], positions)
+        assert "register" in gpu_source.disabled_reason().lower()
+        assert not gpu_source.available()
+        assert "using CPU upload" in capsys.readouterr().out
+    finally:
+        renderer.free()
+        gpu_source.reset()
