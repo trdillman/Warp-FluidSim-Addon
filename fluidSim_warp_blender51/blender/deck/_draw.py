@@ -137,7 +137,14 @@ def ring(cx, cy, radius, thickness, fraction, colour, segments=48, start=math.pi
             tris.extend((p0, p1, p2, p0, p2, p3))
         return tris
 
-    _draw_cached(_key("ring", cx, cy, radius, thickness, fraction, segments, start), make, colour)
+    # Keep progress quantization below a quarter pixel at the outer edge.
+    steps = max(1, math.ceil(8 * math.pi * (radius + thickness / 2.0)))
+    progress_key = round(fraction * steps)
+    _draw_cached(
+        (*_key("ring", cx, cy, radius, thickness, segments, start), steps, progress_key,
+         fraction == 1.0),
+        make, colour,
+    )
 
 
 def polyline(points, colour, width=1.5):

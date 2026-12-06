@@ -1288,11 +1288,12 @@ def test_update_outputs_tracks_and_catches_up_deferred_outputs(monkeypatch):
 
     host = SimpleNamespace(should_publish_surface=lambda _cadence: True)
     solver = SimpleNamespace(host_frame=lambda: host)
-    scene = SimpleNamespace(name="Scene", fluidsim=split_settings(SimpleNamespace(
-        live_surface_publish_cadence=1, cache_playback_enabled=False)))
+    scene = SimpleNamespace(name="Scene", as_pointer=lambda: 123, fluidsim=split_settings(
+        SimpleNamespace(live_surface_publish_cadence=1, cache_playback_enabled=False)))
     session = SimpleNamespace(
-        active=True, solver=solver, owns_scene=lambda s: s is scene)
+        active=True, solver=solver, owns_scene=lambda s: s.as_pointer() == 123)
     prepared = []
+    failed = False
 
     def prepare(_scene, _host, publish_surface, *, defer_hidden):
         prepared.append((publish_surface, defer_hidden))
@@ -1302,17 +1303,27 @@ def test_update_outputs_tracks_and_catches_up_deferred_outputs(monkeypatch):
     monkeypatch.setattr(output_publication, "_require_bpy", lambda: None)
     monkeypatch.setattr(output_publication, "output_object", lambda *_a: None)
     monkeypatch.setattr(output_publication, "prepare_live_payload", prepare)
-    monkeypatch.setattr(
-        output_publication, "publish_payload", lambda *_a, **_k: None)
+    def publish(*_args, **_kwargs):
+        if failed:
+            raise RuntimeError("second family write failed")
+
+    monkeypatch.setattr(output_publication, "publish_payload", publish)
     monkeypatch.setattr(output_publication, "_live_deferral_active", lambda _s: True)
-    monkeypatch.setattr(output_publication, "_DEFERRED_SCENES", set())
+    monkeypatch.setattr(output_publication, "_DEFERRED_OUTPUTS", {})
 
     output_publication.update_outputs(scene, session)
     assert output_publication.has_deferred_outputs(scene)
 
-    output_publication.catch_up_deferred_outputs(scene, session)
-    assert prepared == [(True, True), (True, False)]
+    wrapped_scene = SimpleNamespace(**vars(scene))
+    wrapped_scene.name = "Renamed"
+    failed = True
+    with pytest.raises(RuntimeError, match="second family"):
+        output_publication.catch_up_deferred_outputs(wrapped_scene, session)
+    assert output_publication.has_deferred_outputs(wrapped_scene)
+    failed = False
+    output_publication.catch_up_deferred_outputs(wrapped_scene, session)
+    assert prepared == [(True, True), (True, False), (True, False)]
     assert not output_publication.has_deferred_outputs(scene)
     # Nothing pending: a second catch-up publishes nothing.
     output_publication.catch_up_deferred_outputs(scene, session)
-    assert len(prepared) == 2
+    assert len(prepared) == 3

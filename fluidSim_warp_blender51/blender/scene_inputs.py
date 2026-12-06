@@ -901,6 +901,7 @@ class SceneInputs:
             object_id, self.device, verts, tris, matrix)
         if entry is not None and entry["signature"] == signature:
             entry["local_geometry"] = local_geometry
+            entry["had_degenerate"] = had_degenerate
             entry["sync_generation"] = sync_generation
             entry["frame"] = frame
             self.collider_mesh_cache_stats["reuses"] += 1
