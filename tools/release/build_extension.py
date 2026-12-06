@@ -819,40 +819,29 @@ def _host_locked_wheel() -> tuple[str, dict[str, Any]]:
     return matches[0]
 
 
-def _verified_runtime_site(wheel_name: str, digest: str) -> Path | None:
-    """Site copied from the locked host wheel, or None when it was not.
-
-    ``--from-site`` alone records ``wheel`` as null and checks the copy against
-    its own RECORD. That runtime stays valid for ordinary local tests and must
-    not stand in for the locked artifact here. The shortcut applies only when
-    the manifest names this exact wheel and the kept wheel file still matches
-    the lock.
-    """
+def _cached_runtime_wheel(wheel_name: str) -> Path:
+    """Find the reusable runtime's archive independently of its installed site."""
     sys.path.insert(0, str(TOOL_ROOT.parents[1]))
     try:
         from tools.runtime import warp_runtime
     finally:
         sys.path.pop(0)
-    if not (os.environ.get(warp_runtime.DIR_ENV) or warp_runtime.runtime_root().is_dir()):
-        return None
-    parts = wheel_name.split("-")
-    if len(parts) < 2 or not digest:
-        return None
-    short = ".".join(parts[1].split(".")[:2])
-    root = warp_runtime.runtime_root()
+    return warp_runtime.runtime_root() / "wheels" / wheel_name
+
+
+def _extract_locked_wheel(wheel: Path, digest: str, target: Path) -> bool:
     try:
-        manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-        entry = manifest["versions"][short]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    wheel_file = root / "wheels" / wheel_name
-    recorded = entry.get("wheel") == wheel_name and entry.get("wheel_sha256") == digest
-    if not recorded or not wheel_file.is_file() or _sha256_path(wheel_file) != digest:
-        return None
-    try:
-        return warp_runtime.resolve(short).site
-    except warp_runtime.WarpRuntimeError:
-        return None
+        handle = wheel.open("rb")
+    except FileNotFoundError:
+        return False
+    with handle:
+        if hashlib.file_digest(handle, "sha256").hexdigest() != digest:
+            return False
+        handle.seek(0)
+        target.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(handle) as archive:
+            archive.extractall(target)
+    return True
 
 
 def _fetch_host_wheel(platform: str) -> list[Path]:
@@ -873,24 +862,19 @@ def _provision_smoke_warp(target: Path) -> None:
     owned user directory inside the temporary smoke profile. The extension zip
     stays wheel-free.
 
-    A reusable runtime is copied only when it was verified against the exact
-    locked host wheel. A runtime built from ``--from-site`` alone is not that
-    wheel: smoke keeps the checksummed path, and the site-only runtime remains
-    available for ordinary local tests.
+    Reuse the cached wheel archive when its bytes match the lock. The shared
+    site's files can change independently during a runtime rebuild.
     """
     wheel_name, meta = _host_locked_wheel()
-    site = _verified_runtime_site(wheel_name, str(meta.get("sha256", "")))
-    if site is not None:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(site, target, dirs_exist_ok=True)
+    digest = meta["sha256"]
+    if _extract_locked_wheel(_cached_runtime_wheel(wheel_name), digest, target):
         return
     platform = str(meta.get("platform", ""))
     wheels = _fetch_host_wheel(platform)
     if len(wheels) != 1:
         raise RuntimeError(f"expected one locked wheel for {platform}, found {wheels}")
-    target.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(wheels[0]) as archive:
-        archive.extractall(target)
+    if not _extract_locked_wheel(wheels[0], digest, target):
+        raise RuntimeError(f"locked Warp wheel checksum mismatch: {wheels[0]}")
 
 
 def stage_demo_assets(root: Path, source: Path | None = None) -> list[Path]:

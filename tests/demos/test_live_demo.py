@@ -1,10 +1,15 @@
 """Contracts for the live demo launcher: every demo is reachable and runs the installed add-on live."""
 
 import ast
+import hashlib
 import json
 import os
+import runpy
+import sys
+import time
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -186,6 +191,61 @@ def test_only_one_launcher_holds_the_saved_profile(tmp_path):
     again.close()
 
 
+def test_launcher_releases_saved_profile_if_scratch_cleanup_raises(tmp_path, monkeypatch):
+    monkeypatch.setattr(ld.warp_runtime, "resolve", lambda requested=None: fake_runtime(tmp_path))
+    monkeypatch.setattr(ld, "launch_environment", lambda *args: {})
+    monkeypatch.setattr(ld, "build_package", lambda *args: tmp_path / "invalid.zip")
+    monkeypatch.setattr(ld, "install_package", lambda *args: None)
+    monkeypatch.setattr(ld, "stale_addon_files", lambda *args: ["stale"])
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(ld.tempfile, "mkdtemp", lambda **kwargs: str(scratch))
+
+    def fail_cleanup(*args, **kwargs):
+        raise RuntimeError("cleanup interrupted")
+
+    monkeypatch.setattr(ld.shutil, "rmtree", fail_cleanup)
+    with pytest.raises(RuntimeError, match="cleanup interrupted"):
+        ld.main(["--blender", str(tmp_path / "blender"), "--demo", "dam_break"])
+    lock = ld.lock_profile(tmp_path / f"{ld.SAVED_PROFILE_NAME}.lock")
+    assert lock is not None
+    lock.close()
+
+
+@pytest.mark.parametrize("valid_cache", [True, False])
+def test_smoke_provisions_from_the_locked_wheel_even_after_a_partial_rebuild(
+    tmp_path, monkeypatch, valid_cache
+):
+    runtime = tmp_path / "runtime"
+    installed = runtime / "warp-1.19" / "warp"
+    installed.mkdir(parents=True)
+    (installed / "__init__.py").write_bytes(b"unverified replacement site")
+    wheel_name = "warp_lang-1.19.0-py3-none-win_amd64.whl"
+    fresh = tmp_path / wheel_name
+    with zipfile.ZipFile(fresh, "w") as archive:
+        archive.writestr("warp/__init__.py", b"locked wheel")
+    digest = hashlib.sha256(fresh.read_bytes()).hexdigest()
+    cached = runtime / "wheels" / wheel_name
+    cached.parent.mkdir()
+    cached.write_bytes(fresh.read_bytes() if valid_cache else b"corrupt archive")
+    (runtime / "manifest.json").write_text(json.dumps({
+        "versions": {"1.19": {"wheel": wheel_name, "wheel_sha256": digest}}
+    }), encoding="utf-8")
+    monkeypatch.setenv(ld.warp_runtime.DIR_ENV, str(runtime))
+    monkeypatch.setattr(be, "_host_locked_wheel", lambda: (wheel_name, {"sha256": digest, "platform": "windows"}))
+    fetches = []
+
+    def fetch(platform):
+        fetches.append(platform)
+        return [fresh]
+
+    monkeypatch.setattr(be, "_fetch_host_wheel", fetch)
+    target = tmp_path / "smoke"
+    be._provision_smoke_warp(target)
+    assert (target / "warp" / "__init__.py").read_bytes() == b"locked wheel"
+    assert fetches == ([] if valid_cache else ["windows"])
+
+
 def test_a_stale_or_changed_installed_add_on_is_detected(tmp_path):
     package = tmp_path / "p.zip"
     with zipfile.ZipFile(package, "w") as archive:
@@ -216,8 +276,41 @@ def test_profile_and_quit_options(tmp_path):
     args = ld.parse_args(["--blender", "b", "--demo", "dam_break", "--fresh-profile",
                           "--quit-after", "30"])
     assert args.fresh_profile and args.quit_after == 30
-    boot = (REPO / "tools" / "demos" / "live_demo_boot.py").read_text(encoding="utf-8")
-    assert "quit_after_s" in boot and "bpy.ops.wm.quit_blender()" in boot
+
+
+@pytest.mark.parametrize("heartbeat_fails", [False, True])
+def test_boot_quit_timer_handles_running_and_paused_playback(tmp_path, monkeypatch, heartbeat_fails):
+    config, report = tmp_path / "config.json", tmp_path / "report.json"
+    ld.write_config(config, demo="dam_break", report=report, profile=tmp_path,
+                    shading="SOLID", camera_view=False, warp_path=tmp_path / "no-warp", quit_after=30)
+    monkeypatch.setenv("FLUIDSIM_LIVE_DEMO_CONFIG", str(config))
+    monkeypatch.setitem(sys.modules, "addon_utils", SimpleNamespace(modules_refresh=lambda: None))
+    quits = []
+    monkeypatch.setitem(sys.modules, "bpy", SimpleNamespace(
+        app=SimpleNamespace(timers=SimpleNamespace(register=lambda *args, **kwargs: None)),
+        ops=SimpleNamespace(wm=SimpleNamespace(quit_blender=lambda: quits.append(True))),
+    ))
+    tick = runpy.run_path(str(ld.BOOT_SCRIPT))["tick"]
+    clock = [100]
+    tick.__globals__["time"] = SimpleNamespace(time=lambda: clock[0], strftime=time.strftime)
+    tick.__globals__["state"].update(playing=True, playing_since=100)
+
+    def paused_heartbeat():
+        if heartbeat_fails:
+            raise RuntimeError("timeline status unavailable")
+        tick.__globals__["status"].update(stage="paused", ok=True)
+
+    tick.__globals__["heartbeat"] = paused_heartbeat
+    clock[0] = 129
+    if heartbeat_fails:
+        assert tick() is None
+        assert json.loads(report.read_text())["stage"] == "error"
+        assert not quits
+    else:
+        assert tick() == tick.__globals__["HEARTBEAT_SECONDS"]
+        assert not quits
+        clock[0] = 130
+        assert tick() is None and quits == [True]
 
 
 def test_leftover_wheels_in_the_checkout_are_left_out_of_the_demo_build(tmp_path, monkeypatch):

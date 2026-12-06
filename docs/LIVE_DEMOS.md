@@ -4,7 +4,9 @@ One command opens a demo the way an artist would see it: the latest add-on from
 this checkout, installed into the demo's own saved Blender profile, Live
 Simulation on, cache playback off, the Liquid Deck on, and Play pressed in the
 3D Viewport. The solver steps as the timeline plays. Nothing is baked or
-replayed. Your normal Blender profile is never touched.
+replayed. Your normal Blender profile is never touched. The demo's separate
+saved profile retains settings across launches. Use `--fresh-profile` for one
+run with a new profile.
 
 ```powershell
 python tools/demos/live_demo.py --list
