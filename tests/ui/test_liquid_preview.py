@@ -467,17 +467,21 @@ def test_hidden_outputs_hand_over_empty_points():
 # --- GPU double: upload policy and readback pin ----------------------------
 
 def _install_gpu_double(monkeypatch, *, fail_compile=False):
-    log = SimpleNamespace(vertbufs=[], batches=[], textures=[], draws=[])
+    log = SimpleNamespace(vertbufs=[], batches=[], textures=[], draws=[], vertex_inputs=[])
     # Models Blender 5.2: creating a GPUOffScreen leaves no framebuffer bound,
     # and bind() contexts restore whatever was active when they were entered.
     destination = None
 
     class GPUVertFormat:
-        def attr_add(self, **kwargs):
-            return None
+        def __init__(self):
+            self.attributes = {}
+
+        def attr_add(self, id, **kwargs):
+            self.attributes[id] = kwargs
 
     class GPUVertBuf:
         def __init__(self, fmt, length):
+            self.attributes = fmt.attributes
             self.length = length
             self.filled = {}
             log.vertbufs.append(self)
@@ -510,6 +514,9 @@ def _install_gpu_double(monkeypatch, *, fail_compile=False):
         return _Shader()
 
     class _Info:
+        def vertex_in(self, index, kind, name):
+            log.vertex_inputs.append((kind, name))
+
         def __getattr__(self, name):
             return lambda *a, **k: None
 
@@ -1642,6 +1649,10 @@ def test_renderer_draws_device_points_from_the_position_texture(monkeypatch):
     assert renderer.gpu_uploads == 1
     index = next(buf for buf in log.vertbufs if "pidx" in buf.filled)
     assert index.length == output_publication._point_capacity_for(6)
+    assert index.attributes['pidx'] == {'comp_type': 'I32', 'len': 1, 'fetch_mode': 'INT'}
+    assert index.filled['pidx'].dtype == np.int32
+    # Float arithmetic would alias particle IDs in supported large scenes.
+    assert [kind for kind, name in log.vertex_inputs if name == 'pidx'] == ['INT', 'INT']
     assert not any("pos" in buf.filled for buf in log.vertbufs)
     assert ("range", "POINTS", 6) in log.draws
     renderer.free()
