@@ -703,7 +703,14 @@ def handle_frame_change(sess, scene, depsgraph):
         sess.set_error(scene, repr(exc))
         fs.live = False
         fs.status = f"Solver error: {exc}"
-        sess.force_release(scene=scene, preserve_error=True)
+        from .output_publication import invalidate_deferred_outputs
+
+        try:
+            invalidate_deferred_outputs(scene)
+        except Exception as output_error:  # noqa: BLE001 - always release the failed solver
+            print(f"FluidSim deferred output invalidation failed: {output_error!r}")
+        finally:
+            sess.force_release(scene=scene, preserve_error=True)
         print(f"fluidSim step failed: {exc!r}")
 
 
@@ -789,6 +796,9 @@ def _remove_handlers():
 
 def unregister_handlers():
     """Remove playback handlers before releasing their Solver Session."""
+    from .output_publication import clear_deferred_outputs
+
     _remove_handlers()
     clear_cache_cursors()
+    clear_deferred_outputs()
     _bridge().session().force_release()
