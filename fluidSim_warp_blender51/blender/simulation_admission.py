@@ -916,28 +916,34 @@ class SimulationAdmission:
             # The running effect stack carries over as applied, not the
             # scene's current (possibly unapplied or held) effect edits.
             snapshot.effects = self._running_effects(solver)
-            candidate, _warnings = self._prepare_solver_replacement(
-                scene, settings, snapshot, self.session.profiler)
-            candidate.import_checkpoint_state(state)
-            effects = getattr(getattr(candidate, "features", None),
-                              "effects", None)
-            if effects is not None:
-                if effect_frame is not None:
-                    effects.mark_initialized_through(int(effect_frame) - 1)
-                old_effects = getattr(
-                    getattr(solver, "features", None), "effects", None)
-                if old_effects is not None:
-                    effects.adopt_cadence_history(old_effects)
-            resume = getattr(candidate, "resume_refused_frame", None)
-            if callable(resume):
-                # The refused frame's before-emission effects already ran and
-                # are part of the checkpoint.
-                resume()
-            self._commit_solver_replacement(
-                candidate, snapshot, profiler=self.session.profiler, settings=settings,
-                solved_timeline_frame=self.session.solved_timeline_frame)
-            committed = True
-            candidate = None
+            # The new solver reads FLUIDSIM_SURFACE_BACKEND when it is built.
+            # Initialize and reset already apply the scene's request; growth
+            # is the same cutover and must too, or a cleared variable builds
+            # the default mesh under a scene that asked for another.
+            with self._scene_surface_backend(scene):
+                candidate, _warnings = self._prepare_solver_replacement(
+                    scene, settings, snapshot, self.session.profiler)
+                candidate.import_checkpoint_state(state)
+                effects = getattr(getattr(candidate, "features", None),
+                                  "effects", None)
+                if effects is not None:
+                    if effect_frame is not None:
+                        effects.mark_initialized_through(int(effect_frame) - 1)
+                    old_effects = getattr(
+                        getattr(solver, "features", None), "effects", None)
+                    if old_effects is not None:
+                        effects.adopt_cadence_history(old_effects)
+                resume = getattr(candidate, "resume_refused_frame", None)
+                if callable(resume):
+                    # The refused frame's before-emission effects already ran and
+                    # are part of the checkpoint.
+                    resume()
+                self._commit_solver_replacement(
+                    candidate, snapshot, profiler=self.session.profiler,
+                    settings=settings,
+                    solved_timeline_frame=self.session.solved_timeline_frame)
+                committed = True
+                candidate = None
         except ReplacementRetirementError as exc:
             candidate = None
             self.session.set_error(scene, repr(exc))
