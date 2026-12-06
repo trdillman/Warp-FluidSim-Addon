@@ -163,7 +163,7 @@ def test_heartbeat_report_refreshes_current_configuration(
     report = tmp_path / "live_status.json"
     config = tmp_path / "config.json"
     ld.write_config(config, demo="dam_break", report=report, profile=tmp_path,
-                    shading="MATERIAL", camera_view=True)
+                    shading="MATERIAL", camera_view=True, warp_path=tmp_path / "warp")
     monkeypatch.setenv("FLUIDSIM_LIVE_DEMO_CONFIG", str(config))
     # Load the real bootstrap, keeping Blender's timer registration inert on the host.
     monkeypatch.setitem(sys.modules, "addon_utils", SimpleNamespace(modules_refresh=lambda: None))
