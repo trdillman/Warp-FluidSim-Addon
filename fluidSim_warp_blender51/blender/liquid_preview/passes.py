@@ -254,9 +254,9 @@ class LiquidPreviewRenderer:
             capacity = _point_capacity_for(count)
             if self._index_capacity < count:
                 fmt = gpu.types.GPUVertFormat()
-                fmt.attr_add(id="pidx", comp_type="F32", len=1, fetch_mode="FLOAT")
+                fmt.attr_add(id="pidx", comp_type="I32", len=1, fetch_mode="INT")
                 vbo = gpu.types.GPUVertBuf(fmt, capacity)
-                vbo.attr_fill("pidx", np.arange(capacity, dtype=np.float32))
+                vbo.attr_fill("pidx", np.arange(capacity, dtype=np.int32))
                 self._index_batch = gpu.types.GPUBatch(type="POINTS", buf=vbo)
                 self._index_capacity = capacity
         except Exception as exc:  # noqa: BLE001 - fall back to the CPU upload

@@ -59,9 +59,8 @@ TEXTURE_SPRITE_VERT = _PROJECT_DEPTH + """
  * ``pidx`` is the particle index, from a static index buffer. */
 void main()
 {
-  int i = int(pidx + 0.5);
   int w = textureSize(pos_tex, 0).x;
-  vec3 pos = texelFetch(pos_tex, ivec2(i % w, i / w), 0).xyz;
+  vec3 pos = texelFetch(pos_tex, ivec2(pidx % w, pidx / w), 0).xyz;
   vec4 eye = params.view_mat * vec4(pos, 1.0);
   eye_center = eye.xyz;
   gl_Position = params.proj_mat * eye;
@@ -380,11 +379,11 @@ def build_texture_point_shaders(gpu):
     infos = {
         "depth": _info(
             gpu, "depth_tex", TEXTURE_SPRITE_VERT, DEPTH_FRAG,
-            vertex_inputs=(("FLOAT", "pidx"),), interface=sprite_iface,
+            vertex_inputs=(("INT", "pidx"),), interface=sprite_iface,
             samplers=("pos_tex",), depth_write=True),
         "thickness": _info(
             gpu, "thickness_tex", TEXTURE_SPRITE_VERT, THICKNESS_FRAG,
-            vertex_inputs=(("FLOAT", "pidx"),), interface=sprite_iface,
+            vertex_inputs=(("INT", "pidx"),), interface=sprite_iface,
             samplers=("noise_tex", "pos_tex")),
     }
     return {name: gpu.shader.create_from_info(info)
