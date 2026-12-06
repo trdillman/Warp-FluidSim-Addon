@@ -1141,6 +1141,10 @@ class PublicationPayload:
     # viewport hides them and the timeline is playing. They catch up when
     # playback stops, a render starts or the file is saved.
     deferred: frozenset = frozenset()
+    # Liquid Preview only: an owned device snapshot of the particles (see
+    # ``sim.frame_output.DevicePoints``) used instead of a host readback when
+    # nothing else needs the positions on the CPU.
+    device_particles: object = None
 
 
 @dataclass(frozen=True)
@@ -1163,10 +1167,21 @@ class PublishedPoints:
     whitewater_radius: float
     output_owner_key: tuple[int | None, str] | None = None
     particle_data_key: int | None = None
+    # Device-resident particles (``DevicePoints``) when the preview draws
+    # straight from GPU memory; ``positions`` is then empty.
+    device_positions: object = None
 
     @property
     def particle_count(self) -> int:
+        if self.device_positions is not None:
+            return int(self.device_positions.count)
         return int(len(self.positions))
+
+    def host_positions(self) -> np.ndarray:
+        """Positions on the host, read back from the device only if needed."""
+        if self.device_positions is not None:
+            return self.device_positions.numpy()
+        return self.positions
 
     @property
     def whitewater_count(self) -> int:
@@ -1207,9 +1222,13 @@ def _record_published_points(
     """Remember the published point arrays for draw layers (no copy)."""
     global _LATEST_PUBLISHED_POINTS
     positions, particle_radius = _EMPTY_POINTS, 0.0
+    device_positions = None
     if (payload.particles_visible or preserve_preview_points
             or getattr(getattr(scene, "fluidsim", None), "liquid_preview_enabled", False)):
-        positions = _read_only_view(payload.particles, np.float32)
+        device_positions = getattr(payload, "device_particles", None)
+        if device_positions is None or len(payload.particles):
+            device_positions = None
+            positions = _read_only_view(payload.particles, np.float32)
         particle_radius = float(payload.particle_radius)
     whitewater, whitewater_radius, types = _EMPTY_POINTS, 0.0, None
     if payload.whitewater_visible:
@@ -1231,6 +1250,7 @@ def _record_published_points(
         whitewater_radius=whitewater_radius,
         output_owner_key=_preview_output_owner_key(scene),
         particle_data_key=_point_output_data_key(particle_output),
+        device_positions=device_positions,
     )
     return _LATEST_PUBLISHED_POINTS
 
@@ -1268,11 +1288,12 @@ def persist_preview_points_for_save(scene):
     from . import materials
     from .liquid_display import apply_viewport
 
+    positions = record.host_positions()
     obj = _ensure_point_object(scene, PARTICLES_NAME)
     if _supports_pointcloud():
-        _swap_points(obj, record.positions, record.particle_radius)
+        _swap_points(obj, positions, record.particle_radius)
     else:
-        _swap_vertex_cloud(obj, record.positions)
+        _swap_vertex_cloud(obj, positions)
     _ensure_material(materials.ensure_particle_material, scene, obj)
     _set_hidden(obj, True, viewport=False)
     apply_viewport(scene, deferred=False)
@@ -1389,7 +1410,14 @@ def prepare_live_payload(scene, host, publish_surface=True, *, defer_hidden=Fals
     inventory = _AdmittedAttributeInventory(ds, getattr(solver, "settings", None))
     step = _display_stride(fs)
     render_particles = fs.show_particles and not (defer_hidden and not viewport_particles)
-    positions = (host.positions_strided(step) if (render_particles or viewport_particles or getattr(fs, "liquid_preview_enabled", False)) else
+    preview = bool(getattr(fs, "liquid_preview_enabled", False))
+    device_particles = None
+    if preview and not (render_particles or viewport_particles):
+        # Only Liquid Preview needs the particles: keep them on the GPU.
+        device_particles = _preview_device_positions(host, step)
+    positions = (host.positions_strided(step)
+                 if (render_particles or viewport_particles
+                     or (preview and device_particles is None)) else
                  np.zeros((0, 3), dtype=np.float32))
 
     ww_step = _whitewater_display_stride(fs)
@@ -1490,7 +1518,27 @@ def prepare_live_payload(scene, host, publish_surface=True, *, defer_hidden=Fals
             name for name, held in ((SURFACE_NAME, surface_deferred),
                                     (PARTICLES_NAME, particles_deferred))
             if held),
+        device_particles=device_particles if not len(positions) else None,
     )
+
+
+def _preview_device_positions(host, step):
+    """Device snapshot for Liquid Preview's GPU path, or ``None`` (CPU path)."""
+    snapshot = getattr(host, "device_positions_strided", None)
+    if snapshot is None:
+        return None
+    from .liquid_preview import gpu_source
+
+    if not gpu_source.available():
+        return None
+    try:
+        count = int(host._live_count("particles"))
+        stride = max(1, int(step))
+        capacity = _point_capacity_for(-(-count // stride))
+        return snapshot(step, row_width=gpu_source.ROW_WIDTH, capacity=capacity)
+    except Exception as exc:  # noqa: BLE001 - never lose a frame to the fast path
+        gpu_source.disable(f"device snapshot failed: {exc}")
+        return None
 
 
 @_cost_phase("cache_adaptation")
