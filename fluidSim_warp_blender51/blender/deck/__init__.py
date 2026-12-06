@@ -146,3 +146,6 @@ def unregister():
     modal.new_generation()
     REGISTRY.unregister_all()
     bar.forget_scene_state()
+    from . import _draw
+
+    _draw.clear_cache()

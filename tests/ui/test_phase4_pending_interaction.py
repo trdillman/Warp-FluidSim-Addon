@@ -6,6 +6,7 @@ import importlib
 import sys
 import types
 from types import SimpleNamespace
+from unittest.mock import Mock
 from settings_doubles import full_settings, split_settings
 
 
@@ -18,6 +19,7 @@ def _bridge(monkeypatch):
     output_publication = types.ModuleType("fluidSim_warp_blender51.blender.output_publication")
     output_publication.refresh_existing_output_settings = lambda *_args, **_kwargs: None
     output_publication.update_outputs = lambda *_args, **_kwargs: None
+    output_publication.clear_deferred_outputs = Mock()
     monkeypatch.setitem(sys.modules, "bpy", bpy)
     monkeypatch.setitem(sys.modules, "mathutils", mathutils)
     monkeypatch.setitem(
@@ -715,6 +717,9 @@ def test_pending_badges_saved_in_a_file_do_not_show_after_loading_it(
     # Opening a file: load_pre drops the session and every applied snapshot;
     # the scene's custom properties come back with whatever was saved.
     bridge.pending._on_load_pre("saved.blend")
+    sys.modules[
+        "fluidSim_warp_blender51.blender.output_publication"
+    ].clear_deferred_outputs.assert_called_once_with()
 
     presentation = bridge.pending.pending_presentation(scene)
     assert presentation["action"] == "NONE"

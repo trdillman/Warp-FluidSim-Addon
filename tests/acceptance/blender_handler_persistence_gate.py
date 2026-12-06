@@ -38,6 +38,7 @@ HANDLER_LISTS = (
     "load_post",
     "blend_import_post",
     "animation_playback_pre",
+    "animation_playback_post",
     "render_complete",
     "render_cancel",
 )
@@ -55,6 +56,7 @@ EXPECTED_HANDLERS = {
     "load_post": {"_on_load_post", "_on_deck_load_post"},
     "blend_import_post": {"_on_blend_import_post"},
     "animation_playback_pre": {"_on_playback_pre"},
+    "animation_playback_post": {"_on_playback_post"},
     "depsgraph_update_post": {"_on_interaction_state_update", "_on_imported_domain_update"},
     "undo_pre": {"_on_surface_history_pre", "_on_fspt_view_history_pre"},
     "undo_post": {"_on_interaction_state_update"},
@@ -73,6 +75,9 @@ EXPECTED_HANDLER_MODULES = {
     },
     "animation_playback_pre": {
         "_on_playback_pre": "fluidSim_warp_blender51.blender.playback",
+    },
+    "animation_playback_post": {
+        "_on_playback_post": "fluidSim_warp_blender51.blender.playback",
     },
     "depsgraph_update_post": {
         "_on_imported_domain_update": "fluidSim_warp_blender51.blender.file_compat",

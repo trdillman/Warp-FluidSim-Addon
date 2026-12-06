@@ -29,6 +29,9 @@ Desktop.ini
 /.pi-subagents/
 /.claude/worktrees/
 /.tmp-work/
+# Reusable local Warp runtime (tools/runtime); binaries are never committed.
+/.runtime/
+/.runtime-path
 /pi-session-*.html
 
 # Generated simulation/demo outputs

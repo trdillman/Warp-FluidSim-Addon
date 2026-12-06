@@ -12,6 +12,55 @@ from enum import Enum
 import numpy as np
 
 
+def builtin_array(mesh, name, count):
+    """Blender's own attribute array ``name`` holding ``count`` values, else ``None``.
+
+    ``foreach_get`` / ``foreach_set`` on it copies the block when the buffer type
+    matches, where the ``vertices`` / ``loops`` accessors walk element by element.
+    ``None`` (data-only adapters, an unexpected size) means use those accessors.
+    """
+    get = getattr(getattr(mesh, "attributes", None), "get", None)
+    attribute = get(name) if get is not None else None
+    if attribute is None or len(attribute.data) != count:
+        return None
+    return attribute.data
+
+
+def read_positions(mesh):
+    """Local vertex positions of ``mesh`` as a new float32 ``(n, 3)`` array."""
+    count = len(mesh.vertices)
+    values = np.empty(count * 3, dtype=np.float32)
+    data = builtin_array(mesh, "position", count)
+    if data is None:
+        mesh.vertices.foreach_get("co", values)
+    else:
+        data.foreach_get("vector", values)
+    return values.reshape(count, 3)
+
+
+def read_triangle_vertices(mesh):
+    """Vertex indices of ``mesh.loop_triangles`` as a new int32 ``(n, 3)`` array.
+
+    Call ``mesh.calc_loop_triangles()`` first. ``loop_triangles`` can only give
+    vertex indices slowly, so take each triangle's face corners and look their
+    vertices up. The C ``int`` dtypes are what Blender copies as a block.
+    """
+    count = len(mesh.loop_triangles) * 3
+    loops = getattr(mesh, "loops", None)
+    corner_data = (None if loops is None
+                   else builtin_array(mesh, ".corner_vert", len(loops)))
+    if corner_data is None:
+        values = np.empty(count, dtype=np.int32)
+        mesh.loop_triangles.foreach_get("vertices", values)
+    else:
+        corner_vertices = np.empty(len(loops), dtype=np.intc)
+        corner_data.foreach_get("value", corner_vertices)
+        corners = np.empty(count, dtype=np.uintc)
+        mesh.loop_triangles.foreach_get("loops", corners)
+        values = corner_vertices[corners].astype(np.int32, copy=False)
+    return np.ascontiguousarray(values, dtype=np.int32).reshape(-1, 3)
+
+
 class TransformPolicy(Enum):
     ORIGINAL = "original"
     EVALUATED = "evaluated"

@@ -431,6 +431,87 @@ def test_gate_owns_profile_and_only_preserves_explicit_import_paths(monkeypatch,
     assert env["PYTHONPATH"].split(os.pathsep) == ["/configured/pytest", "/configured/warp"]
 
 
+def _write_gate_runtime(root: Path, versions: tuple[str, ...] = ("1.20", "1.19")) -> None:
+    manifest = {}
+    for short in versions:
+        package = root / f"warp-{short}" / "warp"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        manifest[short] = {"version": f"{short}.0"}
+    (root / "manifest.json").write_text(
+        json.dumps({"versions": manifest}), encoding="utf-8")
+
+
+def test_certified_runtime_is_selected_when_the_caller_set_pythonpath(monkeypatch, tmp_path):
+    from tools.runtime import warp_runtime
+
+    runtime = tmp_path / "runtime"
+    _write_gate_runtime(runtime)
+    monkeypatch.setenv(warp_runtime.DIR_ENV, str(runtime))
+    monkeypatch.setenv(warp_runtime.VERSION_ENV, "1.20")
+    monkeypatch.setenv("PYTHONPATH", "/configured/warp-1.19")
+    monkeypatch.setenv("PYTEST_PATH", "/configured/pytest")
+    monkeypatch.setattr(run_production_gate, "_RUN_DIRECTORY", tmp_path / "run")
+
+    env = run_production_gate._env()
+
+    assert env["PYTHONPATH"].split(os.pathsep) == [
+        "/configured/pytest", "/configured/warp-1.19"]
+    assert env[warp_runtime.VERSION_ENV] == "1.19"
+    selected = warp_runtime.resolve(environ=env)
+    assert selected.version == "1.19"
+    assert selected.site == (runtime / "warp-1.19").resolve()
+
+
+def test_no_pythonpath_still_uses_the_certified_runtime_site(monkeypatch, tmp_path):
+    from tools.runtime import warp_runtime
+
+    runtime = tmp_path / "runtime"
+    _write_gate_runtime(runtime)
+    monkeypatch.setenv(warp_runtime.DIR_ENV, str(runtime))
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    monkeypatch.delenv("PYTEST_PATH", raising=False)
+    monkeypatch.setattr(run_production_gate, "_RUN_DIRECTORY", tmp_path / "run")
+
+    env = run_production_gate._env()
+
+    assert env["PYTHONPATH"] == str((runtime / "warp-1.19").resolve())
+    assert env[warp_runtime.VERSION_ENV] == "1.19"
+    assert warp_runtime.resolve(environ=env).site == (runtime / "warp-1.19").resolve()
+
+
+
+def test_gate_rejects_shared_runtime_without_certified_entry(monkeypatch, tmp_path):
+    import pytest
+    from tools.runtime import warp_runtime
+
+    runtime = tmp_path / "runtime"
+    _write_gate_runtime(runtime, versions=("1.20",))
+    monkeypatch.setenv(warp_runtime.DIR_ENV, str(runtime))
+    monkeypatch.setenv("PYTHONPATH", "/configured/warp-1.19")
+    monkeypatch.setattr(run_production_gate, "_RUN_DIRECTORY", tmp_path / "run")
+
+    with pytest.raises(SystemExit, match="complete certified shared runtime.*1.19 is missing"):
+        run_production_gate._env()
+
+
+def test_without_a_runtime_the_caller_import_path_is_unchanged(monkeypatch, tmp_path):
+    from tools.runtime import warp_runtime
+
+    monkeypatch.delenv(warp_runtime.DIR_ENV, raising=False)
+    monkeypatch.delenv(warp_runtime.VERSION_ENV, raising=False)
+    monkeypatch.setattr(
+        warp_runtime, "runtime_root", lambda *_args, **_kwargs: tmp_path / "absent")
+    monkeypatch.setenv("PYTHONPATH", "/configured/warp")
+    monkeypatch.setenv("PYTEST_PATH", "/configured/pytest")
+    monkeypatch.setattr(run_production_gate, "_RUN_DIRECTORY", tmp_path / "run")
+
+    env = run_production_gate._env()
+
+    assert warp_runtime.VERSION_ENV not in env
+    assert env["PYTHONPATH"].split(os.pathsep) == ["/configured/pytest", "/configured/warp"]
+
+
 def test_gate_refuses_an_uncertified_warp(monkeypatch, capsys):
     monkeypatch.setattr(run_production_gate, "_warp_version", lambda *_args: "1.16.1")
     monkeypatch.setattr(run_production_gate, "_warp_root", lambda *_args: "user-site")

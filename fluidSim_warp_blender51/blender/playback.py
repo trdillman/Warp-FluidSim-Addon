@@ -718,7 +718,14 @@ def handle_frame_change(sess, scene, depsgraph):
         sess.set_error(scene, repr(exc))
         fs.live = False
         fs.status = f"Solver error: {exc}"
-        sess.force_release(scene=scene, preserve_error=True)
+        from .output_publication import invalidate_deferred_outputs
+
+        try:
+            invalidate_deferred_outputs(scene)
+        except Exception as output_error:  # noqa: BLE001 - always release the failed solver
+            print(f"FluidSim deferred output invalidation failed: {output_error!r}")
+        finally:
+            sess.force_release(scene=scene, preserve_error=True)
         print(f"fluidSim step failed: {exc!r}")
 
 
@@ -734,6 +741,22 @@ def _on_playback_pre(scene, *_args):
         arm_timeline_playback(scene)
     except Exception as exc:  # noqa: BLE001 - never break playback
         print(f"FluidSim playback arm failed: {exc!r}")
+
+
+def catch_up_deferred_outputs(scene):
+    """Publish outputs held back during playback (hidden, render-only)."""
+    from . import output_publication
+    if scene is None or not output_publication.has_deferred_outputs(scene):
+        return
+    try:
+        output_publication.catch_up_deferred_outputs(scene, _bridge().session())
+    except Exception as exc:  # noqa: BLE001 - never break playback/render/save
+        print(f"FluidSim deferred output catch-up failed: {exc!r}")
+
+
+@persistent
+def _on_playback_post(scene, *_args):
+    catch_up_deferred_outputs(scene)
 
 
 @persistent
@@ -770,12 +793,14 @@ def register_handlers():
     with handler_registration((
         (getattr(handlers, "frame_change_post", None), _on_frame_change),
         (getattr(handlers, "animation_playback_pre", None), _on_playback_pre),
+        (getattr(handlers, "animation_playback_post", None), _on_playback_post),
     )):
         pass
 
 
 def _remove_handlers():
-    for name in ("frame_change_post", "animation_playback_pre"):
+    for name in ("frame_change_post", "animation_playback_pre",
+                 "animation_playback_post"):
         handlers = getattr(bpy.app.handlers, name, None)
         if handlers is None:
             continue
@@ -786,6 +811,9 @@ def _remove_handlers():
 
 def unregister_handlers():
     """Remove playback handlers before releasing their Solver Session."""
+    from .output_publication import clear_deferred_outputs
+
     _remove_handlers()
     clear_cache_cursors()
+    clear_deferred_outputs()
     _bridge().session().force_release()

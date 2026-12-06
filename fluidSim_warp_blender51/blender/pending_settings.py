@@ -1379,6 +1379,8 @@ def _on_load_pre(_filepath):
     global _presentation_epoch
 
     _on_surface_history_pre()
+    from .output_publication import clear_deferred_outputs
+    clear_deferred_outputs()
     session().force_release()
     _INTERACTION_STATES.clear()
     _presentation_epoch = _new_presentation_epoch()

@@ -11,6 +11,14 @@ ADDON_NAME = "fluidSim_warp_blender51"
 
 
 def _ensure_warp_available(repo_root: str) -> None:
+    # This machine's reusable runtime goes first, so Blender's bundled Warp never wins.
+    try:
+        from tools.runtime import warp_runtime
+    except ImportError:
+        warp_runtime = None
+    if warp_runtime is not None and warp_runtime.activate_in_process() is not None:
+        import warp  # first import comes from the runtime
+        return
     try:
         import warp  # noqa: F401
         return
@@ -40,7 +48,7 @@ def _ensure_warp_available(repo_root: str) -> None:
                         pass
 
 
-def enable_repo_addon(repo_root, *, default_set=True, persistent=True):
+def enable_repo_addon(repo_root, *, default_set=True, persistent=True, prepare_warp=True):
     """Enable the add-on from repo_root, never from Blender's installed copy."""
     repo_root = os.path.abspath(repo_root)
     addon_root = os.path.join(repo_root, ADDON_NAME)
@@ -48,7 +56,8 @@ def enable_repo_addon(repo_root, *, default_set=True, persistent=True):
     if repo_root not in sys.path:
         sys.path.insert(0, repo_root)
 
-    _ensure_warp_available(repo_root)
+    if prepare_warp:
+        _ensure_warp_available(repo_root)
 
     import addon_utils
 

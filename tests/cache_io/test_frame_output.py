@@ -1046,9 +1046,11 @@ def test_live_update_acquires_one_host_frame_then_publishes_owned_payload(monkey
     scene = SimpleNamespace(fluidsim=split_settings(SimpleNamespace(
         live_surface_publish_cadence=3)))
     session = SimpleNamespace(active=True, solver=solver)
-    payload = object()
+    payload = SimpleNamespace(deferred=frozenset())
 
     monkeypatch.setattr(output_publication, "_require_bpy", lambda: None)
+    monkeypatch.setattr(
+        output_publication, "_live_deferral_active", lambda _scene: False)
     existing_surface = SimpleNamespace(
         type="MESH", data=SimpleNamespace(vertices=[1]))
     monkeypatch.setattr(
@@ -1056,8 +1058,9 @@ def test_live_update_acquires_one_host_frame_then_publishes_owned_payload(monkey
         lambda *_args: existing_surface)
     monkeypatch.setattr(
         output_publication, "prepare_live_payload",
-        lambda scene_arg, host_arg, publish_surface: (
-            calls.append(("live_prepare", scene_arg, host_arg, publish_surface))
+        lambda scene_arg, host_arg, publish_surface, *, defer_hidden: (
+            calls.append(("live_prepare", scene_arg, host_arg, publish_surface,
+                          defer_hidden))
             or payload))
     monkeypatch.setattr(
         output_publication, "publish_payload",
@@ -1068,7 +1071,7 @@ def test_live_update_acquires_one_host_frame_then_publishes_owned_payload(monkey
 
     assert calls == [
         "host_frame", ("cadence", 3),
-        ("live_prepare", scene, host, True),
+        ("live_prepare", scene, host, True, False),
         ("publish", scene, payload, False),
     ]
 
@@ -1254,3 +1257,76 @@ def test_output_cost_counters_separate_all_four_phases(monkeypatch):
     assert counts["output_preparation"]["blender_id_creations"] == 0
     assert counts["output_publication"]["blender_id_creations"] == 0
     assert cache.publish_surface is True
+
+
+@pytest.mark.usefixtures("bpy_stub")
+def test_playback_defers_hidden_render_only_outputs_without_readback():
+    from fluidSim_warp_blender51.blender import output_publication
+
+    class _NoSurfaceHost(_LiveAttributeHost):
+        @property
+        def surface_mesh(self):
+            raise AssertionError("deferred surface must not be read back")
+
+    host = _NoSurfaceHost()
+    settings = split_settings(_live_settings(
+        show_whitewater=False, liquid_preview_enabled=True))
+    payload = output_publication.prepare_live_payload(
+        SimpleNamespace(fluidsim=settings), host, defer_hidden=True)
+
+    assert payload.deferred == frozenset({
+        output_publication.SURFACE_NAME, output_publication.PARTICLES_NAME})
+    assert [kind for kind, _ in host.attribute_calls] == []
+    # Liquid Preview still draws from the published positions.
+    assert len(payload.particles) == 1
+
+    eager = output_publication.prepare_live_payload(
+        SimpleNamespace(fluidsim=settings), _LiveAttributeHost())
+    assert eager.deferred == frozenset()
+    assert len(eager.surface_verts) == 2
+
+
+def test_update_outputs_tracks_and_catches_up_deferred_outputs(monkeypatch):
+    from fluidSim_warp_blender51.blender import output_publication
+
+    host = SimpleNamespace(should_publish_surface=lambda _cadence: True)
+    solver = SimpleNamespace(host_frame=lambda: host)
+    scene = SimpleNamespace(name="Scene", as_pointer=lambda: 123, fluidsim=split_settings(
+        SimpleNamespace(live_surface_publish_cadence=1, cache_playback_enabled=False)))
+    session = SimpleNamespace(
+        active=True, solver=solver, owns_scene=lambda s: s.as_pointer() == 123)
+    prepared = []
+    failed = False
+
+    def prepare(_scene, _host, publish_surface, *, defer_hidden):
+        prepared.append((publish_surface, defer_hidden))
+        return SimpleNamespace(deferred=frozenset(
+            {output_publication.SURFACE_NAME} if defer_hidden else ()))
+
+    monkeypatch.setattr(output_publication, "_require_bpy", lambda: None)
+    monkeypatch.setattr(output_publication, "output_object", lambda *_a: None)
+    monkeypatch.setattr(output_publication, "prepare_live_payload", prepare)
+    def publish(*_args, **_kwargs):
+        if failed:
+            raise RuntimeError("second family write failed")
+
+    monkeypatch.setattr(output_publication, "publish_payload", publish)
+    monkeypatch.setattr(output_publication, "_live_deferral_active", lambda _s: True)
+    monkeypatch.setattr(output_publication, "_DEFERRED_OUTPUTS", {})
+
+    output_publication.update_outputs(scene, session)
+    assert output_publication.has_deferred_outputs(scene)
+
+    wrapped_scene = SimpleNamespace(**vars(scene))
+    wrapped_scene.name = "Renamed"
+    failed = True
+    with pytest.raises(RuntimeError, match="second family"):
+        output_publication.catch_up_deferred_outputs(wrapped_scene, session)
+    assert output_publication.has_deferred_outputs(wrapped_scene)
+    failed = False
+    output_publication.catch_up_deferred_outputs(wrapped_scene, session)
+    assert prepared == [(True, True), (True, False), (True, False)]
+    assert not output_publication.has_deferred_outputs(scene)
+    # Nothing pending: a second catch-up publishes nothing.
+    output_publication.catch_up_deferred_outputs(scene, session)
+    assert len(prepared) == 3
