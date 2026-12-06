@@ -268,12 +268,21 @@ class LiquidPreviewRenderer:
         return True
 
     def _free_device(self):
-        if self._positions is not None:
-            self._positions.free()
-        self._positions = None
+        positions = self._positions
         self._pos_texture = None
         self._index_batch = None
         self._index_capacity = 0
+        if positions is not None:
+            try:
+                positions.free()
+            except Exception as error:
+                # The wrapper retains its CUDA and GL owners even if this
+                # renderer is discarded by the draw handler during teardown.
+                if gpu_source.disabled_reason() != str(error):
+                    print(f"FluidSim: Liquid Preview retirement pending ({error})")
+                return False
+        self._positions = None
+        return True
 
     def _upload_whitewater(self, gpu, record):
         ww_count = record.whitewater_count
@@ -315,11 +324,12 @@ class LiquidPreviewRenderer:
                 target.free()
         self._targets.clear()
         self._particles = self._whitewater = None
-        self._free_device()
+        retired = self._free_device()
         self._quad = self._noise = self._ubo = None
         self._shaders = None
         self._texture_shaders = None
         self._frame_id = None
+        return retired
 
     # --- passes ------------------------------------------------------------
 

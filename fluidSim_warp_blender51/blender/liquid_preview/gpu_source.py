@@ -30,6 +30,9 @@ _CU_MEMORYTYPE_DEVICE = 2
 _CU_MEMORYTYPE_ARRAY = 3
 
 _STATE: dict[str, str | None] = {"disabled_reason": None}
+# Keep the CUDA handle and its GL owners alive when retirement cannot be proved.
+# Add-on disable and redraw handler replacement must not release those owners.
+_QUARANTINED = set()
 
 
 class _CudaMemcpy2D(ctypes.Structure):
@@ -64,7 +67,7 @@ def reset():
 
 def available(gpu_module=None):
     """True when publication may hand the preview device-only positions."""
-    if _STATE["disabled_reason"] is not None:
+    if _QUARANTINED or _STATE["disabled_reason"] is not None:
         return False
     if os.environ.get("FLUIDSIM_PREVIEW_GPU", "1").strip() in {"0", "off", "false"}:
         return False
@@ -103,8 +106,9 @@ def _gl_proc(name, restype, *argtypes):
 class _CudaContext:
     """Push the Warp device's CUDA context for the duration of a block."""
 
-    def __init__(self, cuda, context):
-        self._cuda = cuda
+    def __init__(self, owner, context):
+        self._owner = owner
+        self._cuda = owner._cuda
         self._context = context
 
     def __enter__(self):
@@ -112,8 +116,18 @@ class _CudaContext:
                "cuCtxPushCurrent")
         return self
 
-    def __exit__(self, *exc):
-        self._cuda.cuCtxPopCurrent_v2(ctypes.byref(ctypes.c_void_p()))
+    def __exit__(self, _kind, exc, _traceback):
+        previous = ctypes.c_void_p()
+        try:
+            _check(self._cuda.cuCtxPopCurrent_v2(ctypes.byref(previous)), "cuCtxPopCurrent")
+            if previous.value != self._context:
+                raise RuntimeError("cuCtxPopCurrent restored an unexpected CUDA context")
+        except Exception as error:
+            self._owner._restore_error = error
+            self._owner.quarantine(error)
+            if exc is None:
+                raise
+            exc.add_note(str(error))
         return False
 
 
@@ -127,6 +141,8 @@ class PositionTexture:
         self._context = None
         self._size = (0, 0)
         self._cuda = None
+        self._mapped_stream = None
+        self._restore_error = None
         self.copies = 0
 
     @property
@@ -156,15 +172,19 @@ class PositionTexture:
         if not name.value:
             raise RuntimeError("could not read the OpenGL texture name")
         resource = ctypes.c_void_p()
-        with _CudaContext(self._cuda, context):
-            _check(self._cuda.cuGraphicsGLRegisterImage(
+        with _CudaContext(self, context):
+            result = self._cuda.cuGraphicsGLRegisterImage(
                 ctypes.byref(resource), ctypes.c_uint(name.value),
                 ctypes.c_uint(_GL_TEXTURE_2D),
-                ctypes.c_uint(_CU_GRAPHICS_REGISTER_FLAGS_WRITE_DISCARD)),
-                "cuGraphicsGLRegisterImage")
-        self.texture, self._framebuffer = texture, framebuffer
-        self._resource, self._context = resource, context
-        self._size = (width, height)
+                ctypes.c_uint(_CU_GRAPHICS_REGISTER_FLAGS_WRITE_DISCARD))
+            # Preserve any acquired handle before status or context exit can fail.
+            if resource.value:
+                self.texture, self._framebuffer = texture, framebuffer
+                self._resource, self._context = resource, context
+                self._size = (width, height)
+            _check(result, "cuGraphicsGLRegisterImage")
+            if not resource.value:
+                raise RuntimeError("CUDA registered the preview texture without returning a handle")
 
     def upload(self, gpu, points):
         """Copy a :class:`DevicePoints` snapshot into the texture (GPU only)."""
@@ -177,10 +197,15 @@ class PositionTexture:
         width, rows = int(points.row_width), int(points.rows)
         if int(array.shape[0]) < width * rows:
             raise RuntimeError("device snapshot is smaller than its rows")
+        if self in _QUARANTINED or self._mapped_stream is not None:
+            raise RuntimeError("CUDA preview texture must be retired before reuse")
         self._ensure(gpu, width, rows, device.context)
         cuda = self._cuda
         stream = ctypes.c_void_p(wp.get_stream(device).cuda_stream)
-        with _CudaContext(cuda, self._context):
+        with _CudaContext(self, self._context):
+            # A driver error can report earlier work, so a failed map leaves
+            # ownership uncertain until an unmap and retirement are checked.
+            self._mapped_stream = stream
             _check(cuda.cuGraphicsMapResources(
                 1, ctypes.byref(self._resource), stream), "cuGraphicsMapResources")
             try:
@@ -198,22 +223,43 @@ class PositionTexture:
                 params.Height = rows
                 _check(cuda.cuMemcpy2DAsync_v2(ctypes.byref(params), stream),
                        "cuMemcpy2DAsync")
-            finally:
-                # Unmap orders the copy before any later GL use of the texture.
-                _check(cuda.cuGraphicsUnmapResources(
-                    1, ctypes.byref(self._resource), stream),
-                    "cuGraphicsUnmapResources")
+            except Exception as error:
+                try:
+                    self._unmap()
+                except Exception as unmap_error:
+                    error.add_note(str(unmap_error))
+                raise
+            else:
+                self._unmap()
         self.copies += 1
         return self.texture
 
+    def _unmap(self):
+        # Unmap orders any submitted copy before subsequent GL use or release.
+        _check(self._cuda.cuGraphicsUnmapResources(
+            1, ctypes.byref(self._resource), self._mapped_stream),
+            "cuGraphicsUnmapResources")
+        self._mapped_stream = None
+
+    def quarantine(self, error):
+        _QUARANTINED.add(self)
+        disable(error)
+
     def free(self):
-        if self._resource is not None and self._cuda is not None:
-            try:
-                with _CudaContext(self._cuda, self._context):
-                    self._cuda.cuGraphicsUnregisterResource(self._resource)
-            except Exception:  # noqa: BLE001 - context already gone
-                pass
+        if self._restore_error is not None:
+            raise RuntimeError("CUDA context restoration is uncertain") from self._restore_error
+        try:
+            if self._resource is not None:
+                with _CudaContext(self, self._context):
+                    if self._mapped_stream is not None:
+                        self._unmap()
+                    _check(self._cuda.cuGraphicsUnregisterResource(self._resource),
+                           "cuGraphicsUnregisterResource")
+        except Exception as error:
+            self.quarantine(error)
+            raise
         self._resource = None
         self._context = None
         self.texture = self._framebuffer = None
         self._size = (0, 0)
+        _QUARANTINED.discard(self)
