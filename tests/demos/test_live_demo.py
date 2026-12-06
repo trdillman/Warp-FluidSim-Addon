@@ -149,6 +149,48 @@ def test_boot_script_forces_live_realtime_playback_with_the_deck_on():
         assert needle in source, needle
 
 
+@pytest.mark.parametrize("cache_playback,deck_shown", [
+    (False, True), (True, True), (False, False), (True, False),
+])
+@pytest.mark.parametrize("live,is_playing", [(True, True), (True, False), (False, True)])
+def test_heartbeat_report_refreshes_current_configuration(
+    tmp_path, monkeypatch, cache_playback, deck_shown, live, is_playing
+):
+    settings = SimpleNamespace(
+        live=live, cache_playback_enabled=cache_playback, deck_shown=deck_shown,
+        stat_particles=123, stat_step_ms=2.5, status="Ready",
+    )
+    report = tmp_path / "live_status.json"
+    config = tmp_path / "config.json"
+    ld.write_config(config, demo="dam_break", report=report, profile=tmp_path,
+                    shading="MATERIAL", camera_view=True, warp_path=tmp_path / "warp")
+    monkeypatch.setenv("FLUIDSIM_LIVE_DEMO_CONFIG", str(config))
+    # Load the real bootstrap, keeping Blender's timer registration inert on the host.
+    monkeypatch.setitem(sys.modules, "addon_utils", SimpleNamespace(modules_refresh=lambda: None))
+    monkeypatch.setitem(sys.modules, "bpy", SimpleNamespace(
+        context=SimpleNamespace(
+            scene=SimpleNamespace(fluidsim=settings, frame_current=7),
+            screen=SimpleNamespace(is_animation_playing=is_playing),
+        ),
+        app=SimpleNamespace(timers=SimpleNamespace(register=lambda *args, **kwargs: None)),
+    ))
+    namespace = runpy.run_path(str(ld.BOOT_SCRIPT))
+    namespace["status"].update({
+        "ok": True, "stage": "playing",
+        "cache_playback_enabled": not cache_playback, "deck_shown": not deck_shown,
+    })
+    namespace["heartbeat"]()
+    data = json.loads(report.read_text(encoding="utf-8"))
+    assert data["cache_playback_enabled"] is cache_playback
+    assert data["deck_shown"] is deck_shown
+    assert data["live"] is live
+    assert data["ok"] is (live and not cache_playback and deck_shown)
+    assert data["stage"] == ("live_stopped" if not live else (
+        "playing" if is_playing else "paused"))
+    assert data["frame_current"] == 7
+    assert data["heartbeats"] == 1
+
+
 def test_boot_script_properties_exist_on_the_add_on():
     props = (REPO / "fluidSim_warp_blender51" / "properties.py").read_text(encoding="utf-8")
     for name in ("live:", "cache_playback_enabled:", "cache_enabled:", "deck_shown:",
@@ -326,4 +368,3 @@ def test_leftover_wheels_in_the_checkout_are_left_out_of_the_demo_build(tmp_path
     assert (staged / "__init__.py").is_file() and not (staged / "wheels").exists()
     assert (staged.parent / "tools" / "release" / "wheels.lock.json").is_file()
     assert (addon / "wheels" / "warp_lang-1.18.0.whl").is_file()  # the original stays
-

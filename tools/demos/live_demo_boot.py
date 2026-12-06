@@ -190,6 +190,8 @@ def heartbeat():
     status["step_ms"] = float(fs.stat_step_ms)
     status["fluidsim_status"] = fs.status
     status["live"] = bool(fs.live)
+    status["cache_playback_enabled"] = bool(fs.cache_playback_enabled)
+    status["deck_shown"] = bool(fs.deck_shown)
     status["elapsed_s"] = round(time.time() - state["started"], 1)
     # Health is recomputed every beat: the solver switches Live off when a step
     # fails, while the timeline can keep running.
