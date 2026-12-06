@@ -355,12 +355,14 @@ def main(argv=None) -> int:
         print(f"Blender closed after {time.time() - started:.0f} s", flush=True)
         return result.returncode
     finally:
-        if args.keep_profile and profile == scratch:
-            print(f"kept temporary profile: {scratch}")
-        else:
-            shutil.rmtree(scratch, ignore_errors=True)
-        if lock is not None:
-            lock.close()
+        try:
+            if args.keep_profile and profile == scratch:
+                print(f"kept temporary profile: {scratch}")
+            else:
+                shutil.rmtree(scratch, ignore_errors=True)
+        finally:
+            if lock is not None:
+                lock.close()
 
 
 if __name__ == "__main__":
