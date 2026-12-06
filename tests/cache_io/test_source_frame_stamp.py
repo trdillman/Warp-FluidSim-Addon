@@ -167,6 +167,7 @@ def test_referenced_untagged_mesh_contributes(edit):
     assert source_frame_stamp(scene, None, 1) != before
 
 
+@pytest.mark.usefixtures("blender_absolute_volume_path")
 def test_volume_same_path_content_change_contributes(tmp_path):
     owner = _Object('source', role='SOURCE')
     owner.fluidsim.source_region_kind = 'VOLUME_GRID'
@@ -192,6 +193,7 @@ def test_schema_version_is_explicit_in_new_bundles():
 @pytest.mark.parametrize('cadence', ['FIRST_SIM_FRAME', 'EVERY_SIM_FRAME'])
 @pytest.mark.parametrize('value_source', ['VOLUME_GRID', 'CONSTANT'])
 @pytest.mark.parametrize('edit', ['content', 'transform', 'reference'])
+@pytest.mark.usefixtures("blender_absolute_volume_path")
 def test_analytic_field_volume_value_dependency(tmp_path, role, schema, cadence, value_source, edit):
     from fluidSim_warp_blender51.blender.cache_identity import source_signature
 
@@ -294,6 +296,7 @@ def test_height_profile_pixel_edit_contributes():
 
 @pytest.mark.parametrize("inactive", ["disabled", "hidden"])
 @pytest.mark.parametrize("exists", [False, True])
+@pytest.mark.usefixtures("blender_absolute_volume_path")
 def test_inactive_volume_does_not_read_or_hash_external_bytes(tmp_path, inactive, exists):
     owner = _Object('source', role='SOURCE')
     owner.fluidsim.source_region_kind = 'VOLUME_GRID'
