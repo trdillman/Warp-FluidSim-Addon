@@ -1353,10 +1353,12 @@ def _on_interaction_state_update(*args):
 @persistent
 def _on_load_pre(_filepath):
     from . import playback
+    from .output_publication import clear_deferred_outputs
 
     global _presentation_epoch
 
     playback.clear_cache_cursors()
+    clear_deferred_outputs()
     session().force_release()
     _INTERACTION_STATES.clear()
     _presentation_epoch = _new_presentation_epoch()

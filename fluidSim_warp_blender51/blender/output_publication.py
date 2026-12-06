@@ -32,7 +32,7 @@ from ..sim.whitewater_types import (
     validate_type_values,
 )
 from .evaluated_geometry import builtin_array
-from .scene_access import active_domain_object, active_domain_settings
+from .scene_access import active_domain_object, active_domain_settings, scene_identity
 
 SURFACE_NAME = "FluidSim Surface"
 PARTICLES_NAME = "FluidSim Particles"
@@ -440,6 +440,8 @@ def _ensure_object(scene, name, data_factory, expected_type):
     if obj is None:
         obj = _new_blender_id(bpy.data.objects.new, name, data_factory())
         obj[OUTPUT_TAG] = name
+        if expected_type == "POINTCLOUD":
+            obj[POINT_COUNT_TAG] = 0
         _link_relation(_output_collection(scene).objects, obj)
     return obj
 
@@ -971,16 +973,20 @@ def _swap_points(
     obj[POINT_COUNT_TAG] = n
     pc.update_tag()
     if realloc:
-        mats = [material for material in getattr(previous, "materials", ())]
-        _replace_datablock(obj, pc)
-        for material in mats:
-            obj.data.materials.append(material)
-        if previous is not None and previous.users == 0:
-            if isinstance(previous, bpy.types.Mesh):
-                _remove_blender_id(bpy.data.meshes, previous)
-            elif (hasattr(bpy.data, "pointclouds")
-                  and isinstance(previous, bpy.types.PointCloud)):
-                _remove_blender_id(bpy.data.pointclouds, previous)
+        _install_point_datablock(obj, pc, previous)
+
+
+def _install_point_datablock(obj, cloud, previous):
+    mats = list(getattr(previous, "materials", ()))
+    _replace_datablock(obj, cloud)
+    for material in mats:
+        cloud.materials.append(material)
+    if previous is not None and previous.users == 0:
+        if isinstance(previous, bpy.types.Mesh):
+            _remove_blender_id(bpy.data.meshes, previous)
+        elif (hasattr(bpy.data, "pointclouds")
+              and isinstance(previous, bpy.types.PointCloud)):
+            _remove_blender_id(bpy.data.pointclouds, previous)
 
 
 def _swap_vertex_cloud(obj, positions, colors=None, attributes=None):
@@ -1670,8 +1676,17 @@ def _prepare_family(scene, policy, materials, ds):
         obj = _ensure_object(scene, policy.name,
             lambda: _new_blender_id(bpy.data.meshes.new, policy.name), "MESH")
     else:
-        obj = _ensure_point_object(scene, policy.name,
-            enabled_attribute_keys(ds, policy.family))
+        keys = enabled_attribute_keys(ds, policy.family)
+        obj = _ensure_point_object(scene, policy.name, keys)
+        if getattr(obj, "type", None) == "POINTCLOUD" and obj.get(POINT_COUNT_TAG) == 0:
+            previous = obj.data
+            if _point_replacement_reason(previous, 0, False, keys) == "schema":
+                # Guided setup may have created the empty shell before the user chose
+                # attributes. Install the admitted schema before the first live frame.
+                cloud = _new_prewarmed_pointcloud(obj.name, keys)
+                _install_point_datablock(obj, cloud, previous)
+                _STRUCTURAL_REPLACEMENTS["schema"] += 1
+                _record_cost("structural_replacements")
     _ensure_material(getattr(materials, policy.material), scene, obj)
     return obj
 
@@ -1952,8 +1967,15 @@ def configure_cycles_points(scene):
         # Cycles renders point clouds natively; no additional mutation needed.
 
 
-# Scene names whose hidden render-only outputs were skipped during playback.
-_DEFERRED_SCENES: set[str] = set()
+# Output families that still need a successful publication for each scene.
+_DEFERRED_OUTPUTS: dict[int, set[str]] = {}
+
+
+def clear_deferred_outputs(scene=None):
+    if scene is None:
+        _DEFERRED_OUTPUTS.clear()
+    else:
+        _DEFERRED_OUTPUTS.pop(scene_identity(scene), None)
 
 
 def _live_deferral_active(scene) -> bool:
@@ -1968,18 +1990,39 @@ def _live_deferral_active(scene) -> bool:
 
 
 def has_deferred_outputs(scene) -> bool:
-    return getattr(scene, "name", None) in _DEFERRED_SCENES
+    return scene_identity(scene) in _DEFERRED_OUTPUTS
+
+
+def invalidate_deferred_outputs(scene):
+    """Remove stale geometry without reading a solver that can no longer publish."""
+    key = scene_identity(scene)
+    pending = _DEFERRED_OUTPUTS.get(key)
+    if not pending:
+        return
+    for name in tuple(pending):
+        if name == SURFACE_NAME:
+            obj = output_object(scene, name, ensure=False)
+            if obj is not None and obj.type == "MESH" and len(obj.data.vertices):
+                _swap_mesh(obj, np.zeros((0, 3), dtype=np.float32),
+                           np.zeros((0, 3), dtype=np.int32))
+        else:
+            _clear_points(scene, name, ensure=False)
+        pending.remove(name)
+    clear_deferred_outputs(scene)
 
 
 def catch_up_deferred_outputs(scene, sess):
     """Publish the outputs skipped during playback, once, at full fidelity."""
-    name = getattr(scene, "name", None)
-    if name not in _DEFERRED_SCENES:
+    if not has_deferred_outputs(scene):
         return None
-    _DEFERRED_SCENES.discard(name)
     fs = getattr(scene, "fluidsim", None)
-    if (fs is None or getattr(fs, "cache_playback_enabled", False)
-            or not sess.active or not sess.owns_scene(scene)):
+    if fs is None:
+        clear_deferred_outputs(scene)
+        return None
+    if getattr(fs, "cache_playback_enabled", False):
+        return None
+    if not sess.active or not sess.owns_scene(scene):
+        invalidate_deferred_outputs(scene)
         return None
     return update_outputs(scene, sess, force_surface=True, defer_hidden=False)
 
@@ -1995,7 +2038,8 @@ def update_outputs(scene, sess, *, force_surface=False, defer_hidden=None):
         return
     if defer_hidden is None:
         defer_hidden = _live_deferral_active(scene)
-    fs = scene.fluidsim
+    key = scene_identity(scene)
+    pending = _DEFERRED_OUTPUTS.get(key, set())
     ds = _domain_settings(scene)
     surface = output_object(scene, SURFACE_NAME)
     has_surface = (surface is not None and surface.type == "MESH" and
@@ -2008,18 +2052,21 @@ def update_outputs(scene, sess, *, force_surface=False, defer_hidden=None):
         from ..sim.frame_output import HostFrame
         host = HostFrame(solver)
     publish_surface = (
-        force_surface or not has_surface or
+        force_surface or not has_surface or SURFACE_NAME in pending or
         host.should_publish_surface(
             getattr(ds, "live_surface_publish_cadence", 1))
     )
     payload = prepare_live_payload(
         scene, host, publish_surface=publish_surface,
         defer_hidden=defer_hidden)
-    if getattr(payload, "deferred", None):
-        _DEFERRED_SCENES.add(getattr(scene, "name", None))
-    elif not defer_hidden:
-        _DEFERRED_SCENES.discard(getattr(scene, "name", None))
+    deferred = set(getattr(payload, "deferred", ()))
+    if deferred:
+        _DEFERRED_OUTPUTS[key] = pending | deferred
     publication = publish_payload(scene, payload)
+    if deferred:
+        _DEFERRED_OUTPUTS[key] = deferred
+    else:
+        clear_deferred_outputs(scene)
     from . import rigid_publication
 
     rigid_publication.publish_live(scene, sess)
@@ -2031,14 +2078,15 @@ def update_outputs_from_cache_frame(scene, frame_data):
     _require_bpy()
     publication = publish_payload(scene, prepare_cache_payload(scene, frame_data),
                                   preserve_preview_points=True)
+    clear_deferred_outputs(scene)
     from . import rigid_publication
 
     rigid_publication.publish_cache_frame(scene, frame_data)
     return publication
 
 
-def _clear_points(scene, name):
-    obj = output_object(scene, name)
+def _clear_points(scene, name, *, ensure=True):
+    obj = output_object(scene, name) if ensure else output_object(scene, name, ensure=False)
     if obj is None:
         return
     if obj.type == "POINTCLOUD" and live_point_count(obj):
@@ -2082,3 +2130,4 @@ def remove_outputs(scene=None):
     for obj in objects:
         if obj is not None:
             _remove_output_object(obj)
+    clear_deferred_outputs(scene)
