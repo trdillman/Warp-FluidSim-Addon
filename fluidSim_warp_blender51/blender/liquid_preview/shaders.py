@@ -54,6 +54,20 @@ void main()
 }
 """
 
+TEXTURE_SPRITE_VERT = _PROJECT_DEPTH + """
+/* Positions come from an RGBA32F texture filled on the GPU (CUDA interop);
+ * ``pidx`` is the particle index, from a static index buffer. */
+void main()
+{
+  int w = textureSize(pos_tex, 0).x;
+  vec3 pos = texelFetch(pos_tex, ivec2(pidx % w, pidx / w), 0).xyz;
+  vec4 eye = params.view_mat * vec4(pos, 1.0);
+  eye_center = eye.xyz;
+  gl_Position = params.proj_mat * eye;
+  gl_PointSize = sprite_size(eye.xyz, params.sprite.x);
+}
+"""
+
 DEPTH_FRAG = _PROJECT_DEPTH + """
 void main()
 {
@@ -350,6 +364,27 @@ def build_shaders(gpu):
             samplers=("depth_tex",),
             interface=(("flat", "VEC3", "eye_center"),
                        ("flat", "FLOAT", "ww_type"))),
+    }
+    return {name: gpu.shader.create_from_info(info)
+            for name, info in infos.items()}
+
+
+def build_texture_point_shaders(gpu):
+    """Depth and thickness sprites that fetch positions from ``pos_tex``.
+
+    Built separately and only on demand so a backend that rejects them never
+    takes the regular preview down with it.
+    """
+    sprite_iface = (("flat", "VEC3", "eye_center"),)
+    infos = {
+        "depth": _info(
+            gpu, "depth_tex", TEXTURE_SPRITE_VERT, DEPTH_FRAG,
+            vertex_inputs=(("INT", "pidx"),), interface=sprite_iface,
+            samplers=("pos_tex",), depth_write=True),
+        "thickness": _info(
+            gpu, "thickness_tex", TEXTURE_SPRITE_VERT, THICKNESS_FRAG,
+            vertex_inputs=(("INT", "pidx"),), interface=sprite_iface,
+            samplers=("noise_tex", "pos_tex")),
     }
     return {name: gpu.shader.create_from_info(info)
             for name, info in infos.items()}
