@@ -328,7 +328,7 @@ def test_all_surface_attributes_account_for_gpu_gathers_and_one_count_readback()
 
 
 def _profile_contract_case(*, whitewater_counts, whitewater_keys,
-                           device_readbacks, numpy_entrypoints):
+                           device_readbacks, numpy_entrypoints, backend="sparse"):
     frames = [
         {"solver_frame": index + 1, "whitewater": count}
         for index, count in enumerate(whitewater_counts)
@@ -374,6 +374,7 @@ def _profile_contract_case(*, whitewater_counts, whitewater_keys,
         },
         "config": {
             "live_surface_publish_cadence": 2,
+            "surface_mesh_backend": backend,
             "enabled_whitewater_attributes": list(whitewater_keys),
             "whitewater_output_active": True,
         },
@@ -418,7 +419,7 @@ def test_profile_contract_accounts_for_empty_whitewater_count_readbacks():
         whitewater_counts=[0, 0, 0, 0, 0, 0],
         whitewater_keys=["type"],
         device_readbacks=4,
-        numpy_entrypoints=30,
+        numpy_entrypoints=46,
     )
 
     assert checks["surface readback entrypoints cadence-bounded"]["ok"] is True
@@ -431,12 +432,23 @@ def test_profile_contract_derives_nonempty_whitewater_reads_from_enabled_keys():
         whitewater_counts=[0, 2, 2, 0, 3, 3],
         whitewater_keys=["velocity", "speed", "age", "type"],
         device_readbacks=20,
-        numpy_entrypoints=46,
+        numpy_entrypoints=62,
     )
 
     assert checks["surface readback entrypoints cadence-bounded"]["ok"] is True
     assert checks["surface attribute device readbacks exactly bounded"]["ok"] is True
     assert checks["HostFrame reports the same bounded device readbacks"]["ok"] is True
+
+
+@pytest.mark.parametrize(("backend", "expected"), [("sparse", 46), ("dense", 22), ("nets", 22)])
+def test_each_mesh_backend_still_rejects_an_extra_readback(backend, expected):
+    case = dict(whitewater_counts=[0] * 6, whitewater_keys=["type"], device_readbacks=4,
+                backend=backend)
+    exact = _profile_contract_case(**case, numpy_entrypoints=expected)
+    excessive = _profile_contract_case(**case, numpy_entrypoints=expected + 1)
+    check = "surface readback entrypoints cadence-bounded"
+    assert exact[check]["ok"]
+    assert not excessive[check]["ok"]
 
 
 class _FakeForeachCollection:
@@ -869,7 +881,10 @@ def test_profile_report_uses_authoritative_domain_settings(monkeypatch):
         surface_enabled=True,
     )
     scene = SimpleNamespace(name="Scene", objects=[])
-    solver = SimpleNamespace(device="cuda:0", frame=1)
+    solver = SimpleNamespace(
+        device="cuda:0", frame=1,
+        surface=SimpleNamespace(render_extractor=SimpleNamespace(backend="sparse")),
+    )
     sess = SimpleNamespace(solver=solver, frame_stats=[])
     reset_sess = SimpleNamespace(solver=SimpleNamespace(frame=0))
     scene_bridge = SimpleNamespace(

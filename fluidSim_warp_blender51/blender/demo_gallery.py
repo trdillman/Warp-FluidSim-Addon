@@ -10,6 +10,7 @@ work and initial empty scenes.
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
@@ -237,6 +238,24 @@ def available_demo_ids() -> tuple[str, ...]:
     return tuple(d for d in DEMO_CATALOG if resolve_demo_blend_path(d) is not None)
 
 
+# The sidebar polls the gallery on every redraw, which during playback is every frame;
+# each check stats up to three paths per demo. Demo files do not come and go while
+# a timeline plays, so the answer is reused for a moment.
+_AVAILABILITY_TTL_S = 2.0
+_availability_cache: dict[str, Any] = {"key": None, "at": 0.0, "value": False}
+
+
+def _any_demo_available() -> bool:
+    key = (available_demo_ids, DEMO_SEARCH_DIRS)
+    now = time.monotonic()
+    cache = _availability_cache
+    if cache["key"] == key and now - cache["at"] < _AVAILABILITY_TTL_S:
+        return cache["value"]
+    value = bool(available_demo_ids())
+    cache.update(key=key, at=now, value=value)
+    return value
+
+
 def demo_tooltip(demo_id: str) -> str:
     """Hover text for a demo's load button: what it shows and what loading does."""
     meta = DEMO_CATALOG.get(demo_id)
@@ -454,7 +473,7 @@ class FLUIDSIM_PT_demo_gallery(FluidSimView3DPanel, _Panel):
         scene = getattr(context, "scene", None)
         if scene is None or getattr(scene, "fluidsim", None) is None:
             return False
-        return bool(available_demo_ids())
+        return _any_demo_available()
 
     def draw(self, context):
         layout = self.layout

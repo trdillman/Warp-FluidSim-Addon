@@ -31,7 +31,8 @@ from ..sim.whitewater_types import (
     partition_type_indices,
     validate_type_values,
 )
-from .scene_access import active_domain_object, active_domain_settings
+from .evaluated_geometry import builtin_array
+from .scene_access import active_domain_object, active_domain_settings, scene_identity
 
 SURFACE_NAME = "FluidSim Surface"
 PARTICLES_NAME = "FluidSim Particles"
@@ -439,6 +440,8 @@ def _ensure_object(scene, name, data_factory, expected_type):
     if obj is None:
         obj = _new_blender_id(bpy.data.objects.new, name, data_factory())
         obj[OUTPUT_TAG] = name
+        if expected_type == "POINTCLOUD":
+            obj[POINT_COUNT_TAG] = 0
         _link_relation(_output_collection(scene).objects, obj)
     return obj
 
@@ -694,18 +697,30 @@ def _swap_mesh(obj, verts, tris, colors=None, attributes=None):
         raise ValueError("surface triangle index is outside the vertex range")
     if nv:
         mesh.vertices.add(nv)
-        mesh.vertices.foreach_set("co", verts.ravel())
+        positions = builtin_array(mesh, "position", nv)
+        if positions is None:
+            mesh.vertices.foreach_set("co", verts.ravel())
+        else:
+            positions.foreach_set("vector", verts.ravel())
     if nt:
         mesh.loops.add(nt * 3)
-        mesh.loops.foreach_set(
-            "vertex_index", _rna_int_buffer(tris.ravel(), unsigned=True))
+        corners = builtin_array(mesh, ".corner_vert", nt * 3)
+        if corners is None:
+            mesh.loops.foreach_set(
+                "vertex_index", _rna_int_buffer(tris.ravel(), unsigned=True))
+        else:
+            # A C int buffer is copied as a block; per-loop vertex_index is not.
+            corners.foreach_set(
+                "value", np.ascontiguousarray(tris, dtype=np.intc).ravel())
         mesh.polygons.add(nt)
         mesh.polygons.foreach_set(
             "loop_start", _rna_int_buffer(
                 np.arange(0, nt * 3, 3, dtype=np.int32), unsigned=True))
-        mesh.polygons.foreach_set(
-            "loop_total", _rna_int_buffer(
-                np.full(nt, 3, dtype=np.int32), unsigned=True))
+        if corners is None:
+            # Real meshes derive loop_total from the loop_start offsets.
+            mesh.polygons.foreach_set(
+                "loop_total", _rna_int_buffer(
+                    np.full(nt, 3, dtype=np.int32), unsigned=True))
         mesh.shade_smooth()
     if nv:
         _write_mesh_colors(mesh, tris, colors)
@@ -958,16 +973,20 @@ def _swap_points(
     obj[POINT_COUNT_TAG] = n
     pc.update_tag()
     if realloc:
-        mats = [material for material in getattr(previous, "materials", ())]
-        _replace_datablock(obj, pc)
-        for material in mats:
-            obj.data.materials.append(material)
-        if previous is not None and previous.users == 0:
-            if isinstance(previous, bpy.types.Mesh):
-                _remove_blender_id(bpy.data.meshes, previous)
-            elif (hasattr(bpy.data, "pointclouds")
-                  and isinstance(previous, bpy.types.PointCloud)):
-                _remove_blender_id(bpy.data.pointclouds, previous)
+        _install_point_datablock(obj, pc, previous)
+
+
+def _install_point_datablock(obj, cloud, previous):
+    mats = list(getattr(previous, "materials", ()))
+    _replace_datablock(obj, cloud)
+    for material in mats:
+        cloud.materials.append(material)
+    if previous is not None and previous.users == 0:
+        if isinstance(previous, bpy.types.Mesh):
+            _remove_blender_id(bpy.data.meshes, previous)
+        elif (hasattr(bpy.data, "pointclouds")
+              and isinstance(previous, bpy.types.PointCloud)):
+            _remove_blender_id(bpy.data.pointclouds, previous)
 
 
 def _swap_vertex_cloud(obj, positions, colors=None, attributes=None):
@@ -1118,6 +1137,10 @@ class PublicationPayload:
     viewport_surface: bool = False
     viewport_particles: bool = False
     retain_cache_geometry: bool = False
+    # Families whose Blender datablocks were left as they are this frame: the
+    # viewport hides them and the timeline is playing. They catch up when
+    # playback stops, a render starts or the file is saved.
+    deferred: frozenset = frozenset()
 
 
 @dataclass(frozen=True)
@@ -1350,8 +1373,13 @@ class _AdmittedAttributeInventory:
 
 
 @_cost_phase("live_adaptation")
-def prepare_live_payload(scene, host, publish_surface=True):
-    """Perform one live readback/adaptation stage from an acquired frame."""
+def prepare_live_payload(scene, host, publish_surface=True, *, defer_hidden=False):
+    """Perform one live readback/adaptation stage from an acquired frame.
+
+    With ``defer_hidden`` (timeline playing), render-only families that the
+    viewport is not showing are neither read back nor published; the payload
+    names them in ``deferred`` so publication leaves their datablocks alone.
+    """
     fs = scene.fluidsim
     solver = host.solver
     ds = _domain_settings(scene)
@@ -1360,7 +1388,8 @@ def prepare_live_payload(scene, host, publish_surface=True):
         scene, getattr(ds, "surface_enabled", False))
     inventory = _AdmittedAttributeInventory(ds, getattr(solver, "settings", None))
     step = _display_stride(fs)
-    positions = (host.positions_strided(step) if (fs.show_particles or viewport_particles or getattr(fs, "liquid_preview_enabled", False)) else
+    render_particles = fs.show_particles and not (defer_hidden and not viewport_particles)
+    positions = (host.positions_strided(step) if (render_particles or viewport_particles or getattr(fs, "liquid_preview_enabled", False)) else
                  np.zeros((0, 3), dtype=np.float32))
 
     ww_step = _whitewater_display_stride(fs)
@@ -1390,7 +1419,12 @@ def prepare_live_payload(scene, host, publish_surface=True):
         whitewater_attributes["type"] = host.whitewater_attribute(
             "type", stride=ww_step)
 
-    if publish_surface and (fs.show_surface or viewport_surface) and getattr(ds, "surface_enabled", False):
+    surface_deferred = bool(
+        defer_hidden and not viewport_surface and fs.show_surface
+        and getattr(ds, "surface_enabled", False))
+    if (publish_surface and not surface_deferred
+            and (fs.show_surface or viewport_surface)
+            and getattr(ds, "surface_enabled", False)):
         verts, tris = host.surface_mesh
         surface_attributes = host.output_attributes(
             inventory, "surface", positions=verts)
@@ -1412,12 +1446,15 @@ def prepare_live_payload(scene, host, publish_surface=True):
     # Resolve the actual geometry first: an empty extracted surface can need
     # particles even when both authored render flags are off. Their attributes
     # must follow that viewport need, without enabling particle rendering.
+    particles_deferred = bool(
+        defer_hidden and not viewport_particles and fs.show_particles)
+    publish_particles = (fs.show_particles or viewport_particles) and not particles_deferred
     particle_attributes = (
         host.output_attributes(inventory, "particles", stride=step)
-        if fs.show_particles or viewport_particles else {})
+        if publish_particles else {})
     particle_key = _canonical_attribute_key(fs.particle_attribute_mode)
     particle_values = None
-    if ((fs.show_particles or viewport_particles)
+    if (publish_particles
             and (particle_key is None
                  or particle_key not in particle_attributes)):
         particle_values = _particle_values(
@@ -1449,6 +1486,10 @@ def prepare_live_payload(scene, host, publish_surface=True):
         whitewater_radius=policies[WHITEWATER_NAME].radius,
         whitewater=np.asarray(whitewater, dtype=np.float32),
         whitewater_attributes=whitewater_attributes,
+        deferred=frozenset(
+            name for name, held in ((SURFACE_NAME, surface_deferred),
+                                    (PARTICLES_NAME, particles_deferred))
+            if held),
     )
 
 
@@ -1635,8 +1676,17 @@ def _prepare_family(scene, policy, materials, ds):
         obj = _ensure_object(scene, policy.name,
             lambda: _new_blender_id(bpy.data.meshes.new, policy.name), "MESH")
     else:
-        obj = _ensure_point_object(scene, policy.name,
-            enabled_attribute_keys(ds, policy.family))
+        keys = enabled_attribute_keys(ds, policy.family)
+        obj = _ensure_point_object(scene, policy.name, keys)
+        if getattr(obj, "type", None) == "POINTCLOUD" and obj.get(POINT_COUNT_TAG) == 0:
+            previous = obj.data
+            if _point_replacement_reason(previous, 0, False, keys) == "schema":
+                # Guided setup may have created the empty shell before the user chose
+                # attributes. Install the admitted schema before the first live frame.
+                cloud = _new_prewarmed_pointcloud(obj.name, keys)
+                _install_point_datablock(obj, cloud, previous)
+                _STRUCTURAL_REPLACEMENTS["schema"] += 1
+                _record_cost("structural_replacements")
     _ensure_material(getattr(materials, policy.material), scene, obj)
     return obj
 
@@ -1752,13 +1802,16 @@ def publish_payload(scene, payload, *, preserve_preview_points=False):
     """
     _require_bpy()
     policies = {p.name: p for p in output_family_policy(scene, payload=payload)}
+    deferred = getattr(payload, "deferred", frozenset())
     materials = None
     if (payload.retain_cache_geometry or payload.surface_visible or payload.viewport_surface
             or payload.particles_visible or payload.viewport_particles
             or payload.whitewater_visible):
         from . import materials
 
-    if policies[SURFACE_NAME].visible or payload.viewport_surface or payload.retain_cache_geometry:
+    if SURFACE_NAME in deferred:
+        pass
+    elif policies[SURFACE_NAME].visible or payload.viewport_surface or payload.retain_cache_geometry:
         if payload.publish_surface:
             values = _selected_attribute_values(
                 payload.surface_attributes, payload.surface_attribute_mode)
@@ -1781,7 +1834,9 @@ def publish_payload(scene, payload, *, preserve_preview_points=False):
             )
 
     particle_output = None
-    if policies[PARTICLES_NAME].visible or payload.viewport_particles or payload.retain_cache_geometry:
+    if PARTICLES_NAME in deferred:
+        pass
+    elif policies[PARTICLES_NAME].visible or payload.viewport_particles or payload.retain_cache_geometry:
         values = _selected_attribute_values(
             payload.particle_attributes, payload.particle_attribute_mode)
         colors = _values_to_colors(values) if values is not None else None
@@ -1912,12 +1967,79 @@ def configure_cycles_points(scene):
         # Cycles renders point clouds natively; no additional mutation needed.
 
 
-def update_outputs(scene, sess, *, force_surface=False):
-    """Write current solver outputs into Blender datablocks."""
+# Output families that still need a successful publication for each scene.
+_DEFERRED_OUTPUTS: dict[int, set[str]] = {}
+
+
+def clear_deferred_outputs(scene=None):
+    if scene is None:
+        _DEFERRED_OUTPUTS.clear()
+    else:
+        _DEFERRED_OUTPUTS.pop(scene_identity(scene), None)
+
+
+def _live_deferral_active(scene) -> bool:
+    """Timeline playing and no render job: hidden outputs can wait."""
+    try:
+        if bpy.app.is_job_running("RENDER"):
+            return False
+    except (AttributeError, TypeError, RuntimeError):
+        return False
+    from .ui_common import scene_animation_playing
+    return scene_animation_playing(scene)
+
+
+def has_deferred_outputs(scene) -> bool:
+    return scene_identity(scene) in _DEFERRED_OUTPUTS
+
+
+def invalidate_deferred_outputs(scene):
+    """Remove stale geometry without reading a solver that can no longer publish."""
+    key = scene_identity(scene)
+    pending = _DEFERRED_OUTPUTS.get(key)
+    if not pending:
+        return
+    for name in tuple(pending):
+        if name == SURFACE_NAME:
+            obj = output_object(scene, name, ensure=False)
+            if obj is not None and obj.type == "MESH" and len(obj.data.vertices):
+                _swap_mesh(obj, np.zeros((0, 3), dtype=np.float32),
+                           np.zeros((0, 3), dtype=np.int32))
+        else:
+            _clear_points(scene, name, ensure=False)
+        pending.remove(name)
+    clear_deferred_outputs(scene)
+
+
+def catch_up_deferred_outputs(scene, sess):
+    """Publish the outputs skipped during playback, once, at full fidelity."""
+    if not has_deferred_outputs(scene):
+        return None
+    fs = getattr(scene, "fluidsim", None)
+    if fs is None:
+        clear_deferred_outputs(scene)
+        return None
+    if getattr(fs, "cache_playback_enabled", False):
+        return None
+    if not sess.active or not sess.owns_scene(scene):
+        invalidate_deferred_outputs(scene)
+        return None
+    return update_outputs(scene, sess, force_surface=True, defer_hidden=False)
+
+
+def update_outputs(scene, sess, *, force_surface=False, defer_hidden=None):
+    """Write current solver outputs into Blender datablocks.
+
+    ``defer_hidden=None`` defers hidden render-only outputs while the timeline
+    plays (see ``prepare_live_payload``); ``False`` publishes everything.
+    """
     _require_bpy()
     if not sess.active:
         return
-    fs = scene.fluidsim
+    if defer_hidden is None:
+        defer_hidden = _live_deferral_active(scene)
+    key = scene_identity(scene)
+    pending = _DEFERRED_OUTPUTS.get(key, set())
     ds = _domain_settings(scene)
     surface = output_object(scene, SURFACE_NAME)
     has_surface = (surface is not None and surface.type == "MESH" and
@@ -1930,13 +2052,21 @@ def update_outputs(scene, sess, *, force_surface=False):
         from ..sim.frame_output import HostFrame
         host = HostFrame(solver)
     publish_surface = (
-        force_surface or not has_surface or
+        force_surface or not has_surface or SURFACE_NAME in pending or
         host.should_publish_surface(
             getattr(ds, "live_surface_publish_cadence", 1))
     )
     payload = prepare_live_payload(
-        scene, host, publish_surface=publish_surface)
+        scene, host, publish_surface=publish_surface,
+        defer_hidden=defer_hidden)
+    deferred = set(getattr(payload, "deferred", ()))
+    if deferred:
+        _DEFERRED_OUTPUTS[key] = pending | deferred
     publication = publish_payload(scene, payload)
+    if deferred:
+        _DEFERRED_OUTPUTS[key] = deferred
+    else:
+        clear_deferred_outputs(scene)
     from . import rigid_publication
 
     rigid_publication.publish_live(scene, sess)
@@ -1948,14 +2078,15 @@ def update_outputs_from_cache_frame(scene, frame_data):
     _require_bpy()
     publication = publish_payload(scene, prepare_cache_payload(scene, frame_data),
                                   preserve_preview_points=True)
+    clear_deferred_outputs(scene)
     from . import rigid_publication
 
     rigid_publication.publish_cache_frame(scene, frame_data)
     return publication
 
 
-def _clear_points(scene, name):
-    obj = output_object(scene, name)
+def _clear_points(scene, name, *, ensure=True):
+    obj = output_object(scene, name) if ensure else output_object(scene, name, ensure=False)
     if obj is None:
         return
     if obj.type == "POINTCLOUD" and live_point_count(obj):
@@ -1999,3 +2130,4 @@ def remove_outputs(scene=None):
     for obj in objects:
         if obj is not None:
             _remove_output_object(obj)
+    clear_deferred_outputs(scene)
