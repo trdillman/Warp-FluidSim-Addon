@@ -617,6 +617,133 @@ def test_build_runs_all_gates_and_emits_checksums(tmp_path: Path):
     ).read_text()
 
 
+def _runtime_site(root: Path, short: str, marker: str) -> Path:
+    site = root / f"warp-{short}"
+    (site / "warp").mkdir(parents=True)
+    (site / "warp" / "__init__.py").write_text(marker, encoding="utf-8")
+    return site
+
+
+def _write_runtime_manifest(root: Path, versions: dict) -> None:
+    (root / "manifest.json").write_text(
+        json.dumps({"versions": versions}), encoding="utf-8")
+
+
+def test_smoke_copies_a_runtime_only_when_it_matches_the_locked_host_wheel(
+        tmp_path: Path, monkeypatch):
+    from tools.runtime import warp_runtime
+
+    payload = b"locked-host-wheel"
+    digest = hashlib.sha256(payload).hexdigest()
+    wheel_name = LINUX_WHEEL
+    root = tmp_path / "runtime"
+    site = _runtime_site(root, "1.19", "LOCKED_SITE = True\n")
+    wheel_file = root / "wheels" / wheel_name
+    wheel_file.parent.mkdir(parents=True)
+    wheel_file.write_bytes(payload)
+    _write_runtime_manifest(root, {
+        "1.19": {"version": "1.19.0", "wheel": wheel_name, "wheel_sha256": digest},
+    })
+    monkeypatch.setenv(warp_runtime.DIR_ENV, str(root))
+    monkeypatch.setattr(
+        build_extension, "_host_locked_wheel",
+        lambda: (wheel_name, {"sha256": digest, "platform": "linux-x64"}))
+    fetched: list[str] = []
+    monkeypatch.setattr(
+        build_extension, "_fetch_host_wheel",
+        lambda platform: fetched.append(platform))
+
+    target = tmp_path / "profile" / "extensions" / ".user" / "ext" / ".local"
+    build_extension._provision_smoke_warp(target)
+
+    assert fetched == []
+    assert (target / "warp" / "__init__.py").read_text(encoding="utf-8") == "LOCKED_SITE = True\n"
+    assert site.is_dir()
+    # A site-only runtime is still a normal local runtime.
+    assert warp_runtime.resolve("1.19").site == site.resolve()
+
+
+def test_smoke_keeps_the_checksummed_wheel_for_a_site_only_runtime(
+        tmp_path: Path, monkeypatch):
+    from tools.runtime import warp_runtime
+
+    root = tmp_path / "runtime"
+    _runtime_site(root, "1.19", "LOCAL_REBUILD = True\n")
+    _write_runtime_manifest(root, {
+        "1.19": {"version": "1.19.0", "wheel": None, "wheel_sha256": None},
+    })
+    monkeypatch.setenv(warp_runtime.DIR_ENV, str(root))
+    wheel_name = LINUX_WHEEL
+    digest = "a" * 64
+    monkeypatch.setattr(
+        build_extension, "_host_locked_wheel",
+        lambda: (wheel_name, {"sha256": digest, "platform": "linux-x64"}))
+    wheel = tmp_path / "locked.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("warp/__init__.py", "FROM_LOCK = True\n")
+    fetched: list[str] = []
+
+    def fake_fetch(platform: str) -> list[Path]:
+        fetched.append(platform)
+        return [wheel]
+
+    monkeypatch.setattr(build_extension, "_fetch_host_wheel", fake_fetch)
+    target = tmp_path / "smoke" / ".local"
+    build_extension._provision_smoke_warp(target)
+
+    assert fetched == ["linux-x64"]
+    assert (target / "warp" / "__init__.py").read_text(encoding="utf-8") == "FROM_LOCK = True\n"
+    # The rebuilt copy is untouched and still resolves for local tests.
+    assert warp_runtime.resolve("1.19").full_version == "1.19.0"
+    assert "LOCAL_REBUILD" in (root / "warp-1.19" / "warp" / "__init__.py").read_text(
+        encoding="utf-8")
+
+
+def test_smoke_rejects_a_runtime_whose_wheel_bytes_do_not_match_the_lock(
+        tmp_path: Path, monkeypatch):
+    from tools.runtime import warp_runtime
+
+    root = tmp_path / "runtime"
+    _runtime_site(root, "1.19", "TAMPERED = True\n")
+    wheel_name = LINUX_WHEEL
+    claimed = "b" * 64
+    wheel_file = root / "wheels" / wheel_name
+    wheel_file.parent.mkdir(parents=True)
+    wheel_file.write_bytes(b"not-the-locked-bytes")
+    _write_runtime_manifest(root, {
+        "1.19": {"version": "1.19.0", "wheel": wheel_name, "wheel_sha256": claimed},
+    })
+    monkeypatch.setenv(warp_runtime.DIR_ENV, str(root))
+    monkeypatch.setattr(
+        build_extension, "_host_locked_wheel",
+        lambda: (wheel_name, {"sha256": claimed, "platform": "linux-x64"}))
+    wheel = tmp_path / "locked.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("warp/__init__.py", "FROM_LOCK = True\n")
+    monkeypatch.setattr(build_extension, "_fetch_host_wheel", lambda _platform: [wheel])
+
+    target = tmp_path / "smoke" / ".local"
+    build_extension._provision_smoke_warp(target)
+
+    assert (target / "warp" / "__init__.py").read_text(encoding="utf-8") == "FROM_LOCK = True\n"
+
+
+def test_host_locked_wheel_is_the_platform_entry(monkeypatch):
+    import sys
+
+    sys.path.insert(0, str(build_extension.TOOL_ROOT))
+    try:
+        import fetch_warp_wheels
+    finally:
+        sys.path.pop(0)
+    # The helper imports this top-level module, the same object smoke uses.
+    monkeypatch.setattr(fetch_warp_wheels, "host_platform", lambda: "windows-x64")
+    name, meta = build_extension._host_locked_wheel()
+    assert name == WINDOWS_WHEEL
+    assert meta["platform"] == "windows-x64"
+    assert len(meta["sha256"]) == 64
+
+
 def test_installed_smoke_runs_like_an_artist_launch_and_uninstalls(tmp_path: Path, monkeypatch):
     artist_site = tmp_path / "artist-python"
     artist_site.mkdir()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import os
 import sys
 import types
 from dataclasses import replace
@@ -175,6 +176,59 @@ def _refusal(required=9398, capacity=8192, substep=0):
     error = TopologyCapacityError(required, capacity)
     error.substep_index = substep
     return error
+
+
+def test_growth_builds_the_replacement_with_the_scene_mesh_backend(rig, monkeypatch):
+    """A cleared process variable must not change the mesh the scene asked for.
+
+    Initialize leaves ``FLUIDSIM_SURFACE_BACKEND`` set, and loading another
+    demo clears it without releasing a solver owned by a different scene.
+    Leaf growth then allocates a new solver, which reads that variable once,
+    in its surface extractor.
+    """
+    from fluidSim_warp_blender51.blender import surface_backend
+
+    env = surface_backend.ENV_VAR
+    monkeypatch.delenv(env, raising=False)
+    monkeypatch.setattr(surface_backend, "_set_by_addon", False)
+    monkeypatch.setattr(surface_backend, "_previous", None)
+    scene = {surface_backend.SCENE_KEY: "nets"}
+    seen = {}
+    prepare = rig.owner._prepare_solver_replacement
+
+    def wrapped(*args, **kwargs):
+        seen["env"] = os.environ.get(env)
+        return prepare(*args, **kwargs)
+
+    monkeypatch.setattr(rig.owner, "_prepare_solver_replacement", wrapped)
+
+    result = rig.owner.grow_leaf_capacity(scene, _refusal())
+
+    assert result.grew
+    assert seen["env"] == "nets"
+    assert os.environ[env] == "nets"
+
+
+def test_a_failed_growth_puts_the_previous_mesh_backend_back(rig, monkeypatch):
+    from fluidSim_warp_blender51.blender import surface_backend
+
+    env = surface_backend.ENV_VAR
+    monkeypatch.delenv(env, raising=False)
+    monkeypatch.setattr(surface_backend, "_set_by_addon", False)
+    monkeypatch.setattr(surface_backend, "_previous", None)
+    surface_backend.apply("nets")
+    scene = {surface_backend.SCENE_KEY: "dense"}
+
+    def fail(*_args, **_kwargs):
+        raise MemoryError("CUDA out of memory")
+
+    monkeypatch.setattr(rig.owner, "_prepare_solver_replacement", fail)
+
+    result = rig.owner.grow_leaf_capacity(scene, _refusal())
+
+    assert result.status == "FAILED"
+    assert os.environ[env] == "nets"
+    assert rig.session.solver is rig.solver and rig.solver.released is False
 
 
 def test_growth_replaces_the_solver_with_the_same_state(rig):

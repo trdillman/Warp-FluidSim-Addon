@@ -292,14 +292,20 @@ def _env():
     env = _blender_process_environment(os.environ, profile_dir=profile, allow_source_imports=True)
     for key in ('BLENDER_USER_RESOURCES', 'PYTHONHOME', 'PYTHONSTARTUP'):
         env.pop(key, None)
-    # With no import path of the caller's own, this machine's reusable runtime
-    # supplies the certified Warp (never 1.20 here).
+    # Pin the certified runtime whenever this machine has one. Pytest activates
+    # that selection; leaving it unset when the caller already set PYTHONPATH
+    # makes the default 1.20 runtime win while certification still accepts the
+    # caller's 1.19. The caller's import path is kept. With none, the certified
+    # copy supplies it.
     from tools.runtime import warp_runtime
-    if not env.get("PYTHONPATH") and (
-            env.get(warp_runtime.DIR_ENV) or warp_runtime.runtime_root(env).is_dir()):
-        runtime = warp_runtime.resolve(_version_constant("CERTIFIED_WARP_VERSION"), env)
-        env["PYTHONPATH"] = str(runtime.site)
-        env[warp_runtime.VERSION_ENV] = runtime.version
+    certified = _version_constant("CERTIFIED_WARP_VERSION")
+    has_runtime = bool(
+        env.get(warp_runtime.DIR_ENV) or warp_runtime.runtime_root(env).is_dir())
+    if has_runtime:
+        env[warp_runtime.VERSION_ENV] = warp_runtime.selected_version(certified)
+        if not env.get("PYTHONPATH"):
+            runtime = warp_runtime.resolve(certified, env)
+            env["PYTHONPATH"] = str(runtime.site)
     extra = env.get("PYTEST_PATH", DEFAULT_PYTEST_PATH)
     if extra:
         existing = env.get("PYTHONPATH", "")
