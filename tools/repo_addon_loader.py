@@ -48,7 +48,7 @@ def _ensure_warp_available(repo_root: str) -> None:
                         pass
 
 
-def enable_repo_addon(repo_root, *, default_set=True, persistent=True):
+def enable_repo_addon(repo_root, *, default_set=True, persistent=True, prepare_warp=True):
     """Enable the add-on from repo_root, never from Blender's installed copy."""
     repo_root = os.path.abspath(repo_root)
     addon_root = os.path.join(repo_root, ADDON_NAME)
@@ -56,7 +56,8 @@ def enable_repo_addon(repo_root, *, default_set=True, persistent=True):
     if repo_root not in sys.path:
         sys.path.insert(0, repo_root)
 
-    _ensure_warp_available(repo_root)
+    if prepare_warp:
+        _ensure_warp_available(repo_root)
 
     import addon_utils
 
