@@ -62,7 +62,7 @@ def main(report_path=None):
     blocker = NoWarp()
     sys.meta_path.insert(0, blocker)
     from tools.repo_addon_loader import enable_repo_addon
-    addon = enable_repo_addon(ROOT, default_set=False, persistent=False)
+    addon = enable_repo_addon(ROOT, default_set=False, persistent=False, prepare_warp=False)
     from fluidSim_warp_blender51.blender import cache_identity, playback
     from fluidSim_warp_blender51.blender import output_publication as output
     from fluidSim_warp_blender51.blender.menus import create_domain_object

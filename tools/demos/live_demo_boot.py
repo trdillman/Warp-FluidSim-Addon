@@ -173,8 +173,10 @@ def read_runtime_facts():
         bridge = sys.modules[f"{status.get('addon_module')}.blender.scene_bridge"]
         status["surface_backend"] = bridge.session().solver.surface.render_extractor.backend
         status["warp_kernel_cache"] = str(sys.modules["warp"].config.kernel_cache_dir)
-    except Exception:  # noqa: BLE001, S110 - diagnostics only; never stop the demo
-        pass
+    except (AttributeError, KeyError) as exc:
+        status["runtime_facts_error"] = repr(exc)
+    else:
+        status.pop("runtime_facts_error", None)
 
 
 def heartbeat():
@@ -214,11 +216,12 @@ def tick():
                     raise RuntimeError("no 3D Viewport appeared")
                 return 1.0
             prepare(*found)
+            state["playing_since"] = time.time()
             write()
             return 2.0
         heartbeat()
         limit = CONFIG.get("quit_after_s")
-        if limit and time.time() - state.setdefault("playing_since", time.time()) >= limit:
+        if limit and time.time() - state["playing_since"] >= limit:
             print("FLUIDSIM-LIVE-DEMO closing Blender as asked", flush=True)
             bpy.ops.wm.quit_blender()
             return None
