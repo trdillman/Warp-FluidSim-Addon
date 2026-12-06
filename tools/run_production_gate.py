@@ -302,9 +302,14 @@ def _env():
     has_runtime = bool(
         env.get(warp_runtime.DIR_ENV) or warp_runtime.runtime_root(env).is_dir())
     if has_runtime:
-        env[warp_runtime.VERSION_ENV] = warp_runtime.selected_version(certified)
-        if not env.get("PYTHONPATH"):
+        try:
             runtime = warp_runtime.resolve(certified, env)
+        except warp_runtime.WarpRuntimeError as error:
+            # The pytest fixtures activate a configured shared runtime even when
+            # PYTHONPATH is set. Reject an incomplete installation at admission.
+            raise SystemExit(f"The production gate requires a complete certified shared runtime. {error}") from None
+        env[warp_runtime.VERSION_ENV] = runtime.version
+        if not env.get("PYTHONPATH"):
             env["PYTHONPATH"] = str(runtime.site)
     extra = env.get("PYTEST_PATH", DEFAULT_PYTEST_PATH)
     if extra:
