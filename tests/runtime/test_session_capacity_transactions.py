@@ -7,6 +7,7 @@ import sys
 import types
 from dataclasses import dataclass
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from settings_doubles import split_settings
@@ -31,6 +32,7 @@ def _bridge(monkeypatch):
         "fluidSim_warp_blender51.blender.output_publication")
     output_publication.update_outputs = lambda *_args, **_kwargs: None
     output_publication.ensure_outputs = lambda *_args, **_kwargs: None
+    output_publication.clear_deferred_outputs = Mock()
     monkeypatch.setitem(sys.modules, "bpy", bpy)
     monkeypatch.setitem(sys.modules, "mathutils", mathutils)
     monkeypatch.setitem(
@@ -454,8 +456,9 @@ def test_capacity_plan_owner_signature_and_release_load_invalidation(monkeypatch
 
     global_session = bridge.session()
     global_session.set_capacity_plan(first, plan, memory_bypassed=True)
-    from fluidSim_warp_blender51.blender import pending_settings
+    from fluidSim_warp_blender51.blender import output_publication, pending_settings
     pending_settings._on_load_pre("")
+    output_publication.clear_deferred_outputs.assert_called_once_with()
     assert global_session.capacity_plan is None
     assert global_session.capacity_plan_scene_identity is None
     assert global_session.capacity_plan_operation is None
