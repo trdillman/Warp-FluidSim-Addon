@@ -300,7 +300,10 @@ def test_frame_change_cache_playback_uses_cached_snapshot_without_solver_step(mo
     fake_viewport.update_outputs_from_cache_frame = (
         lambda scene_arg, data: calls.append((scene_arg.frame_current, int(data["frame"])))
     )
+    from fluidSim_warp_blender51.io.cache import INPUT_IDENTITY_SCHEMA_VERSION
+
     fake_cache = types.ModuleType("fluidSim_warp_blender51.io.cache")
+    fake_cache.INPUT_IDENTITY_SCHEMA_VERSION = INPUT_IDENTITY_SCHEMA_VERSION
     fake_cache.read_frame = lambda base, frame: {
         "frame": np.array(frame, dtype=np.int32),
         "positions": np.zeros((2, 3), dtype=np.float32),

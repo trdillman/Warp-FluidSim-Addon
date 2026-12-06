@@ -31,6 +31,7 @@ from ..sim.whitewater_types import (
     partition_type_indices,
     validate_type_values,
 )
+from .evaluated_geometry import builtin_array
 from .scene_access import active_domain_object, active_domain_settings
 
 SURFACE_NAME = "FluidSim Surface"
@@ -694,18 +695,30 @@ def _swap_mesh(obj, verts, tris, colors=None, attributes=None):
         raise ValueError("surface triangle index is outside the vertex range")
     if nv:
         mesh.vertices.add(nv)
-        mesh.vertices.foreach_set("co", verts.ravel())
+        positions = builtin_array(mesh, "position", nv)
+        if positions is None:
+            mesh.vertices.foreach_set("co", verts.ravel())
+        else:
+            positions.foreach_set("vector", verts.ravel())
     if nt:
         mesh.loops.add(nt * 3)
-        mesh.loops.foreach_set(
-            "vertex_index", _rna_int_buffer(tris.ravel(), unsigned=True))
+        corners = builtin_array(mesh, ".corner_vert", nt * 3)
+        if corners is None:
+            mesh.loops.foreach_set(
+                "vertex_index", _rna_int_buffer(tris.ravel(), unsigned=True))
+        else:
+            # A C int buffer is copied as a block; per-loop vertex_index is not.
+            corners.foreach_set(
+                "value", np.ascontiguousarray(tris, dtype=np.intc).ravel())
         mesh.polygons.add(nt)
         mesh.polygons.foreach_set(
             "loop_start", _rna_int_buffer(
                 np.arange(0, nt * 3, 3, dtype=np.int32), unsigned=True))
-        mesh.polygons.foreach_set(
-            "loop_total", _rna_int_buffer(
-                np.full(nt, 3, dtype=np.int32), unsigned=True))
+        if corners is None:
+            # Real meshes derive loop_total from the loop_start offsets.
+            mesh.polygons.foreach_set(
+                "loop_total", _rna_int_buffer(
+                    np.full(nt, 3, dtype=np.int32), unsigned=True))
         mesh.shade_smooth()
     if nv:
         _write_mesh_colors(mesh, tris, colors)
@@ -1118,6 +1131,14 @@ class PublicationPayload:
     viewport_surface: bool = False
     viewport_particles: bool = False
     retain_cache_geometry: bool = False
+    # Families whose Blender datablocks were left as they are this frame: the
+    # viewport hides them and the timeline is playing. They catch up when
+    # playback stops, a render starts or the file is saved.
+    deferred: frozenset = frozenset()
+    # Liquid Preview only: an owned device snapshot of the particles (see
+    # ``sim.frame_output.DevicePoints``) used instead of a host readback when
+    # nothing else needs the positions on the CPU.
+    device_particles: object = None
 
 
 @dataclass(frozen=True)
@@ -1140,10 +1161,21 @@ class PublishedPoints:
     whitewater_radius: float
     output_owner_key: tuple[int | None, str] | None = None
     particle_data_key: int | None = None
+    # Device-resident particles (``DevicePoints``) when the preview draws
+    # straight from GPU memory; ``positions`` is then empty.
+    device_positions: object = None
 
     @property
     def particle_count(self) -> int:
+        if self.device_positions is not None:
+            return int(self.device_positions.count)
         return int(len(self.positions))
+
+    def host_positions(self) -> np.ndarray:
+        """Positions on the host, read back from the device only if needed."""
+        if self.device_positions is not None:
+            return self.device_positions.numpy()
+        return self.positions
 
     @property
     def whitewater_count(self) -> int:
@@ -1184,9 +1216,13 @@ def _record_published_points(
     """Remember the published point arrays for draw layers (no copy)."""
     global _LATEST_PUBLISHED_POINTS
     positions, particle_radius = _EMPTY_POINTS, 0.0
+    device_positions = None
     if (payload.particles_visible or preserve_preview_points
             or getattr(getattr(scene, "fluidsim", None), "liquid_preview_enabled", False)):
-        positions = _read_only_view(payload.particles, np.float32)
+        device_positions = getattr(payload, "device_particles", None)
+        if device_positions is None or len(payload.particles):
+            device_positions = None
+            positions = _read_only_view(payload.particles, np.float32)
         particle_radius = float(payload.particle_radius)
     whitewater, whitewater_radius, types = _EMPTY_POINTS, 0.0, None
     if payload.whitewater_visible:
@@ -1208,6 +1244,7 @@ def _record_published_points(
         whitewater_radius=whitewater_radius,
         output_owner_key=_preview_output_owner_key(scene),
         particle_data_key=_point_output_data_key(particle_output),
+        device_positions=device_positions,
     )
     return _LATEST_PUBLISHED_POINTS
 
@@ -1245,11 +1282,12 @@ def persist_preview_points_for_save(scene):
     from . import materials
     from .liquid_display import apply_viewport
 
+    positions = record.host_positions()
     obj = _ensure_point_object(scene, PARTICLES_NAME)
     if _supports_pointcloud():
-        _swap_points(obj, record.positions, record.particle_radius)
+        _swap_points(obj, positions, record.particle_radius)
     else:
-        _swap_vertex_cloud(obj, record.positions)
+        _swap_vertex_cloud(obj, positions)
     _ensure_material(materials.ensure_particle_material, scene, obj)
     _set_hidden(obj, True, viewport=False)
     apply_viewport(scene, deferred=False)
@@ -1350,8 +1388,13 @@ class _AdmittedAttributeInventory:
 
 
 @_cost_phase("live_adaptation")
-def prepare_live_payload(scene, host, publish_surface=True):
-    """Perform one live readback/adaptation stage from an acquired frame."""
+def prepare_live_payload(scene, host, publish_surface=True, *, defer_hidden=False):
+    """Perform one live readback/adaptation stage from an acquired frame.
+
+    With ``defer_hidden`` (timeline playing), render-only families that the
+    viewport is not showing are neither read back nor published; the payload
+    names them in ``deferred`` so publication leaves their datablocks alone.
+    """
     fs = scene.fluidsim
     solver = host.solver
     ds = _domain_settings(scene)
@@ -1360,7 +1403,15 @@ def prepare_live_payload(scene, host, publish_surface=True):
         scene, getattr(ds, "surface_enabled", False))
     inventory = _AdmittedAttributeInventory(ds, getattr(solver, "settings", None))
     step = _display_stride(fs)
-    positions = (host.positions_strided(step) if (fs.show_particles or viewport_particles or getattr(fs, "liquid_preview_enabled", False)) else
+    render_particles = fs.show_particles and not (defer_hidden and not viewport_particles)
+    preview = bool(getattr(fs, "liquid_preview_enabled", False))
+    device_particles = None
+    if preview and not (render_particles or viewport_particles):
+        # Only Liquid Preview needs the particles: keep them on the GPU.
+        device_particles = _preview_device_positions(host, step)
+    positions = (host.positions_strided(step)
+                 if (render_particles or viewport_particles
+                     or (preview and device_particles is None)) else
                  np.zeros((0, 3), dtype=np.float32))
 
     ww_step = _whitewater_display_stride(fs)
@@ -1390,7 +1441,12 @@ def prepare_live_payload(scene, host, publish_surface=True):
         whitewater_attributes["type"] = host.whitewater_attribute(
             "type", stride=ww_step)
 
-    if publish_surface and (fs.show_surface or viewport_surface) and getattr(ds, "surface_enabled", False):
+    surface_deferred = bool(
+        defer_hidden and not viewport_surface and fs.show_surface
+        and getattr(ds, "surface_enabled", False))
+    if (publish_surface and not surface_deferred
+            and (fs.show_surface or viewport_surface)
+            and getattr(ds, "surface_enabled", False)):
         verts, tris = host.surface_mesh
         surface_attributes = host.output_attributes(
             inventory, "surface", positions=verts)
@@ -1412,12 +1468,15 @@ def prepare_live_payload(scene, host, publish_surface=True):
     # Resolve the actual geometry first: an empty extracted surface can need
     # particles even when both authored render flags are off. Their attributes
     # must follow that viewport need, without enabling particle rendering.
+    particles_deferred = bool(
+        defer_hidden and not viewport_particles and fs.show_particles)
+    publish_particles = (fs.show_particles or viewport_particles) and not particles_deferred
     particle_attributes = (
         host.output_attributes(inventory, "particles", stride=step)
-        if fs.show_particles or viewport_particles else {})
+        if publish_particles else {})
     particle_key = _canonical_attribute_key(fs.particle_attribute_mode)
     particle_values = None
-    if ((fs.show_particles or viewport_particles)
+    if (publish_particles
             and (particle_key is None
                  or particle_key not in particle_attributes)):
         particle_values = _particle_values(
@@ -1449,7 +1508,31 @@ def prepare_live_payload(scene, host, publish_surface=True):
         whitewater_radius=policies[WHITEWATER_NAME].radius,
         whitewater=np.asarray(whitewater, dtype=np.float32),
         whitewater_attributes=whitewater_attributes,
+        deferred=frozenset(
+            name for name, held in ((SURFACE_NAME, surface_deferred),
+                                    (PARTICLES_NAME, particles_deferred))
+            if held),
+        device_particles=device_particles if not len(positions) else None,
     )
+
+
+def _preview_device_positions(host, step):
+    """Device snapshot for Liquid Preview's GPU path, or ``None`` (CPU path)."""
+    snapshot = getattr(host, "device_positions_strided", None)
+    if snapshot is None:
+        return None
+    from .liquid_preview import gpu_source
+
+    if not gpu_source.available():
+        return None
+    try:
+        count = int(host._live_count("particles"))
+        stride = max(1, int(step))
+        capacity = _point_capacity_for(-(-count // stride))
+        return snapshot(step, row_width=gpu_source.ROW_WIDTH, capacity=capacity)
+    except Exception as exc:  # noqa: BLE001 - never lose a frame to the fast path
+        gpu_source.disable(f"device snapshot failed: {exc}")
+        return None
 
 
 @_cost_phase("cache_adaptation")
@@ -1752,13 +1835,16 @@ def publish_payload(scene, payload, *, preserve_preview_points=False):
     """
     _require_bpy()
     policies = {p.name: p for p in output_family_policy(scene, payload=payload)}
+    deferred = getattr(payload, "deferred", frozenset())
     materials = None
     if (payload.retain_cache_geometry or payload.surface_visible or payload.viewport_surface
             or payload.particles_visible or payload.viewport_particles
             or payload.whitewater_visible):
         from . import materials
 
-    if policies[SURFACE_NAME].visible or payload.viewport_surface or payload.retain_cache_geometry:
+    if SURFACE_NAME in deferred:
+        pass
+    elif policies[SURFACE_NAME].visible or payload.viewport_surface or payload.retain_cache_geometry:
         if payload.publish_surface:
             values = _selected_attribute_values(
                 payload.surface_attributes, payload.surface_attribute_mode)
@@ -1781,7 +1867,9 @@ def publish_payload(scene, payload, *, preserve_preview_points=False):
             )
 
     particle_output = None
-    if policies[PARTICLES_NAME].visible or payload.viewport_particles or payload.retain_cache_geometry:
+    if PARTICLES_NAME in deferred:
+        pass
+    elif policies[PARTICLES_NAME].visible or payload.viewport_particles or payload.retain_cache_geometry:
         values = _selected_attribute_values(
             payload.particle_attributes, payload.particle_attribute_mode)
         colors = _values_to_colors(values) if values is not None else None
@@ -1912,11 +2000,49 @@ def configure_cycles_points(scene):
         # Cycles renders point clouds natively; no additional mutation needed.
 
 
-def update_outputs(scene, sess, *, force_surface=False):
-    """Write current solver outputs into Blender datablocks."""
+# Scene names whose hidden render-only outputs were skipped during playback.
+_DEFERRED_SCENES: set[str] = set()
+
+
+def _live_deferral_active(scene) -> bool:
+    """Timeline playing and no render job: hidden outputs can wait."""
+    try:
+        if bpy.app.is_job_running("RENDER"):
+            return False
+    except (AttributeError, TypeError, RuntimeError):
+        return False
+    from .ui_common import scene_animation_playing
+    return scene_animation_playing(scene)
+
+
+def has_deferred_outputs(scene) -> bool:
+    return getattr(scene, "name", None) in _DEFERRED_SCENES
+
+
+def catch_up_deferred_outputs(scene, sess):
+    """Publish the outputs skipped during playback, once, at full fidelity."""
+    name = getattr(scene, "name", None)
+    if name not in _DEFERRED_SCENES:
+        return None
+    _DEFERRED_SCENES.discard(name)
+    fs = getattr(scene, "fluidsim", None)
+    if (fs is None or getattr(fs, "cache_playback_enabled", False)
+            or not sess.active or not sess.owns_scene(scene)):
+        return None
+    return update_outputs(scene, sess, force_surface=True, defer_hidden=False)
+
+
+def update_outputs(scene, sess, *, force_surface=False, defer_hidden=None):
+    """Write current solver outputs into Blender datablocks.
+
+    ``defer_hidden=None`` defers hidden render-only outputs while the timeline
+    plays (see ``prepare_live_payload``); ``False`` publishes everything.
+    """
     _require_bpy()
     if not sess.active:
         return
+    if defer_hidden is None:
+        defer_hidden = _live_deferral_active(scene)
     fs = scene.fluidsim
     ds = _domain_settings(scene)
     surface = output_object(scene, SURFACE_NAME)
@@ -1935,7 +2061,12 @@ def update_outputs(scene, sess, *, force_surface=False):
             getattr(ds, "live_surface_publish_cadence", 1))
     )
     payload = prepare_live_payload(
-        scene, host, publish_surface=publish_surface)
+        scene, host, publish_surface=publish_surface,
+        defer_hidden=defer_hidden)
+    if getattr(payload, "deferred", None):
+        _DEFERRED_SCENES.add(getattr(scene, "name", None))
+    elif not defer_hidden:
+        _DEFERRED_SCENES.discard(getattr(scene, "name", None))
     publication = publish_payload(scene, payload)
     from . import rigid_publication
 

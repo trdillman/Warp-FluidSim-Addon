@@ -19,8 +19,8 @@ import bpy
 CONFIG = json.loads(Path(os.environ["FLUIDSIM_LIVE_DEMO_CONFIG"]).read_text(encoding="utf-8"))
 REPORT = Path(CONFIG["report"])
 WARP_PATH = Path(CONFIG["warp_path"])
-# The add-on only appends its Warp to the search path, so a Warp already installed in
-# Blender's own site-packages would win. Put ours first.
+# A Warp already installed in Blender's own site-packages would win. Put the
+# runtime's copy first.
 if WARP_PATH.is_dir() and str(WARP_PATH) not in sys.path[:1]:
     sys.path.insert(0, str(WARP_PATH))
 PROFILE = Path(CONFIG["profile"]).resolve()
@@ -80,15 +80,19 @@ def pick_shading(space, wanted):
 
 
 def check_warp():
-    """Fail loudly unless the certified Warp (not Blender's own older one) is the one loaded."""
+    """Fail loudly unless the runtime's Warp (not Blender's own older one) is the one loaded."""
     import warp
     status["warp_version"] = getattr(warp, "__version__", None)
     status["warp_file"] = str(getattr(warp, "__file__", ""))
     loaded = Path(status["warp_file"]).resolve()
-    if WARP_PATH.is_dir() and WARP_PATH.resolve() not in loaded.parents:
+    if WARP_PATH.resolve() not in loaded.parents:
         raise RuntimeError(
             f"Warp {status['warp_version']} loaded from {loaded}, not from the launcher's "
             f"copy in {WARP_PATH}")
+    expected = CONFIG.get("warp_version")
+    if expected and status["warp_version"] != expected:
+        raise RuntimeError(f"Warp {status['warp_version']} loaded, expected {expected}")
+    print(f"FLUIDSIM-LIVE-DEMO Warp {status['warp_version']} from {loaded}", flush=True)
 
 
 def prepare(window, area, region):
@@ -100,7 +104,7 @@ def prepare(window, area, region):
     # The add-on that loaded must be the fresh copy in this temporary profile.
     status["addon_in_temp_profile"] = bool(path) and PROFILE in path.parents
     if not status["addon_in_temp_profile"]:
-        raise RuntimeError(f"add-on loaded from {path}, not from the temporary profile")
+        raise RuntimeError(f"add-on loaded from {path}, not from the launch profile")
     try:
         version = __import__(module_name + ".version", fromlist=["x"])
         status["fluidsim_version"] = version.VERSION_STRING
@@ -163,10 +167,23 @@ def prepare(window, area, region):
     status["ok"] = bool(fs.live) and not fs.cache_playback_enabled and fs.deck_shown
 
 
+def read_runtime_facts():
+    """Which mesher the running solver uses and where kernels are cached (read only)."""
+    try:
+        bridge = sys.modules[f"{status.get('addon_module')}.blender.scene_bridge"]
+        status["surface_backend"] = bridge.session().solver.surface.render_extractor.backend
+        status["warp_kernel_cache"] = str(sys.modules["warp"].config.kernel_cache_dir)
+    except (AttributeError, KeyError) as exc:
+        status["runtime_facts_error"] = repr(exc)
+    else:
+        status.pop("runtime_facts_error", None)
+
+
 def heartbeat():
     scene = bpy.context.scene
     fs = scene.fluidsim
     status["heartbeats"] += 1
+    read_runtime_facts()
     status["frame_current"] = scene.frame_current
     status["is_playing"] = bool(bpy.context.screen.is_animation_playing)
     status["particles"] = int(fs.stat_particles)
@@ -201,9 +218,15 @@ def tick():
                     raise RuntimeError("no 3D Viewport appeared")
                 return 1.0
             prepare(*found)
+            state["playing_since"] = time.time()
             write()
             return 2.0
         heartbeat()
+        limit = CONFIG.get("quit_after_s")
+        if limit and time.time() - state["playing_since"] >= limit:
+            print("FLUIDSIM-LIVE-DEMO closing Blender as asked", flush=True)
+            bpy.ops.wm.quit_blender()
+            return None
     except Exception as exc:  # noqa: BLE001
         status["stage"] = "error"
         status["ok"] = False

@@ -11,7 +11,12 @@ import numpy as np
 
 from ..sim.attributes import stable_source_id
 from .scene_access import active_domain_settings
-from .evaluated_geometry import EvaluatedGeometry, TransformPolicy
+from .evaluated_geometry import (
+    EvaluatedGeometry,
+    TransformPolicy,
+    read_positions,
+    read_triangle_vertices,
+)
 
 
 @dataclass(frozen=True)
@@ -859,12 +864,19 @@ class SceneInputs:
             mesh.calc_loop_triangles()
             if len(mesh.vertices) == 0 or len(mesh.loop_triangles) == 0:
                 return None, "evaluated mesh has no triangles"
-            verts = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
-            mesh.vertices.foreach_get("co", verts)
-            verts = verts.reshape(len(mesh.vertices), 3)
-            tris = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int32)
-            mesh.loop_triangles.foreach_get("vertices", tris)
-            tris = tris.reshape(-1, 3)
+            verts = read_positions(mesh)
+            tris = read_triangle_vertices(mesh)
+            # Everything below is a pure function of these bytes and the device,
+            # so unchanged geometry reuses the entry without recomputing it.
+            local_geometry = (
+                object_id, matrix_signature, verts.tobytes(), tris.tobytes())
+            if (entry is not None and entry["device"] == self.device
+                    and entry.get("local_geometry") == local_geometry
+                    and not (strict_degenerate and entry["had_degenerate"])):
+                entry["sync_generation"] = sync_generation
+                entry["frame"] = frame
+                self.collider_mesh_cache_stats["reuses"] += 1
+                return entry, ""
             world_verts = np.ascontiguousarray(
                 verts @ matrix[:3, :3].T + matrix[:3, 3],
                 dtype=np.float32,
@@ -888,6 +900,7 @@ class SceneInputs:
         signature = _cache_signature(
             object_id, self.device, verts, tris, matrix)
         if entry is not None and entry["signature"] == signature:
+            entry["local_geometry"] = local_geometry
             entry["sync_generation"] = sync_generation
             entry["frame"] = frame
             self.collider_mesh_cache_stats["reuses"] += 1
@@ -904,6 +917,7 @@ class SceneInputs:
             warp_mesh = wp.Mesh(points=points, indices=indices)
         entry = {
             "signature": signature,
+            "local_geometry": local_geometry,
             "device": self.device,
             "data_id": data_id,
             "matrix_signature": matrix_signature,

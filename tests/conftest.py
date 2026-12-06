@@ -17,6 +17,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "support"))
 # runs standalone from the add-on folder).  tests/repo/test_cuda_device_fixture.py
 # asserts both copies resolve devices identically, and that the scripts'
 # ``_test_device.script_device`` honours the same override.
+# This machine's reusable Warp runtime (tools/runtime), first on sys.path. Machines
+# without one (CI, cloud nodes) keep their installed Warp and RUNTIME is None.
+from tools.runtime import warp_runtime
+
+try:
+    RUNTIME = warp_runtime.activate_in_process()
+except warp_runtime.WarpRuntimeError as exc:
+    raise pytest.UsageError(str(exc)) from None
+
 TEST_DEVICE_ENV = "FLUIDSIM_TEST_DEVICE"
 DEFAULT_CUDA_DEVICE = "cuda:0"
 
@@ -51,6 +60,12 @@ def cuda_device():
     return select_test_device(wp)
 
 
+def pytest_report_header(config):
+    if RUNTIME is not None:
+        return f"warp runtime: {RUNTIME.full_version} from {RUNTIME.site}"
+    return None
+
+
 def pytest_collection_modifyitems(config, items):
     """Every test that requests ``cuda_device`` carries the ``cuda`` marker."""
     for item in items:
@@ -75,7 +90,8 @@ def writable_warp_kernel_cache(tmp_path_factory):
         for name in ("TEMP", "TMP", "CUDA_CACHE_PATH")
     }
     runtime_temp = str(tmp_path_factory.mktemp("warp-runtime-temp"))
-    wp.config.kernel_cache_dir = str(tmp_path_factory.mktemp("warp-kernel-cache"))
+    if RUNTIME is None:  # the runtime keeps one cache, so kernels compile once
+        wp.config.kernel_cache_dir = str(tmp_path_factory.mktemp("warp-kernel-cache"))
     tempfile.tempdir = runtime_temp
     for name in previous_env:
         os.environ[name] = runtime_temp
