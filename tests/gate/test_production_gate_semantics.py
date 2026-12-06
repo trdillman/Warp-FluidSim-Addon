@@ -480,6 +480,21 @@ def test_no_pythonpath_still_uses_the_certified_runtime_site(monkeypatch, tmp_pa
     assert warp_runtime.resolve(environ=env).site == (runtime / "warp-1.19").resolve()
 
 
+
+def test_gate_rejects_shared_runtime_without_certified_entry(monkeypatch, tmp_path):
+    import pytest
+    from tools.runtime import warp_runtime
+
+    runtime = tmp_path / "runtime"
+    _write_gate_runtime(runtime, versions=("1.20",))
+    monkeypatch.setenv(warp_runtime.DIR_ENV, str(runtime))
+    monkeypatch.setenv("PYTHONPATH", "/configured/warp-1.19")
+    monkeypatch.setattr(run_production_gate, "_RUN_DIRECTORY", tmp_path / "run")
+
+    with pytest.raises(SystemExit, match="complete certified shared runtime.*1.19 is missing"):
+        run_production_gate._env()
+
+
 def test_without_a_runtime_the_caller_import_path_is_unchanged(monkeypatch, tmp_path):
     from tools.runtime import warp_runtime
 
