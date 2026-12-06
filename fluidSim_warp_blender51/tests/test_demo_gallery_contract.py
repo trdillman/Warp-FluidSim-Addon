@@ -479,7 +479,7 @@ def test_a_refused_admission_puts_the_previous_backend_back(monkeypatch):
     assert env not in os.environ
 
 
-def test_reset_and_initialize_both_go_through_the_backend_transaction():
+def test_reset_initialize_and_leaf_growth_use_the_backend_transaction():
     source = (Path(demo_gallery.__file__).parent / "simulation_admission.py").read_text(
         encoding="utf-8")
-    assert source.count("with self._scene_surface_backend(scene):") == 2
+    assert source.count("with self._scene_surface_backend(scene):") == 3
