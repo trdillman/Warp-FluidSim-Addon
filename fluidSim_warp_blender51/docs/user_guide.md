@@ -16,7 +16,7 @@ FluidSim Warp 4.1.0 is a sparse-grid PIC/FLIP liquid simulator for Blender
 |---|---|
 | FluidSim | 4.1.0 |
 | Blender | Blender 5.2.0 LTS or newer 5.2.x (package install checked on 5.2.5) |
-| Operating systems | Windows x64 and Linux x64 |
+| Operating systems | Windows x64. Linux x64 builds exist but are not sold or supported |
 | GPU qualification | Warp 1.19.0 is certified on Windows x64 with Blender 5.2.0: the full production gate, including the GUI lanes, passed on an RTX 4080 SUPER on 2026-12-07. Linux x64 remains unqualified |
 | Compute | NVIDIA CUDA GPU required for solver execution; CPU and macOS are not certified |
 | Warp dependency | NVIDIA Warp 1.19.0 (CUDA 13 build; certified on Windows x64 / Blender 5.2.0), installed via preferences button; 1.17.0 and 1.18.0 still load |
@@ -55,8 +55,9 @@ Windows x64 / Blender 5.2.0, which Preferences states with its scope. Offline in
 without replacing the existing runtime. If Warp is already loaded, the verified
 replacement is staged and applied only after restarting Blender.
 
-The extension is packaged for both Windows x64 and Linux x64. Only Windows has
-a full recorded GPU gate run. On Linux (Ubuntu 24.04 under WSL2) the package
+FluidSim Warp is sold and supported for Windows x64 only. A Linux x64 build
+can be made from the same source for development, but it is not released.
+Only Windows has a full recorded GPU gate run. On Linux (Ubuntu 24.04 under WSL2) the package
 installs cleanly and passes every headless gate lane and 52 of 53 GUI checks.
 Blender's viewport screenshot reads back black under WSLg, which stopped the
 gate before its last GUI lane, so treat Linux as uncertified.

@@ -212,7 +212,8 @@
 - Windows is the certification platform: on 2026-12-07 the full production
   gate, GUI lanes included, passed with Warp 1.19.0 and Blender 5.2.0 on an
   RTX 4080 SUPER (driver 621.14), and the Windows package passed its
-  install smoke test. Linux builds, including USD export, remain unqualified.
+  install smoke test. 4.1.0 is released for Windows x64 only; Linux builds,
+  including USD export, remain unqualified and are not distributed.
 - With Warp 1.19.0 on recent NVIDIA drivers (seen on 621.14), Warp's own
   dense marching-cubes kernel fails to load ("device kernel image is
   invalid"). FluidSim uses the sparse mesher on Warp 1.18 or newer, so this
