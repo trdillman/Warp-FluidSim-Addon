@@ -34,8 +34,11 @@ Network → Allow Online Access**.
    135 MB) from PyPI and checks it before installing.
 3. Restart Blender when it asks.
 
-No internet on that machine? Download the wheel named in the preferences on
-another computer and press **Install from File** instead.
+No internet on that machine? On another computer, download
+`warp_lang-1.19.0-py3-none-win_amd64.whl` from
+[pypi.org/project/warp-lang/1.19.0](https://pypi.org/project/warp-lang/1.19.0/#files),
+copy it over and press **Install from File**. Only that exact file is
+accepted.
 
 ## 4. Your first simulation
 
@@ -49,11 +52,17 @@ To make your own:
 
 1. Add a mesh (for example a cube) where the liquid should start, and select
    it.
-2. In **Scene Properties → Setup**, click **Set Up & Play…**, choose
-   **Quick Liquid**, pick the **Preview Water** preset and confirm.
+2. In **Scene Properties → Setup**, click **Set Up & Play…**, leave the mode
+   on **Quick Liquid** and confirm. It uses the fast **Preview Water**
+   settings.
 3. FluidSim builds a domain around it and starts playing.
-4. To add walls or a container, select a mesh and use **Add Collider** or
-   **Quick Container** in the same menu.
+4. To add walls or obstacles to that setup, select a mesh and choose **Add
+   Collider** in the same menu.
+
+**Quick Container** is a different starting point: select a closed mesh
+(a glass, a tank) and it becomes the container, filled with liquid to a
+height. Use it instead of Quick Liquid, not after it, because it resizes
+the domain and resets the settings.
 
 While it plays you can change most settings and see the result straight
 away. Settings that need a fresh start show **Apply Changes**; press it, or
@@ -61,21 +70,26 @@ away. Settings that need a fresh start show **Apply Changes**; press it, or
 
 ## 5. Make it look good
 
-- **Surface Resolution → Resolution Multiplier 2** gives a finer surface
-  without slowing the simulation much.
-- **Surface → Filters → Sharp Surfacing** makes calm water flat and edges
+- In **Surface Reconstruction → Resolution & Cadence**, set **Resolution
+  Mode** to **Multiplier** and **Resolution Multiplier** to 2 for a finer
+  surface without slowing the simulation much.
+- **Surface Reconstruction → Filters → Sharp Surfacing** makes calm water flat and edges
   crisp. **Surface Waves** adds fine ripples. **Sheet Detail** tears
   splashes into lace and drops.
 - **Whitewater** adds foam, bubbles and spray.
 
 ## 6. Render it
 
-1. Open **Bake & Export** in the FluidSim sidebar, check the cache folder and
-   press **Production Bake**. The bake writes every frame to that folder and
-   can be resumed if it stops.
-2. Render as usual in Cycles or Eevee. The surface, particles and whitewater
+1. Save your .blend file first (the cache goes in a folder next to it), or
+   set an absolute cache folder.
+2. Open **Bake & Export** in the FluidSim sidebar and press **Production
+   Bake**. The bake writes every frame to the cache folder and can be resumed
+   if it stops.
+3. Press **Play Cache** so the timeline shows the baked frames. Without it
+   the render runs the live simulation again.
+4. Render as usual in Cycles or Eevee. The surface, particles and whitewater
    are normal Blender objects with materials you can change.
-3. **Export Surface as Alembic** writes the baked surface for other programs.
+5. **Export Surface as Alembic** writes the baked surface for other programs.
 
 ## When something goes wrong
 

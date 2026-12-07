@@ -78,7 +78,8 @@ first: 2.0 opens only files saved by 1.1.0 or later.
 After selecting one or more mesh objects, the shortest workflow is:
 
 1. Open **Scene Properties → Setup**, click **Set Up & Play…**, choose
-   **Quick Liquid** and a product preset, then confirm.
+   **Quick Liquid**, then confirm. It applies the Preview Water preset; pick
+   another preset afterwards if you need one.
 2. FluidSim performs runtime and capacity preflight, prepares the solver and
    outputs, and starts Blender timeline playback.
 
@@ -886,15 +887,17 @@ whitewater or snippets that consume `surface_sdf`.
 
 ## Surface detail options
 
-Scene Properties > Surface > Filters has four options that make a coarse,
-fast simulation look finer. They only change the render surface: the
-simulation, its particles and its cache stay exactly the same, so you can turn
-them on and off while the simulation plays. All are off by default.
+Scene Properties > Surface Reconstruction > Filters has four options that
+make a coarse, fast simulation look finer. They only change the render
+surface: the simulation and its particles stay the same, so you can turn them
+on and off while the simulation plays. All are off by default. They are part
+of the cache settings, so a cache baked with a different value will not play
+until you set the value back or bake again.
 
 | Option | What it does | Cost | Use it when |
 |---|---|---|---|
 | **Sharp Surfacing** | Draws each particle as an ellipsoid shaped by its neighbours, so calm water is flat, sheets stay closed and edges are crisp. | One neighbour search per particle | The surface looks blobby or lumpy. |
-| **Preserve Splashes** (Smooth pass) | Smooths less where particles are sparse. | None | Smoothing melts splashes and drops away. |
+| **Preserve Splashes** (Smooth pass) | Smooths less where particles are sparse. | Small: a density pass plus one blend per Smooth iteration | Smoothing melts splashes and drops away. |
 | **Surface Waves** | Adds small ripples finer than the surface grid, carried along by the flow. | A small wave sim on the surface | Large calm areas look too smooth. |
 | **Sheet Detail** | Splits particles in thin sheets into smaller ones the flow can tear apart. | Extra particles only where the liquid is thin | Splashes should break into lace and drops. Needs a Surface Resolution finer than the simulation (for example Resolution Multiplier 2). |
 

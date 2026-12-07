@@ -34,7 +34,9 @@
   back to the previous path by itself.
 - **Nets Showcase demo** (Demo Gallery): three drops splash into a marble
   trough, meshed with the Surface Nets method for a smoother, finer surface.
-- The release checks accept any later Blender 5.2.x patch, not only 5.2.0.
+- The package, smoke and local release checks accept any later Blender 5.2.x
+  patch, not only 5.2.0. GPU qualification (`tools/gate/qualification.py`)
+  still needs the exact certified Blender build.
 
 - Height Fill no longer spawns liquid inside collider meshes. It keeps out of
   every collider, plus a margin of about 1.5 cells around it, and it treats a
