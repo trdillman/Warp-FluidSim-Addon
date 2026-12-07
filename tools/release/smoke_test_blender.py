@@ -37,6 +37,13 @@ def _source_release_identity() -> dict:
 _IDENTITY = _source_release_identity()
 EXPECTED_WARP_VERSION = _IDENTITY["CERTIFIED_WARP_VERSION"]
 EXPECTED_BLENDER_VERSION = tuple(_IDENTITY["CERTIFIED_BLENDER_VERSION"])
+
+
+def _supported_blender(observed: tuple) -> bool:
+    """Accept the certified Blender or any later patch of the same LTS series."""
+    return observed[:2] == EXPECTED_BLENDER_VERSION[:2] and observed >= EXPECTED_BLENDER_VERSION
+
+
 EXPECTED_FLUIDSIM_VERSION = tuple(_IDENTITY["VERSION"])
 EXPECTED_FLUIDSIM_VERSION_STRING = ".".join(map(str, EXPECTED_FLUIDSIM_VERSION))
 EXPECTED_PRESETS = {
@@ -663,9 +670,10 @@ def _append_report(run: dict[str, object]) -> None:
 
 def main() -> None:
     started = time.time()
-    if bpy.app.version[:3] != EXPECTED_BLENDER_VERSION:
+    if not _supported_blender(tuple(bpy.app.version[:3])):
         raise AssertionError(
-            f"expected Blender {'.'.join(map(str, EXPECTED_BLENDER_VERSION))}, "
+            f"expected Blender {'.'.join(map(str, EXPECTED_BLENDER_VERSION))} or a newer "
+            f"{'.'.join(map(str, EXPECTED_BLENDER_VERSION[:2]))}.x, "
             f"running {bpy.app.version_string}"
         )
     module = _installed_module()

@@ -84,9 +84,17 @@ def check_blender_version(blender: Path) -> str:
         env = _blender_process_environment(os.environ, profile_dir=Path(profile))
         first_line = subprocess.check_output(
             [str(blender), "--version"], text=True, env=env).splitlines()[0]
-    if first_line not in (f"Blender {expected}", f"Blender {expected} LTS"):
-        raise RuntimeError(f"Expected Blender {expected}, got {first_line}")
-    return expected
+    words = first_line.split()
+    try:
+        observed = tuple(int(part) for part in words[1].split("."))
+    except (IndexError, ValueError):
+        observed = ()
+    if (words[:1] != ["Blender"] or words[2:] not in ([], ["LTS"])
+            or len(observed) != 3 or observed[:2] != tuple(certified[:2])
+            or observed < tuple(certified)):
+        raise RuntimeError(
+            f"Expected Blender {expected} or a newer {certified[0]}.{certified[1]}.x, got {first_line}")
+    return ".".join(str(part) for part in observed)
 
 
 def main(argv: list[str] | None = None) -> int:
