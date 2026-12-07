@@ -78,8 +78,9 @@ first: 2.0 opens only files saved by 1.1.0 or later.
 After selecting one or more mesh objects, the shortest workflow is:
 
 1. Open **Scene Properties → Setup**, click **Set Up & Play…**, choose
-   **Quick Liquid**, then confirm. It applies the Preview Water preset; pick
-   another preset afterwards if you need one.
+   **Quick Liquid**, then confirm. It applies the Preview Water preset; to use
+   another, pick it in **Scene Properties → Setup → Product Presets** and
+   click **Apply Selected Preset**.
 2. FluidSim performs runtime and capacity preflight, prepares the solver and
    outputs, and starts Blender timeline playback.
 

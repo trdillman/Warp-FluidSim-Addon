@@ -56,8 +56,8 @@ To make your own:
    on **Quick Liquid** and confirm. It uses the fast **Preview Water**
    settings.
 3. FluidSim builds a domain around it and starts playing.
-4. To add walls or obstacles to that setup, select a mesh and choose **Add
-   Collider** in the same menu.
+4. To add walls or obstacles to that setup, select a mesh, click **Set Up &
+   Play…** again, set the mode to **Add Collider** and confirm.
 
 **Quick Container** is a different starting point: select a closed mesh
 (a glass, a tank) and it becomes the container, filled with liquid to a
@@ -85,7 +85,8 @@ away. Settings that need a fresh start show **Apply Changes**; press it, or
 2. Open **Bake & Export** in the FluidSim sidebar and press **Production
    Bake**. The bake writes every frame to the cache folder and can be resumed
    if it stops.
-3. Press **Play Cache** so the timeline shows the baked frames. Without it
+3. When the bake has finished, press **Play Cache** so the timeline shows
+   the baked frames. Without it
    the render runs the live simulation again.
 4. Render as usual in Cycles or Eevee. The surface, particles and whitewater
    are normal Blender objects with materials you can change.
