@@ -425,7 +425,9 @@ Each control has one home, and every stage edits the same `Scene.fluidsim` /
 domain-object owners as Scene and Physics Properties.
 
 **Demo Gallery.** A collapsed **Demo Gallery** shelf above the stages lists the
-four demos (Dam Break, Crown Splash, Paddle Stir, Chromatic Vortex). Hover a
+ten demos (Dam Break, Crown Splash, Paddle Stir, Chromatic Vortex, Density
+Ladder, Water Wheel, Viscosity Race, Deep Plunge, Zero-G Droplet and Nets
+Showcase). Hover a
 button for what the demo shows; click it to append that demo as a new scene and
 switch to it. Your current scene stays in the file, untouched (switch back with
 the scene selector in the top bar), and any running preview on it is released
