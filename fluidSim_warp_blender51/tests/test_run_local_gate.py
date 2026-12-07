@@ -153,3 +153,24 @@ def test_blender_version_probe_uses_private_profile(tmp_path, monkeypatch):
     assert run_local_gate.check_blender_version(tmp_path / "blender") == expected
     assert "PYTHONPATH" not in calls[0]
     assert not Path(calls[0]["BLENDER_USER_EXTENSIONS"]).exists()
+
+
+def test_local_gate_accepts_newer_patch_of_certified_lts_series(tmp_path, monkeypatch):
+    blender = tmp_path / "blender"
+    blender.write_bytes(b"binary")
+    major, minor, patch = version.CERTIFIED_BLENDER_VERSION
+    newer = f"{major}.{minor}.{patch + 5}"
+    monkeypatch.setattr(run_local_gate.subprocess, "check_output", lambda command, **kwargs: f"Blender {newer} LTS\n")
+    assert run_local_gate.check_blender_version(blender) == newer
+
+
+def test_local_gate_refuses_other_blender_series(tmp_path, monkeypatch):
+    import pytest
+
+    blender = tmp_path / "blender"
+    blender.write_bytes(b"binary")
+    major, minor, _patch = version.CERTIFIED_BLENDER_VERSION
+    for banner in (f"Blender {major}.{minor + 1}.0", f"Blender {major}.{minor - 1}.9 LTS", "Blender garbage"):
+        monkeypatch.setattr(run_local_gate.subprocess, "check_output", lambda command, banner=banner, **kwargs: banner + "\n")
+        with pytest.raises(RuntimeError):
+            run_local_gate.check_blender_version(blender)

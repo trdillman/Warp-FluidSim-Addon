@@ -4,6 +4,40 @@
 
 ### Changes
 
+- **Surface detail options** (Scene Properties, Surface, Filters; all off by
+  default). They change only the render surface, never the simulation, so a
+  coarse, fast sim can look finer:
+  - **Sharp Surfacing** draws each particle as an ellipsoid shaped by its
+    neighbours instead of a round ball. Calm water is flatter, thin sheets
+    stay closed and edges are crisper. Controls: Neighbour Radius, Max
+    Stretch, Flatten.
+  - **Preserve Splashes** on the Smooth pass smooths less where particles are
+    sparse, so splashes and sheets keep their shape.
+  - **Surface Waves** adds ripples finer than the surface voxels, started
+    where the liquid bends sharply and carried along by the flow. Controls:
+    Wave Detail, Wave Strength, Wave Damping.
+  - **Sheet Detail** splits particles in thin sheets and drops into smaller
+    ones that the flow pulls apart, so sheets can tear like a finer sim. It
+    needs a Surface Resolution finer than the simulation. Controls: Split,
+    Thin Below, Max Age.
+- Changing **Resolution Multiplier**, **Resolution Mode** or **Surface Voxel
+  Size** now applies to a running or paused simulation; before, the edit was
+  saved but the surface kept its old resolution until a restart.
+- **Faster live playback.** While the timeline plays, outputs the viewport is
+  not showing (for example the surface mesh in Liquid Preview mode, or any
+  output whose eye is off) are no longer copied from the GPU into Blender
+  each frame. They catch up once when playback stops, a render starts or the
+  file is saved; renders and cache playback never skip them. The Liquid Deck
+  and the Demo Gallery also redraw with less work.
+- **Liquid Preview draws particles straight from GPU memory** on Windows
+  (OpenGL), with no copy through the CPU. Anything it cannot handle falls
+  back to the previous path by itself.
+- **Nets Showcase demo** (Demo Gallery): three drops splash into a marble
+  trough, meshed with the Surface Nets method for a smoother, finer surface.
+- The package, smoke and local release checks accept any later Blender 5.2.x
+  patch, not only 5.2.0. GPU qualification (`tools/gate/qualification.py`)
+  still needs the exact certified Blender build.
+
 - Height Fill no longer spawns liquid inside collider meshes. It keeps out of
   every collider, plus a margin of about 1.5 cells around it, and it treats a
   mesh with holes or a missing face as solid. Each collider has a new
@@ -175,9 +209,16 @@
 
 ### Known limitations
 
-- Windows is the existing certification platform; this 4.1 stabilization
-  candidate with Warp 1.19 still requires its final GPU/GUI and installed
-  package campaign. Linux builds, including USD export, remain unqualified.
+- Windows is the certification platform: on 2026-12-07 the full production
+  gate, GUI lanes included, passed with Warp 1.19.0 and Blender 5.2.0 on an
+  RTX 4080 SUPER (driver 621.14), and the Windows package passed its
+  install smoke test. 4.1.0 is released for Windows x64 only; Linux builds,
+  including USD export, remain unqualified and are not distributed.
+- With Warp 1.19.0 on recent NVIDIA drivers (seen on 621.14), Warp's own
+  dense marching-cubes kernel fails to load ("device kernel image is
+  invalid"). FluidSim uses the sparse mesher on Warp 1.18 or newer, so this
+  only affects a surface backend forced to `dense` through
+  `FLUIDSIM_SURFACE_BACKEND`. Warp 1.20 does not have the problem.
 - Use one writer per cache directory. Separate Blender processes must use
   separate directories; process-local guards do not provide a cross-process
   lock.

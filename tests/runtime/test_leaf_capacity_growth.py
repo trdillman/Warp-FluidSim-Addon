@@ -189,7 +189,11 @@ def test_growth_builds_the_replacement_with_the_scene_mesh_backend(rig, monkeypa
     from fluidSim_warp_blender51.blender import surface_backend
 
     env = surface_backend.ENV_VAR
-    monkeypatch.delenv(env, raising=False)
+    # setenv first so monkeypatch records the variable's original state and
+    # restores it (unset) after the test, even though the code under test
+    # writes os.environ directly.
+    monkeypatch.setenv(env, "")
+    monkeypatch.delenv(env)
     monkeypatch.setattr(surface_backend, "_set_by_addon", False)
     monkeypatch.setattr(surface_backend, "_previous", None)
     scene = {surface_backend.SCENE_KEY: "nets"}
@@ -213,7 +217,11 @@ def test_a_failed_growth_puts_the_previous_mesh_backend_back(rig, monkeypatch):
     from fluidSim_warp_blender51.blender import surface_backend
 
     env = surface_backend.ENV_VAR
-    monkeypatch.delenv(env, raising=False)
+    # setenv first so monkeypatch records the variable's original state and
+    # restores it (unset) after the test, even though the code under test
+    # writes os.environ directly.
+    monkeypatch.setenv(env, "")
+    monkeypatch.delenv(env)
     monkeypatch.setattr(surface_backend, "_set_by_addon", False)
     monkeypatch.setattr(surface_backend, "_previous", None)
     surface_backend.apply("nets")
