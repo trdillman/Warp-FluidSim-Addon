@@ -17,7 +17,7 @@ FluidSim Warp 4.1.0 is a sparse-grid PIC/FLIP liquid simulator for Blender
 | FluidSim | 4.1.0 |
 | Blender | Blender 5.2.0 LTS or newer 5.2.x (package install checked on 5.2.5) |
 | Operating systems | Windows x64 and Linux x64 |
-| GPU qualification | Warp 1.19.0 is certified on Windows x64 with Blender 5.2.0: the headless production GPU gate passed on an RTX 4080 SUPER (evidence in `evidence/20261117-warp119-certification/`). The foreground GUI lane was not part of that run; Linux x64 remains unqualified |
+| GPU qualification | Warp 1.19.0 is certified on Windows x64 with Blender 5.2.0: the full production gate, including the GUI lanes, passed on an RTX 4080 SUPER on 2026-12-07. Linux x64 remains unqualified |
 | Compute | NVIDIA CUDA GPU required for solver execution; CPU and macOS are not certified |
 | Warp dependency | NVIDIA Warp 1.19.0 (CUDA 13 build; certified on Windows x64 / Blender 5.2.0), installed via preferences button; 1.17.0 and 1.18.0 still load |
 | Cache compatibility | Cache v3 write/playback/resume; Cache v1 (1.0.x) is refused, and so are caches from 2.x: bake again (see [Migrating to 3.0](migrating_to_3_0.md)) |

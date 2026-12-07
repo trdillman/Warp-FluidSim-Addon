@@ -209,9 +209,15 @@
 
 ### Known limitations
 
-- Windows is the existing certification platform; this 4.1 stabilization
-  candidate with Warp 1.19 still requires its final GPU/GUI and installed
-  package campaign. Linux builds, including USD export, remain unqualified.
+- Windows is the certification platform: on 2026-12-07 the full production
+  gate, GUI lanes included, passed with Warp 1.19.0 and Blender 5.2.0 on an
+  RTX 4080 SUPER (driver 621.14), and the Windows package passed its
+  install smoke test. Linux builds, including USD export, remain unqualified.
+- With Warp 1.19.0 on recent NVIDIA drivers (seen on 621.14), Warp's own
+  dense marching-cubes kernel fails to load ("device kernel image is
+  invalid"). FluidSim uses the sparse mesher on Warp 1.18 or newer, so this
+  only affects a surface backend forced to `dense` through
+  `FLUIDSIM_SURFACE_BACKEND`. Warp 1.20 does not have the problem.
 - Use one writer per cache directory. Separate Blender processes must use
   separate directories; process-local guards do not provide a cross-process
   lock.
