@@ -15,7 +15,7 @@ FluidSim Warp 4.1.0 is a sparse-grid PIC/FLIP liquid simulator for Blender
 | Area | Target |
 |---|---|
 | FluidSim | 4.1.0 |
-| Blender | Blender 5.2.0 LTS or newer 5.2.x |
+| Blender | Blender 5.2.0 LTS or newer 5.2.x (package install checked on 5.2.5) |
 | Operating systems | Windows x64 and Linux x64 |
 | GPU qualification | Warp 1.19.0 is certified on Windows x64 with Blender 5.2.0: the headless production GPU gate passed on an RTX 4080 SUPER (evidence in `evidence/20261117-warp119-certification/`). The foreground GUI lane was not part of that run; Linux x64 remains unqualified |
 | Compute | NVIDIA CUDA GPU required for solver execution; CPU and macOS are not certified |
@@ -881,6 +881,30 @@ Simulation resolution remains the default to preserve interactive performance.
 Frame cadence builds once after simulation substeps; Manual builds lazily when
 the mesh is requested. Keep the simulation surface field enabled when using
 whitewater or snippets that consume `surface_sdf`.
+
+## Surface detail options
+
+Scene Properties > Surface > Filters has four options that make a coarse,
+fast simulation look finer. They only change the render surface: the
+simulation, its particles and its cache stay exactly the same, so you can turn
+them on and off while the simulation plays. All are off by default.
+
+| Option | What it does | Cost | Use it when |
+|---|---|---|---|
+| **Sharp Surfacing** | Draws each particle as an ellipsoid shaped by its neighbours, so calm water is flat, sheets stay closed and edges are crisp. | One neighbour search per particle | The surface looks blobby or lumpy. |
+| **Preserve Splashes** (Smooth pass) | Smooths less where particles are sparse. | None | Smoothing melts splashes and drops away. |
+| **Surface Waves** | Adds small ripples finer than the surface grid, carried along by the flow. | A small wave sim on the surface | Large calm areas look too smooth. |
+| **Sheet Detail** | Splits particles in thin sheets into smaller ones the flow can tear apart. | Extra particles only where the liquid is thin | Splashes should break into lace and drops. Needs a Surface Resolution finer than the simulation (for example Resolution Multiplier 2). |
+
+Tips:
+
+- Start with **Sharp Surfacing**; it gives the biggest change for the least
+  cost. Add **Surface Waves** for open water, **Sheet Detail** for splashes.
+- Raise **Neighbour Radius** if Sharp Surfacing flickers; lower **Max
+  Stretch** if it streaks.
+- If ripples travel too far, raise **Wave Damping**.
+- Each option adds GPU time per frame; the overlay timers show it under
+  Surface.
 
 ## Safe Settings recovery
 
