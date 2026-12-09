@@ -1,5 +1,19 @@
 # Releasing FluidSim Warp
 
+Use the installed Blender Delivery Kit and the [release contract](product-release-contract.json).
+Freeze the distributed archive, contract and actual validation inputs. Collect
+candidate-specific evidence for each release journey, including the existing
+production gate below. Route Blender launches through blender-gate.
+
+```text
+python .blender-delivery/bin/bdk.py qualify --freeze <manifest.json> --results <journey-results.json> --acceptance <review.json>
+```
+
+The configured source preflight checks metadata and allowed package inputs. The
+production, installed package and artist checks still need their own runtime
+evidence. A successful tutorial is one release journey. Merge, publication
+and owner-review holds remain binding.
+
 A release needs local source/package checks and a manual GPU gate on a
 machine with an NVIDIA GPU. GitHub Actions workflows have been removed;
 historical CI results and artifact uploads are not current merge gates.
