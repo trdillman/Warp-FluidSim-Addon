@@ -49,6 +49,7 @@ def _on_render_init(scene, *_args):
     global _PRE_RENDER_FRAME
     _PRE_RENDER_FRAME = scene.frame_current
     playback.ensure_session_before_frames(scene, "render")
+    playback.note_render_solver_frame(scene)
     playback.catch_up_deferred_outputs(scene)
     ensure_render_visibility(scene)
 

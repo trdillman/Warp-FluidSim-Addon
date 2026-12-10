@@ -1579,6 +1579,46 @@ def test_render_frame_restore_pauses_if_solver_is_at_another_frame(monkeypatch):
     assert "restart the simulation" in scene.fluidsim.status
 
 
+def test_render_frame_restore_keeps_a_solver_the_render_did_not_move(monkeypatch):
+    """A paused sim can sit on a different frame than the playhead. F12 must
+    not discard that state when the render never stepped the solver."""
+    scene_bridge = _install_scene_bridge_stubs(monkeypatch)
+    scene = _scene(frame=5, playback=False)
+    scene.fluidsim.live = False
+    sess = scene_bridge.session()
+    calls = _record_solver_work(monkeypatch, scene, sess)
+    sess.last_frame = 4
+    monkeypatch.setattr(sess, "force_release", lambda **_kwargs: calls.append("release"))
+
+    scene_bridge.playback.note_render_solver_frame(scene)
+    scene_bridge.playback.arm_render_frame_restore(5)
+    scene_bridge.playback._on_frame_change(scene, depsgraph=object())
+
+    assert calls == []
+    assert sess.last_frame == 4
+    assert scene.fluidsim.live is False
+    assert scene.fluidsim.status == ""
+
+
+def test_render_frame_restore_pauses_when_the_render_moved_the_solver(monkeypatch):
+    scene_bridge = _install_scene_bridge_stubs(monkeypatch)
+    scene = _scene(frame=5, playback=False)
+    sess = scene_bridge.session()
+    calls = _record_solver_work(monkeypatch, scene, sess)
+    sess.last_frame = 5
+    monkeypatch.setattr(sess, "force_release", lambda **_kwargs: calls.append("release"))
+    scene_bridge.playback.note_render_solver_frame(scene)
+    sess.last_frame = 9
+
+    scene_bridge.playback.arm_render_frame_restore(5)
+    scene_bridge.playback._on_frame_change(scene, depsgraph=object())
+
+    assert calls == ["release"]
+    assert sess.last_frame == 9
+    assert scene.fluidsim.live is False
+    assert "restart the simulation" in scene.fluidsim.status
+
+
 def test_render_frame_restore_is_one_shot(monkeypatch):
     scene_bridge = _install_scene_bridge_stubs(monkeypatch)
     scene = _scene(frame=5, playback=False)

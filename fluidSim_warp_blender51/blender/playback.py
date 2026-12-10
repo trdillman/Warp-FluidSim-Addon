@@ -22,6 +22,10 @@ persistent = getattr(_handlers, "persistent", lambda fn: fn)
 _IN_FRAME_HANDLER = False
 _SUPPRESS_FRAME_HANDLERS = 0
 _RENDER_RESTORE_FRAME = None
+# Solver frame when the render job started. Frame changes during the job must
+# not clear it; render-end copies it onto the one-shot restore.
+_RENDER_SOLVER_FRAME = None
+_ARMED_SOLVER_FRAME = None
 _IN_MODE_TRANSITION = False
 _CACHE_CURSORS = {}
 _CACHE_OUTPUT_SETTINGS = {}
@@ -714,10 +718,28 @@ def handle_frame_change(sess, scene, depsgraph):
         print(f"fluidSim step failed: {exc!r}")
 
 
+def note_render_solver_frame(scene):
+    """Remember which frame the solver is on when a render job starts.
+
+    Playback during the job may advance that frame. The bookkeeping restore
+    after the job is a desync only when the solver actually moved and does not
+    land on the restored timeline frame. A paused simulation whose playhead is
+    elsewhere must keep its state through a still render.
+    """
+    global _RENDER_SOLVER_FRAME
+    sess = _bridge().session()
+    if scene is not None and sess.owns_scene(scene):
+        _RENDER_SOLVER_FRAME = sess.last_frame
+    else:
+        _RENDER_SOLVER_FRAME = None
+
+
 def arm_render_frame_restore(frame):
     """Ignore exactly one Blender bookkeeping restore after a render job."""
-    global _RENDER_RESTORE_FRAME
+    global _RENDER_RESTORE_FRAME, _ARMED_SOLVER_FRAME, _RENDER_SOLVER_FRAME
     _RENDER_RESTORE_FRAME = int(frame)
+    _ARMED_SOLVER_FRAME = _RENDER_SOLVER_FRAME
+    _RENDER_SOLVER_FRAME = None
 
 
 @persistent
@@ -747,8 +769,11 @@ def _on_playback_post(scene, *_args):
 @persistent
 def _on_frame_change(scene, depsgraph):
     global _IN_FRAME_HANDLER
-    global _RENDER_RESTORE_FRAME
+    global _RENDER_RESTORE_FRAME, _ARMED_SOLVER_FRAME
     restore_frame, _RENDER_RESTORE_FRAME = _RENDER_RESTORE_FRAME, None
+    solver_frame_at_start = None
+    if restore_frame is not None:
+        solver_frame_at_start, _ARMED_SOLVER_FRAME = _ARMED_SOLVER_FRAME, None
     if (restore_frame is not None and scene is not None
             and scene.frame_current == restore_frame):
         if getattr(getattr(scene, "fluidsim", None),
@@ -760,8 +785,14 @@ def _on_frame_change(scene, depsgraph):
         else:
             sess = _bridge().session()
             from . import production_bake
+            # Releasing is only for a solver the render itself moved off the
+            # playhead. A paused sim whose timeline was already elsewhere
+            # still owns that state; wiping it on F12 loses the run.
+            solver_moved = (
+                solver_frame_at_start is None
+                or sess.last_frame != solver_frame_at_start)
             if (sess.owns_scene(scene) and sess.last_frame != restore_frame
-                    and not production_bake.any_bake_active()):
+                    and solver_moved and not production_bake.any_bake_active()):
                 fs = scene.fluidsim
                 fs.live = False
                 message = (
