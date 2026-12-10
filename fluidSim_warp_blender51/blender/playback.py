@@ -759,8 +759,17 @@ def _on_frame_change(scene, depsgraph):
             _CACHE_CURSORS.pop(scene_identity(scene), None)
         else:
             sess = _bridge().session()
-            if sess.owns_scene(scene):
-                sess.last_frame = restore_frame
+            from . import production_bake
+            if (sess.owns_scene(scene) and sess.last_frame != restore_frame
+                    and not production_bake.any_bake_active()):
+                fs = scene.fluidsim
+                fs.live = False
+                message = (
+                    "Render ended at a different simulation frame. Live paused; "
+                    "restart the simulation before resuming playback.")
+                sess.set_error(scene, message)
+                sess.force_release(scene=scene, preserve_error=True)
+                fs.status = message
             return
     if _IN_FRAME_HANDLER or _SUPPRESS_FRAME_HANDLERS:
         return

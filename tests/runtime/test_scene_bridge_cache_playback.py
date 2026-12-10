@@ -1560,20 +1560,23 @@ def _record_solver_work(monkeypatch, scene, sess):
     return calls
 
 
-def test_render_frame_restore_does_not_touch_the_solver(monkeypatch):
+def test_render_frame_restore_pauses_if_solver_is_at_another_frame(monkeypatch):
     scene_bridge = _install_scene_bridge_stubs(monkeypatch)
     scene = _scene(frame=5, playback=False)
     sess = scene_bridge.session()
     calls = _record_solver_work(monkeypatch, scene, sess)
     sess.last_frame = 4
+    monkeypatch.setattr(sess, "force_release", lambda **_kwargs: calls.append("release"))
 
     # Blender jumps back to the pre-render frame when the job ends; that step
     # wrote a cache frame the user never simulated.
     scene_bridge.playback.arm_render_frame_restore(5)
     scene_bridge.playback._on_frame_change(scene, depsgraph=object())
 
-    assert calls == []
-    assert sess.last_frame == 5
+    assert calls == ["release"]
+    assert sess.last_frame == 4
+    assert scene.fluidsim.live is False
+    assert "restart the simulation" in scene.fluidsim.status
 
 
 def test_render_frame_restore_is_one_shot(monkeypatch):
@@ -1581,7 +1584,7 @@ def test_render_frame_restore_is_one_shot(monkeypatch):
     scene = _scene(frame=5, playback=False)
     sess = scene_bridge.session()
     calls = _record_solver_work(monkeypatch, scene, sess)
-    sess.last_frame = 4
+    sess.last_frame = 5
 
     scene_bridge.playback.arm_render_frame_restore(5)
     scene_bridge.playback._on_frame_change(scene, depsgraph=object())
