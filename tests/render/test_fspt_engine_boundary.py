@@ -51,7 +51,8 @@ def adapter(monkeypatch):
         timers=SimpleNamespace(is_registered=lambda fn: fn in timers,
                                register=lambda fn, **_: timers.add(fn),
                                unregister=timers.remove),
-        handlers=SimpleNamespace(persistent=lambda fn: fn, load_pre=[], undo_pre=[], redo_pre=[]))
+        handlers=SimpleNamespace(persistent=lambda fn: fn, load_pre=[], undo_pre=[], redo_pre=[],
+                                  frame_change_pre=[]))
     bpy.utils = SimpleNamespace(register_class=lambda cls: calls.append(("register", cls)),
                                 unregister_class=lambda cls: calls.append(("unregister", cls)))
     for name, value in (("bpy", bpy), ("bpy.props", bpy.props)):
@@ -142,6 +143,17 @@ def test_repeated_draws_only_upload_a_new_completed_image_once(adapter):
     assert not {"submit", "extract", "close"}.intersection(a.calls)
     assert not any(isinstance(c, tuple) and c[0] == "collect" for c in a.calls)
     assert a.module.LAST_VIEWPORT_INFO["status"] == "COMPLETE"
+
+
+def test_fresh_capture_is_submitted_before_the_next_timer_turn(adapter):
+    """Playback regression: Blender can run the next frame step before a timer
+    turn, so an unsubmitted capture would be replaced without ever tracing."""
+    a = adapter
+    a.engine.view_update(a.context, a.graph)
+    assert [c for c in a.calls if c in ("extract", "submit")] == ["extract", "submit"]
+    a.calls.clear()
+    a.engine.view_update(a.context, a.graph)
+    assert "extract" not in a.calls and "submit" not in a.calls
 
 
 def test_draw_without_completion_schedules_work_without_capturing_or_building_backend(adapter, monkeypatch):
@@ -406,12 +418,14 @@ def test_registered_history_callbacks_retire_views_and_are_removed(adapter):
     a.engine.view_update(a.context, a.graph)
     for name in ("load_pre", "undo_pre", "redo_pre"):
         assert getattr(a.bpy.app.handlers, name) == [a.module._on_fspt_view_history_pre]
+    assert a.bpy.app.handlers.frame_change_pre == [a.module._on_fspt_frame_change_pre]
     a.module._on_fspt_view_history_pre()
     assert a.engine._view is None and "close" in a.calls
     a.module.unregister()
     assert not a.timers
     for name in ("load_pre", "undo_pre", "redo_pre"):
         assert not getattr(a.bpy.app.handlers, name)
+    assert not a.bpy.app.handlers.frame_change_pre
 
 
 @pytest.mark.parametrize("failure", ["bind_display_space_shader", "unbind_display_space_shader"])
@@ -553,7 +567,7 @@ def retained_completion(adapter, monkeypatch):
     a.engine._pump_view()
     assert view.presentable is frame and view.dirty
     a.calls.clear()
-    return SimpleNamespace(adapter=a, prior=prior, current=current, clock=clock)
+    return SimpleNamespace(adapter=a, prior=prior, current=current, clock=clock, view=view)
 
 
 def test_ready_retained_image_gets_first_draw_before_expensive_capture(retained_completion):
@@ -577,6 +591,59 @@ def test_capture_deferral_is_spent_even_without_a_delivered_draw(retained_comple
     a.engine.view_update(a.context, a.graph)
     assert a.calls.count("extract") == 1
     assert not a.engine._view.dirty
+
+
+def test_drawn_image_lets_the_deferred_state_trace_before_the_next_frame_step(retained_completion):
+    """Playback regression: the next solver step runs before the timer turn
+    that would capture the deferred state, so it must be captured first."""
+    f = retained_completion
+    a = f.adapter
+    a.engine.view_update(a.context, a.graph)
+    assert "extract" not in a.calls and f.view.dirty
+    a.engine.view_draw(a.context, a.graph)
+    assert a.module.LAST_VIEWPORT_INFO["presentation"]["status"] == "RETAINED"
+    a.calls.clear()
+    # Blender passes only the scene to frame_change_pre; the view layer's own
+    # depsgraph still holds the evaluated state the view is waiting to trace.
+    layer = a.graph.view_layer
+    a.scene.view_layers = [layer]
+    layer.depsgraph = a.graph
+    a.module._on_fspt_frame_change_pre(a.scene)
+    assert [c for c in a.calls if c in ("extract", "submit")] == ["extract", "submit"]
+    assert not f.view.dirty and f.view.snapshot.publications == tuple(f.current)
+
+
+def test_frame_step_capture_keeps_first_draw_order(retained_completion):
+    f = retained_completion
+    a = f.adapter
+    a.engine.view_update(a.context, a.graph)
+    a.module._on_fspt_frame_change_pre(a.scene, a.graph)
+    assert "extract" not in a.calls and f.view.dirty
+    a.engine.view_draw(a.context, a.graph)
+    a.module._on_fspt_frame_change_pre(a.scene, a.graph)
+    assert a.calls.count("extract") == 1 and not f.view.dirty
+
+
+@pytest.mark.parametrize("blocked", ["clean", "pending", "other_layer", "no_layer_graph"])
+def test_frame_step_capture_only_runs_for_an_idle_dirty_owned_view(retained_completion, blocked):
+    f = retained_completion
+    a = f.adapter
+    a.engine.view_update(a.context, a.graph)
+    a.engine.view_draw(a.context, a.graph)
+    a.calls.clear()
+    graph = a.graph
+    if blocked == "clean":
+        f.view.dirty = False
+    elif blocked == "pending":
+        a.backend.pending = True
+    elif blocked == "other_layer":
+        graph = SimpleNamespace(scene=a.scene, view_layer=SimpleNamespace(as_pointer=lambda: 999),
+                                updates=[])
+    else:
+        a.scene.view_layers = []
+        graph = None
+    a.module._on_fspt_frame_change_pre(a.scene, graph)
+    assert "extract" not in a.calls and "submit" not in a.calls
 
 
 @pytest.mark.parametrize("changed", ["expired", "nonforward", "current", "scene", "camera", "already_drawn"])

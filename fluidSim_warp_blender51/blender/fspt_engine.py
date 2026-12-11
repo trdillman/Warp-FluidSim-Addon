@@ -329,6 +329,20 @@ def _on_fspt_view_history_pre(*_args):
     _device_runtime().shutdown()
 
 
+@bpy.app.handlers.persistent
+def _on_fspt_frame_change_pre(scene, depsgraph=None, *_args):
+    """Trace the drawn-for state before playback solves the next one."""
+    if not _REGISTERED:
+        return
+    for engine in tuple(_ENGINES):
+        try:
+            engine._capture_before_frame_step(scene, depsgraph)
+        except ReferenceError:
+            _retire_removed_engine(id(engine))
+        except Exception as exc:
+            print(f"FSPT pre-step capture failed: {exc}")
+
+
 class FSPTSettings(bpy.types.PropertyGroup):
     samples: IntProperty(name="Final Samples", default=64, min=1, max=4096)
     viewport_samples: IntProperty(name="Viewport Samples", default=64, min=1, max=4096)
@@ -707,6 +721,51 @@ class FSPTRenderEngine(bpy.types.RenderEngine):
             return False
         return presentation["status"] == "RETAINED"
 
+    def _capture_before_frame_step(self, scene, depsgraph):
+        """Run a capture that waited for a first draw, before playback steps.
+
+        During playback Blender runs the next frame step before the timer
+        turn that would request this capture. The step then publishes a newer
+        surface and the deferred state is never traced, so every other solved
+        state is skipped and retained images age past their 250 ms limit.
+        This only moves the same capture earlier; validation is unchanged.
+        """
+        from ..fspt.device_scene import DeviceSceneUnavailable
+        from .fspt_bridge import SurfaceNotReadyError
+        from .surface_publication import id_token
+
+        view = self._view
+        frame = None if view is None else view.presentable
+        if (view is None or not view.dirty or view.request is None
+                or self._scene_layer is None or self._scene_layer[0] != id_token(scene)
+                or (view.backend is not None and view.backend.pending)
+                # Keep the first-draw order: an accepted image is drawn first.
+                or (frame is not None and frame is not self._texture_frame)
+                or self._active_region() is None):
+            return False
+        if depsgraph is None:
+            # frame_change_pre gets no depsgraph. The view layer's graph still
+            # holds the evaluated state that the view is waiting to trace.
+            layer = next((layer for layer in scene.view_layers
+                          if id_token(layer) == self._scene_layer[1]), None)
+            depsgraph = None if layer is None else layer.depsgraph
+        if depsgraph is None or id_token(depsgraph.view_layer) != self._scene_layer[1]:
+            return False
+        captures = view.statistics["captures"]
+        try:
+            view.capture(lambda: self._capture_view_scene(depsgraph))
+        except (DeviceSceneUnavailable, SurfaceNotReadyError):
+            view.defer()
+            return False
+        except Exception as exc:
+            view.fail(exc)
+            self.tag_redraw()
+            return False
+        if view.statistics["captures"] == captures:
+            return False
+        self._pump_view()
+        return True
+
     @staticmethod
     def _scene_input_key(scene, layer):
         from .fspt_bridge import _surface_object
@@ -754,9 +813,16 @@ class FSPTRenderEngine(bpy.types.RenderEngine):
                 self._update_device_demand(scene, depsgraph.view_layer, depsgraph)
             # A costly capture of the next surface can otherwise expire a
             # compatible image between collection and its first actual draw.
+            captures = view.statistics["captures"]
             if not view.defer_capture_for_presentation(
-                    self._texture_frame, lambda stamps: self._retains_evaluated_live_image(depsgraph, stamps)):
+                    self._texture_frame,
+                    lambda stamps: self._retains_evaluated_live_image(depsgraph, stamps)):
                 view.capture(lambda: self._capture_view_scene(depsgraph))
+            if view.statistics["captures"] != captures and current_thread() is main_thread():
+                # Submit the fresh capture now. During playback Blender can run
+                # the next frame step before the next timer turn, and the newer
+                # publication would then replace this capture before any trace.
+                self._pump_view()
         except (DeviceSceneUnavailable, SurfaceNotReadyError):
             # Evaluated publications can retire during capture too. Keep
             # optional recapture alive until a fresh eligible source exists.
@@ -884,7 +950,8 @@ def register():
         raise RuntimeError("FSPT Scene property already registered")
     with class_registration(CLASSES), handler_registration(tuple(
             (getattr(bpy.app.handlers, name), _on_fspt_view_history_pre)
-            for name in ("load_pre", "undo_pre", "redo_pre"))):
+            for name in ("load_pre", "undo_pre", "redo_pre")) + (
+            (getattr(bpy.app.handlers, "frame_change_pre", None), _on_fspt_frame_change_pre),)):
         bpy.types.Scene.fspt = PointerProperty(type=FSPTSettings)
     _REGISTERED = True
     _ensure_device_timer()
@@ -909,6 +976,9 @@ def unregister():
         callbacks = getattr(bpy.app.handlers, name)
         if _on_fspt_view_history_pre in callbacks:
             callbacks.remove(_on_fspt_view_history_pre)
+    callbacks = getattr(bpy.app.handlers, "frame_change_pre", None)
+    if callbacks is not None and _on_fspt_frame_change_pre in callbacks:
+        callbacks.remove(_on_fspt_frame_change_pre)
     for engine in tuple(_ENGINES):
         try:
             engine.close()
