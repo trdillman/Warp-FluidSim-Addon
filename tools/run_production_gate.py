@@ -404,7 +404,7 @@ def _reject_json_constant(value):
     raise ValueError(f"non-JSON constant {value}")
 
 
-def _record_fspt_report(label, script, path):
+def _record_fspt_report(label, script, path, *, invocation=None):
     from tools.gate.qualification import atomic_json
     from tools.gate.fspt_evidence import validate_report
 
@@ -419,10 +419,12 @@ def _record_fspt_report(label, script, path):
         raise RuntimeError(f"{label}: expected a JSON object in FSPT acceptance report: {path}")
     if report.get("status") != "VERIFIED":
         raise RuntimeError(f"{label}: FSPT acceptance report status {report.get('status')!r}: {path}")
-    originals = validate_report(ROOT, script, path, report, _QUALIFICATION)
+    invocation = None if invocation is None else [str(arg) for arg in invocation]
+    originals = validate_report(ROOT, script, path, report, _QUALIFICATION,
+                                invocation=invocation)
     receipt = {"step": label, "script": script, "report": str(path), "status": "VERIFIED",
                "run_id": _RUN_DIRECTORY.name, "sha256": hashlib.sha256(payload).hexdigest(),
-               "evidence_files": originals}
+               "evidence_files": originals, "invocation": invocation}
     atomic_json(path.with_suffix(".receipt.json"), receipt)
     _FSPT_REPORTS[script] = receipt
 
@@ -461,7 +463,7 @@ def _run(label, command, env=None, reject_output=False, expect_marker=None):
                 _require_new_fspt_report(report)
         _run_step(label, command, env, reject_output, expect_marker)
         if report is not None:
-            _record_fspt_report(label, script, report)
+            _record_fspt_report(label, script, report, invocation=command[script_index + 1:])
     finally:
         seconds = time.perf_counter() - start
         STEP_TIMES.append((label, round(seconds, 1)))
@@ -634,7 +636,7 @@ def _run_acceptance_batch(blender_exe, env, entries, name="gate_batch"):
             if report is None:
                 continue
             try:
-                _record_fspt_report(label, script, report)
+                _record_fspt_report(label, script, report, invocation=batch_entry["args"])
             except RuntimeError as exc:
                 _emit(f"\n{exc}\n")
             else:

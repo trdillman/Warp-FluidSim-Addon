@@ -22,6 +22,26 @@ P1 = Path(__file__).with_name("blender_fspt_acceptance.py")
 LIVE_STATES = 24
 PAUSE_AFTER = 8
 REFINED_SAMPLES = 8
+MAX_REJECTED_IMAGE_BYTES = 64 * 1024 * 1024
+FIXED_KEY_FIELDS = ("camera_digest", "width", "height", "max_bounces", "seed")
+
+
+def record_key_mismatch_safely(recorder, prior, current, pixels):
+    """Diagnostics must never replace the caller's original fixed-key rejection."""
+    if recorder is None:
+        return
+    try:
+        recorder(prior, current, pixels)
+    except BaseException as exc:  # noqa: BLE001 - preserve the imminent fatal key assertion
+        fallback = {"capture_complete": False, "recorder_error": f"{type(exc).__name__}: {exc}",
+                    "expected_key": prior["telemetry"]["key"],
+                    "actual_key": current["telemetry"]["key"]}
+        try:
+            print("FSPT-KEY-MISMATCH-RECORDER-ERROR", json.dumps(fallback), flush=True)
+        except Exception:
+            # The caller still executes its assertion if both persistence and
+            # process-output streams are unavailable. No capture pass is claimed.
+            pass
 
 
 class FrozenSurfaceError(AssertionError):
@@ -466,6 +486,62 @@ class LiveAcceptance:
             assert path.stat().st_size > 0
             row.update(screenshot=str(path), screenshot_sha256=self.base.sha(path))
 
+    def record_key_mismatch(self, prior, current, pixels):
+        """Persist the rejected immutable request before counting or cleanup."""
+        expected = list(prior["telemetry"]["key"])
+        actual = list(current["telemetry"]["key"])
+        fields = list(FIXED_KEY_FIELDS)
+        fields.extend(f"key_field_{i}" for i in range(6, max(len(expected), len(actual))))
+        differences = {}
+        for index, name in enumerate(fields, 1):
+            before = expected[index] if index < len(expected) else None
+            after = actual[index] if index < len(actual) else None
+            if before != after:
+                differences[name] = {"expected": before, "actual": after}
+        names = ("timeline_frame", "source_timeline_frame", "solver_frame", "state_revision",
+                 "simulation_time", "epoch", "generation", "build_key", "channel", "source",
+                 "scene_token", "owner_token", "state_ready_at", "geometry_sha256",
+                 "rendered_surface_sha256", "image_sha256", "presented_at_observer",
+                 "requested_frame_at_draw", "publication_to_draw_seconds",
+                 "solver_state_to_draw_seconds", "raw_pixels", "raw_pixels_sha256")
+        receipt = {"schema_version": 1, "incident": "FSPT-KEY-001", "outcome": "REJECTED",
+                   "stage": self.stage, "accepted_live_count": len(self.report.get("frames", ())),
+                   "accepted_soak_count": self.report.get("soak", {}).get("new_states", 0),
+                   "expected_key": expected, "actual_key": actual,
+                   "expected_fixed_tail": expected[1:], "actual_fixed_tail": actual[1:],
+                   "differing_fields": list(differences), "differences": differences,
+                   "prior": {name: prior[name] for name in names if name in prior},
+                   "candidate": {name: current[name] for name in names if name in current},
+                   "persistence_errors": []}
+        # Telemetry contains scalars/tuples. A JSON roundtrip severs every
+        # mutable alias without consulting later Blender or renderer state.
+        receipt = json.loads(json.dumps(receipt, default=str))
+        self.report.setdefault("key_mismatches", []).append(receipt)
+        output = {"status": "UNAVAILABLE", "reason": "Rejected pixels were not available"}
+        receipt["rejected_output"] = output
+        if isinstance(pixels, np.ndarray):
+            output.update(shape=list(pixels.shape), dtype=str(pixels.dtype), bytes=int(pixels.nbytes))
+            if pixels.nbytes > MAX_REJECTED_IMAGE_BYTES:
+                output.update(status="OVER_BUDGET", reason="Rejected image exceeds the 64 MiB capture limit")
+            else:
+                path = self.folder / "rejected-key-mismatch.npy"
+                try:
+                    # Fresh owned run directories make this a one-shot artifact;
+                    # never overwrite a retained prior rejection.
+                    with path.open("xb") as handle:
+                        np.save(handle, pixels, allow_pickle=False)
+                    output.update(status="SAVED", path=str(path), sha256=self.base.sha(path))
+                    output.pop("reason", None)
+                except Exception as exc:
+                    output.update(status="FAILED", reason=f"{type(exc).__name__}: {exc}")
+        try:
+            self.base.write_report(self.path, self.report)
+        except Exception as exc:
+            receipt["persistence_errors"].append(f"report: {type(exc).__name__}: {exc}")
+        # The controller retains flushed stdout even when a Windows reader
+        # denies report replacement. Emit only this compact request receipt.
+        print("FSPT-KEY-MISMATCH", json.dumps(receipt, separators=(",", ":")), flush=True)
+
     def accept_live(self):
         result = self.observe()
         if result is None:
@@ -477,6 +553,8 @@ class LiveAcceptance:
             return
         assert row["animation_playing"], "The state did not come from ordinary Blender GUI playback"
         if frames:
+            if row["telemetry"]["key"][1:] != frames[-1]["telemetry"]["key"][1:]:
+                record_key_mismatch_safely(self.record_key_mismatch, frames[-1], row, pixels)
             assert row["telemetry"]["key"][1:] == frames[-1]["telemetry"]["key"][1:], (
                 "Visual proof must keep camera, resolution and trace settings fixed")
             row["image_mean_abs_delta"] = verify_advance(frames[-1], row, self.prior_pixels, pixels)
@@ -784,9 +862,16 @@ class LiveAcceptance:
     def fail(self):
         try:
             self.report.update(status="FAILED", stage=self.stage, error=traceback.format_exc())
-            print("FSPT-LIVE-ACCEPTANCE-FAIL", self.report["error"], flush=True)
+            try:
+                print("FSPT-LIVE-ACCEPTANCE-FAIL", self.report["error"], flush=True)
+            except Exception as exc:
+                self.report.setdefault("persistence_errors", []).append(
+                    f"stdout: {type(exc).__name__}: {exc}")
             if self.frozen_payload is not None:
-                self.frozen_payload.stop()
+                try:
+                    self.frozen_payload.stop()
+                except BaseException as exc:  # noqa: BLE001 - cleanup cannot erase the original failure
+                    self.report.setdefault("cleanup_errors", []).append(f"{type(exc).__name__}: {exc}")
             self.base.write_report(self.path, self.report)
         except Exception:
             traceback.print_exc(file=sys.stderr)

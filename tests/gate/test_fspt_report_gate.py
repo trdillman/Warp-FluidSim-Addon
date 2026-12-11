@@ -9,9 +9,11 @@ import pytest
 
 from tools import run_production_gate as gate
 
-SCRIPT = "tests/acceptance/blender_fspt_async_viewport_acceptance.py"
+# Generic receipt mechanics retain their intentionally bounded backend component.
+# Expanded Live/lifecycle substantive acceptance is covered in test_fspt_async_evidence.
+SCRIPT = "tests/acceptance/blender_fspt_async_acceptance.py"
 BATCH_SCRIPT = "tests/acceptance/blender_fspt_async_acceptance.py"
-MARKER = "FSPT-ASYNC-VIEWPORT-PASS"
+MARKER = "FSPT-ASYNC-BACKEND-PASS"
 BATCH_MARKER = "FSPT-ASYNC-BACKEND-PASS"
 VERIFIED = b'{"status":"VERIFIED"}\n'
 BROKER_SCRIPT = "tests/acceptance/blender_fspt_viewport_backend_acceptance.py"

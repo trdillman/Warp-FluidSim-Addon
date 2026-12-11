@@ -88,3 +88,44 @@ def test_live_exits_when_failure_report_cannot_be_published(script, cls, monkeyp
     output = capsys.readouterr()
     assert "original timer failure" in output.out + output.err
     assert "locked report" in output.out + output.err
+
+
+def test_cleanup_failure_does_not_prevent_original_failure_report(tmp_path, monkeypatch):
+    live = load_script("blender_fspt_live_acceptance")
+    run = object.__new__(live.LiveAcceptance)
+    def failed_cleanup():
+        raise RuntimeError("cleanup broke")
+    run.frozen_payload = SimpleNamespace(stop=failed_cleanup)
+    run.report, run.stage, run.path = {}, "live", tmp_path / "failure.json"
+    run.base = SimpleNamespace(write_report=lambda path, report: path.write_text(json.dumps(report)))
+    monkeypatch.setattr(os, "_exit", sys.exit)
+    with pytest.raises(SystemExit) as stopped:
+        try:
+            raise AssertionError("original fixed-key assertion")
+        except AssertionError:
+            run.fail()
+    assert stopped.value.code == 1
+    report = json.loads(run.path.read_text())
+    assert report["status"] == "FAILED" and "original fixed-key assertion" in report["error"]
+    assert "cleanup broke" in str(report["cleanup_errors"])
+
+
+def test_closed_stdout_does_not_prevent_failed_status_persistence(tmp_path, monkeypatch):
+    live = load_script("blender_fspt_live_acceptance")
+    run = object.__new__(live.LiveAcceptance)
+    run.frozen_payload = None
+    run.report, run.stage, run.path = {}, "live", tmp_path / "failure.json"
+    run.base = SimpleNamespace(write_report=lambda path, report: path.write_text(json.dumps(report)))
+    def closed(*args, **kwargs):
+        raise BrokenPipeError("controller stdout closed")
+    monkeypatch.setattr(live, "print", closed, raising=False)
+    monkeypatch.setattr(os, "_exit", sys.exit)
+    with pytest.raises(SystemExit) as stopped:
+        try:
+            raise AssertionError("original fixed-key assertion")
+        except AssertionError:
+            run.fail()
+    assert stopped.value.code == 1
+    report = json.loads(run.path.read_text())
+    assert report["status"] == "FAILED" and "original fixed-key assertion" in report["error"]
+    assert "controller stdout closed" in str(report["persistence_errors"])
