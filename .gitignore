@@ -65,3 +65,6 @@ Desktop.ini
 !/evidence/20261101-native-interop/broader-cpu-partial.log
 !/evidence/20261101-native-interop/parent-cpu-before-load-fix.log
 !/evidence/20261101-native-interop/parent-cpu-review.log
+
+# Per-session FSPT proof bundles stay local (see docs/fspt); older evidence/ folders remain tracked
+/evidence/fspt-*/
