@@ -526,8 +526,9 @@ def test_output_hook_keeps_rigid_and_outer_commit_before_the_gpu(case, monkeypat
     case.obj.data.vertices = (object(),)
     record = []
 
-    def prepare_payload(_scene, host, *, publish_surface):
+    def prepare_payload(_scene, host, *, publish_surface, defer_hidden=False):
         assert host is case.host and publish_surface
+        assert defer_hidden is False
         assert bool(case.bridge.keys) is (not force_surface and failure != "prepare")
         assert case.bridge.committed is None
         solver.surface.mesh_key = case.stamp.build_key

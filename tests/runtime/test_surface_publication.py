@@ -30,7 +30,10 @@ def live_surface(monkeypatch):
     verts = np.asarray([[0, 0, 0], [1, 0, 0], [0, 1, 0]], dtype=np.float32)
     settings = SimpleNamespace(visible=True, verts=verts, tris=np.asarray([[0, 1, 2]]))
 
-    def prepare(_scene, _host, publish_surface):
+    def prepare(_scene, _host, publish_surface=True, *, defer_hidden=False):
+        # This fixture exercises paused publication; playing deferral is covered
+        # by test_frame_output with the real payload preparation path.
+        assert defer_hidden is False
         return output.PublicationPayload(
             voxel_size=0.1, publish_surface=publish_surface,
             surface_visible=settings.visible, surface_attribute_mode="NONE",
