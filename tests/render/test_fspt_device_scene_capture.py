@@ -225,3 +225,38 @@ def test_capture_uses_channel_aware_validation_before_and_after(fixture):
     for scene, captured, options in a.validation:
         assert scene is a.scene and captured == (a.selection.publication,)
         assert options == dict(for_viewport=True, view_layer=a.layer, device='cuda:0')
+
+
+def _add_particles(a, monkeypatch, *, view_particles):
+    from fluidSim_warp_blender51.blender import output_publication
+    particles = Obj(session_uid=14, name=output_publication.PARTICLES_NAME, type='POINTCLOUD',
+                    fluid=False, fluidsim=SimpleNamespace(role='NONE'),
+                    visible_get=lambda **_: True)
+    particles.original = particles
+    a.graph.object_instances.insert(2, SimpleNamespace(
+        object=particles, is_instance=False, show_self=True, matrix_world=np.eye(4)))
+    a.scene.fluidsim.liquid_display_mode = 'SURFACE'
+    a.scene.fluidsim.view_surface = True
+    a.scene.fluidsim.view_particles = view_particles
+    monkeypatch.setattr(output_publication, '_domain_settings',
+                        lambda _scene: SimpleNamespace(surface_enabled=True))
+    monkeypatch.setattr(output_publication, 'output_object',
+                        lambda _scene, kind, ensure=True: (
+                            particles if kind == output_publication.PARTICLES_NAME else None))
+
+
+def test_particles_standing_in_for_the_surface_are_left_out(fixture, monkeypatch):
+    a = fixture
+    _add_particles(a, monkeypatch, view_particles=False)
+    assert module().device_scene_reason(a.graph, a.selection) == ''
+    result = module().capture_device_scene(a.graph, a.selection)
+    assert a.extraction == [11, 13]
+    assert isinstance(result.parts[1], DeviceGeometryReference)
+
+
+def test_particles_the_user_shows_are_still_unsupported(fixture, monkeypatch):
+    from fluidSim_warp_blender51.blender.fspt_scene import UnsupportedSceneError
+    a = fixture
+    _add_particles(a, monkeypatch, view_particles=True)
+    with pytest.raises(UnsupportedSceneError, match='POINTCLOUD'):
+        module().capture_device_scene(a.graph, a.selection)

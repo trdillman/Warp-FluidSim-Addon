@@ -462,3 +462,44 @@ def test_designated_domain_with_none_role_is_not_render_geometry(monkeypatch, fo
     assert extracted == ["Ordinary mesh"]
     np.testing.assert_array_equal(snapshot.vertices, mesh.vertices.values)
     assert len(snapshot.triangles) == 1
+
+
+def _particle_stand_in(scene, monkeypatch, *, view_particles):
+    """FluidSim's particle output, shown by the display policy or by the user."""
+    from fluidSim_warp_blender51.blender import output_publication
+    particles = SimpleNamespace(session_uid=777, name=output_publication.PARTICLES_NAME,
+                                type="POINTCLOUD", hide_render=False,
+                                fluidsim=SimpleNamespace(role="NONE"),
+                                visible_get=lambda **_: True)
+    particles.original = particles
+    scene.fluidsim.liquid_display_mode = "SURFACE"
+    scene.fluidsim.view_surface = True
+    scene.fluidsim.view_particles = view_particles
+    monkeypatch.setattr(output_publication, "_domain_settings",
+                        lambda _scene: SimpleNamespace(surface_enabled=True))
+    monkeypatch.setattr(output_publication, "output_object",
+                        lambda _scene, kind, ensure=True: (
+                            particles if kind == output_publication.PARTICLES_NAME else None))
+    layer = SimpleNamespace(material_override=None)
+    instance = SimpleNamespace(object=particles, is_instance=False, show_self=True)
+    return SimpleNamespace(scene=scene, view_layer=layer, object_instances=[instance])
+
+
+def test_viewport_skips_particles_shown_only_while_the_surface_is_empty(accepted, monkeypatch):
+    from fluidSim_warp_blender51.blender.fspt_scene import extract_scene
+    b, scene, surface = accepted
+    scene.world = None
+    _empty_publication(scene, surface)
+    graph = _particle_stand_in(scene, monkeypatch, view_particles=False)
+    result = extract_scene(graph, for_viewport=True)
+    assert result.publications == b.capture_publications(scene, for_viewport=True)
+
+
+def test_viewport_still_rejects_particles_the_user_chose_to_show(accepted, monkeypatch):
+    from fluidSim_warp_blender51.blender.fspt_scene import UnsupportedSceneError, extract_scene
+    _, scene, surface = accepted
+    scene.world = None
+    _empty_publication(scene, surface)
+    graph = _particle_stand_in(scene, monkeypatch, view_particles=True)
+    with pytest.raises(UnsupportedSceneError, match="POINTCLOUD"):
+        extract_scene(graph, for_viewport=True)

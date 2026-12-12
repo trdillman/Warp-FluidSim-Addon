@@ -16,6 +16,30 @@ def _fail(owner, reason):
     raise UnsupportedSceneError(f"{getattr(owner, 'name', 'Scene')}: {reason}")
 
 
+def particle_stand_in_token(scene):
+    """FluidSim's particle output while it only stands in for a missing surface.
+
+    FluidSim's viewport policy shows its particles when the surface it is set
+    to show has no vertices yet, for example right after a playback loop
+    resets the simulation, and hides them again on a timer once the surface
+    returns. The particles are then not a viewport choice, only a stand-in for
+    the surface that FSPT renders, so the viewport skips them. When the
+    viewport is set to show particles, they stay unsupported and fail.
+    """
+    from . import liquid_display, output_publication as output
+    from .surface_publication import id_token
+
+    scene = getattr(scene, "original", scene)
+    if getattr(scene, "fluidsim", None) is None:
+        return None
+    settings = output._domain_settings(scene)
+    show_surface, show_particles = liquid_display.viewport_families(
+        scene, bool(getattr(settings, "surface_enabled", False)))
+    if not show_surface or show_particles:
+        return None
+    return id_token(output.output_object(scene, output.PARTICLES_NAME, ensure=False))
+
+
 def _input(node, name, default=None):
     socket = node.inputs.get(name)
     return default if socket is None else socket.default_value
@@ -139,10 +163,13 @@ def extract_scene(depsgraph, for_viewport=False):
     # FluidSim designates its domain through the Scene pointer. Object roles
     # contain no DOMAIN enum: a visible wire domain normally has role NONE.
     domain_token = id_token(active_domain_object(getattr(scene, "original", scene)))
+    stand_in = particle_stand_in_token(scene) if for_viewport else None
     vertex_offset = 0
     for instance in depsgraph.object_instances:
         obj = instance.object
         if domain_token is not None and id_token(obj.original) == domain_token:
+            continue
+        if stand_in is not None and not instance.is_instance and id_token(obj.original) == stand_in:
             continue
         if not for_viewport and obj.hide_render:
             continue

@@ -15,6 +15,7 @@ from .fspt_scene import (
     _asset_key,
     _fail,
     _validate_evaluated_geometry,
+    particle_stand_in_token,
     translate_material,
     world_color,
 )
@@ -75,9 +76,12 @@ def _instances(depsgraph):
     scene, layer = depsgraph.scene, depsgraph.view_layer
     token = surface_publication.id_token
     domain = token(active_domain_object(_scene(scene)))
+    stand_in = particle_stand_in_token(scene)
     for instance in depsgraph.object_instances:
         obj = instance.object
         if domain is not None and token(obj.original) == domain:
+            continue
+        if stand_in is not None and not instance.is_instance and token(obj.original) == stand_in:
             continue
         if not instance.is_instance and not obj.original.visible_get(view_layer=layer):
             continue
