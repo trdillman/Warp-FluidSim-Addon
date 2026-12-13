@@ -1,6 +1,9 @@
 """The reusable Warp runtime: found from any worktree, selectable, and never downloads."""
 
 import json
+import os
+import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -51,6 +54,63 @@ def test_a_machine_without_a_runtime_keeps_its_own_warp(tmp_path, monkeypatch):
     monkeypatch.setattr(rt, "runtime_root", lambda *a: tmp_path / "absent")
     monkeypatch.setattr(rt, "pointer_target", lambda *a: None)
     assert rt.activate_in_process() is None
+
+
+def _another_add_ons_warp(monkeypatch, tmp_path, version):
+    """Pretend a Blender add-on already imported Warp from its own folder."""
+    package = tmp_path / "extensions_local" / "site-packages" / "warp"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    module = types.ModuleType("warp")
+    module.__file__ = str(package / "__init__.py")
+    module.__version__ = version
+    monkeypatch.setitem(sys.modules, "warp", module)
+    return package.parent
+
+
+def _ask_for_the_legacy_runtime(monkeypatch, tmp_path):
+    root = tmp_path / "runtime"
+    root.mkdir()
+    make_runtime(root)
+    monkeypatch.setenv(rt.DIR_ENV, str(root))
+    monkeypatch.setenv(rt.VERSION_ENV, "1.19")
+    monkeypatch.delenv("WARP_CACHE_PATH", raising=False)
+
+
+def test_the_same_warp_already_imported_by_another_add_on_is_kept(tmp_path, monkeypatch):
+    # Blender 5.2 with Tyler's own add-ons: one of them imports Warp 1.19.0 from the
+    # shared extensions folder before FluidSim's loader runs.
+    _ask_for_the_legacy_runtime(monkeypatch, tmp_path)
+    site = _another_add_ons_warp(monkeypatch, tmp_path, "1.19.0")
+    path_before = list(sys.path)
+
+    runtime = rt.activate_in_process()
+
+    assert runtime is not None and runtime.full_version == "1.19.0"
+    assert runtime.shared_from == site.resolve()
+    assert sys.path == path_before  # nothing put in front of the copy in use
+    assert "WARP_CACHE_PATH" not in os.environ
+
+
+def test_a_different_warp_already_imported_is_one_line_naming_both_versions(tmp_path, monkeypatch):
+    _ask_for_the_legacy_runtime(monkeypatch, tmp_path)
+    _another_add_ons_warp(monkeypatch, tmp_path, "1.18.0")
+
+    with pytest.raises(rt.WarpRuntimeError) as info:
+        rt.activate_in_process()
+
+    message = str(info.value)
+    assert "\n" not in message
+    assert "1.18.0" in message and "1.19.0" in message
+    assert "--factory-startup" in message
+
+
+def test_a_warp_of_unknown_version_already_imported_is_refused(tmp_path, monkeypatch):
+    _ask_for_the_legacy_runtime(monkeypatch, tmp_path)
+    _another_add_ons_warp(monkeypatch, tmp_path, "")
+
+    with pytest.raises(rt.WarpRuntimeError, match="unknown version"):
+        rt.activate_in_process()
 
 
 def test_a_pointer_file_names_a_runtime_elsewhere(tmp_path):
