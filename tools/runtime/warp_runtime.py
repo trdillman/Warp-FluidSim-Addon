@@ -166,9 +166,11 @@ def activate_in_process(requested: str | None = None) -> WarpRuntime | None:
             raise WarpRuntimeError(
                 f"Warp {found or '(unknown version)'} is already imported from "
                 f"{origin.parent}, most likely by another Blender add-on; the "
-                f"{runtime.version} runtime needs Warp {runtime.full_version}. Start "
-                f"Blender with --factory-startup, or turn off the add-ons that ship "
-                f"a different Warp")
+                f"{runtime.version} runtime needs Warp {runtime.full_version}. Turn "
+                f"off the add-ons that ship a different Warp and restart Blender, "
+                f"or start Blender with --factory-startup and a private "
+                f"BLENDER_USER_EXTENSIONS directory (--factory-startup alone "
+                f"deletes your installed extensions' wheels)")
     if str(runtime.site) in sys.path:
         sys.path.remove(str(runtime.site))
     sys.path.insert(0, str(runtime.site))
