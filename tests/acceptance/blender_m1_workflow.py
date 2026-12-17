@@ -113,6 +113,8 @@ class Probe:
         )
         self.bridge = self.module("blender.scene_bridge")
         self.output = self.module("blender.output_publication")
+        self.handler = self.module("blender.liquid_preview.handler")
+        self.observe_preview_draws()
         self.trace_scene = self.module("fspt_rt.scene")
         self.tracer_module = self.module("fspt_rt.tracer")
         assert self.wp.__version__ == self.module("version").CERTIFIED_WARP_VERSION
@@ -140,6 +142,31 @@ class Probe:
         self.deadline = time.monotonic() + 120.0
         timer = self.start_playing if self.args.phase == "play" else self.check_reopen
         bpy.app.timers.register(self.guarded(timer), first_interval=1.0)
+
+    def observe_preview_draws(self):
+        renderer = self.module("blender.liquid_preview.passes").LiquidPreviewRenderer
+        draw = renderer.draw
+        self.drawn = None
+
+        def observe(instance, record, **kwargs):
+            rendered = draw(instance, record, **kwargs)
+            if rendered:
+                self.drawn = (record.scene_key, record.frame_id, record.particle_count)
+            return rendered
+
+        renderer.draw = observe
+
+    def current_preview(self):
+        assert self.handler.failure() is None, self.handler.failure()
+        assert self.handler.is_draw_registered(), "Liquid Preview handler was not restored"
+        record = self.output.latest_published_points()
+        if record is None or record.particle_count <= 0:
+            return None
+        key = (record.scene_key, record.frame_id, record.particle_count)
+        if self.drawn != key or record.scene_key != self.scene.as_pointer():
+            return None
+        return {"particle_count": record.particle_count,
+                "positions_sha256": digest(np.asarray(record.host_positions(), dtype=np.float32).tobytes())}
 
     def override(self):
         return bpy.context.temp_override(window=self.window, screen=self.window.screen,
@@ -218,23 +245,24 @@ class Probe:
     def poll(self):
         assert self.window.screen.is_animation_playing, "Timeline stopped unexpectedly"
         sess = self.bridge.session()
+        self.report["last_playback_observation"] = {
+            "scene_frame": self.scene.frame_current,
+            "solver_frame": int(sess.solver.frame) if sess.active else None,
+            "status": self.scene.fluidsim.status,
+        }
         assert not sess.error, sess.error
         if not sess.active or sess.solver.frame < 2:
             return 0.25
         solver = sess.solver
-        record = mesh_record(self.scene, self.output)
-        if record is None:
-            return 0.25
         samples = self.report["playing"]
         if samples:
             previous = samples[-1]
             if (solver.frame <= previous["solver_frame"]
-                    or self.scene.frame_current <= previous["scene_frame"]
-                    or record == previous["mesh"]):
+                    or self.scene.frame_current <= previous["scene_frame"]):
                 return 0.25
         assert self.wp.get_device(solver.device).is_cuda
         samples.append({"solver_frame": int(solver.frame), "scene_frame": self.scene.frame_current,
-                        "device": str(solver.device), "mesh": record,
+                        "device": str(solver.device),
                         **self.trace(solver, f"playing-{len(samples) + 1}", exclude_water=not samples)})
         if len(samples) < 3:
             return 0.25
@@ -247,8 +275,17 @@ class Probe:
             "scene_frame": self.scene.frame_current, "mesh": mesh_record(self.scene, self.output),
             **self.trace(solver, "paused-trace"),
         }
-        for field in ("scene_frame", "mesh", "trace_sha256"):
+        assert paused["mesh"] is not None, "Pause did not publish the deferred surface mesh"
+        for field in ("scene_frame", "trace_sha256"):
             assert paused[field] == samples[-1][field], f"Pause changed {field}"
+        bpy.app.timers.register(self.guarded(self.save_paused), first_interval=0.25)
+
+    def save_paused(self):
+        assert not self.window.screen.is_animation_playing
+        preview = self.current_preview()
+        if preview is None:
+            return 0.25
+        self.report["paused"]["preview"] = preview
         self.capture("paused-viewport.png")
         assert bpy.ops.wm.save_as_mainfile(filepath=str(self.blend), check_existing=False) == {"FINISHED"}
         self.report["blend_sha256"] = digest(self.blend.read_bytes())
@@ -263,13 +300,23 @@ class Probe:
         paused = self.before["paused"]
         assert self.scene.frame_current == paused["scene_frame"], "Reopen changed timeline frame"
         assert record == paused["mesh"], "Reopen changed the saved surface mesh"
+        preview = self.current_preview()
+        if preview is None:
+            return 0.25
+        assert preview == paused["preview"], "Reopen changed the preview payload"
+        self.capture("reopened-preview-viewport.png")
+        self.report.update({"scene_frame": self.scene.frame_current, "mesh": record, "preview": preview,
+                            "blend_sha256": self.before["blend_sha256"]})
+        fs.liquid_display_mode = "SURFACE"
+        bpy.app.timers.register(self.guarded(self.capture_reopened_surface), first_interval=0.25)
+
+    def capture_reopened_surface(self):
         surface = self.output.output_object(self.scene, self.output.SURFACE_NAME, ensure=False)
         assert surface.visible_get(view_layer=self.window.view_layer, viewport=self.area.spaces.active), (
-            "Reopen left the surface hidden in the active viewport"
+            "Surface mode left the restored mesh hidden in the active viewport"
         )
-        self.capture("reopened-viewport.png")
-        self.report.update({"scene_frame": self.scene.frame_current, "mesh": record,
-                            "blend_sha256": self.before["blend_sha256"]})
+        self.capture("reopened-surface-viewport.png")
+        self.report["surface_displayed"] = True
         self.finish()
 
     def finish(self):
