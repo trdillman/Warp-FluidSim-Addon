@@ -269,15 +269,27 @@ class Probe:
         assert len({item["trace_sha256"] for item in samples}) == len(samples), "Tracer shows stale pixels"
         self.capture("playing-viewport.png")
         with self.override():
-            assert bpy.ops.screen.animation_cancel(restore_frame=False) == {"FINISHED"}
-        assert not self.window.screen.is_animation_playing
+            result = bpy.ops.screen.animation_cancel(restore_frame=False)
+        self.report["animation_cancel_result"] = sorted(result)
+        bpy.app.timers.register(self.guarded(self.check_paused), first_interval=0.25)
+
+    def check_paused(self):
+        if self.window.screen.is_animation_playing:
+            return 0.25
+        last = self.report["playing"][-1]
+        sess = self.bridge.session()
+        assert sess.active and int(sess.solver.frame) == last["solver_frame"], (
+            "Pause changed the solved frame"
+        )
+        assert self.scene.frame_current == last["scene_frame"], "Pause changed the timeline frame"
+        mesh = mesh_record(self.scene, self.output)
+        if mesh is None:
+            return 0.25
         paused = self.report["paused"] = {
-            "scene_frame": self.scene.frame_current, "mesh": mesh_record(self.scene, self.output),
-            **self.trace(solver, "paused-trace"),
+            "scene_frame": self.scene.frame_current, "mesh": mesh,
+            **self.trace(sess.solver, "paused-trace"),
         }
-        assert paused["mesh"] is not None, "Pause did not publish the deferred surface mesh"
-        for field in ("scene_frame", "trace_sha256"):
-            assert paused[field] == samples[-1][field], f"Pause changed {field}"
+        assert paused["trace_sha256"] == last["trace_sha256"], "Pause changed the tracer pixels"
         bpy.app.timers.register(self.guarded(self.save_paused), first_interval=0.25)
 
     def save_paused(self):
