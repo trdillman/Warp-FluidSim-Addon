@@ -96,6 +96,7 @@ away. Settings that need a fresh start show **Apply Changes**; press it, or
 
 | Problem | Fix |
 |---|---|
+| FluidSim reports Warp from a path it does not own | Keep the other add-on's Warp in place. Install FluidSim in a separate Blender profile without the conflicting add-on. If Warp is bundled into Blender, use a clean Blender installation for that profile. |
 | "Install Warp" is greyed out or says online access is off | Turn on **Allow Online Access** (step 2), or use **Install from File**. |
 | It says the driver is too old | Update your NVIDIA driver to R580 or newer. |
 | "No CUDA device" | FluidSim needs an NVIDIA GPU. Laptops with two GPUs must run Blender on the NVIDIA one (Windows Settings → Display → Graphics). |
