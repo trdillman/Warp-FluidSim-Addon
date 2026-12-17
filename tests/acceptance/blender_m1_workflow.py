@@ -3,6 +3,12 @@
 Run the play phase in an isolated Blender GUI, then reopen in a fresh process
 with the same installed package. The PNGs come from the standalone M1 tracer;
 the viewport still uses Blender's installed FluidSim Liquid Preview.
+
+Install the archive into a fresh private profile and provision its certified
+Warp wheel before launching. Run both phases with --addon-module,
+--installed-root, --archive and --output. The play phase additionally needs
+--input-blend pointing to the retained Dam Break demo. Require each phase's
+JSON report to have passed=true and retain the launcher lease receipts.
 """
 
 from __future__ import annotations
@@ -13,7 +19,8 @@ import json
 import sys
 import time
 import traceback
-from pathlib import Path
+import zipfile
+from pathlib import Path, PurePosixPath
 
 import bpy
 import numpy as np
@@ -31,6 +38,24 @@ def parse_args():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--input-blend", type=Path)
     return parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
+
+
+def verify_archive(path, installed):
+    with zipfile.ZipFile(path) as archive:
+        files = [name for name in archive.namelist() if not name.endswith("/")]
+        assert len(files) == len(set(files)), "Duplicate archive members"
+        assert {"blender_manifest.toml", "fspt_rt/tracer.py"}.issubset(files)
+        expected = set(files)
+        actual = {
+            file.relative_to(installed).as_posix() for file in installed.rglob("*")
+            if file.is_file() and "__pycache__" not in file.parts
+        }
+        assert actual == expected, f"Installed payload inventory differs: {sorted(actual ^ expected)}"
+        for name in files:
+            relative = PurePosixPath(name)
+            assert not relative.is_absolute() and ".." not in relative.parts, name
+            assert (installed / name).read_bytes() == archive.read(name), name
+    return len(files)
 
 
 def mesh_record(scene, output):
@@ -88,12 +113,12 @@ class Probe:
         )
         self.bridge = self.module("blender.scene_bridge")
         self.output = self.module("blender.output_publication")
-        self.display = self.module("blender.liquid_display")
         self.trace_scene = self.module("fspt_rt.scene")
         self.tracer_module = self.module("fspt_rt.tracer")
         assert self.wp.__version__ == self.module("version").CERTIFIED_WARP_VERSION
         self.report["identity"] = {
             "archive_sha256": digest(self.args.archive.read_bytes()),
+            "installed_members_verified": verify_archive(self.args.archive, self.args.installed_root.resolve()),
             "addon": str(addon.__file__), "warp": self.wp.__version__,
             "warp_path": str(self.wp.__file__), "warp_owned_site": str(owned_site),
             "blender": bpy.app.version_string, "build": bpy.app.build_hash.decode(),
@@ -201,8 +226,12 @@ class Probe:
         if record is None:
             return 0.25
         samples = self.report["playing"]
-        if samples and (solver.frame <= samples[-1]["solver_frame"] or record == samples[-1]["mesh"]):
-            return 0.25
+        if samples:
+            previous = samples[-1]
+            if (solver.frame <= previous["solver_frame"]
+                    or self.scene.frame_current <= previous["scene_frame"]
+                    or record == previous["mesh"]):
+                return 0.25
         assert self.wp.get_device(solver.device).is_cuda
         samples.append({"solver_frame": int(solver.frame), "scene_frame": self.scene.frame_current,
                         "device": str(solver.device), "mesh": record,
@@ -234,7 +263,10 @@ class Probe:
         paused = self.before["paused"]
         assert self.scene.frame_current == paused["scene_frame"], "Reopen changed timeline frame"
         assert record == paused["mesh"], "Reopen changed the saved surface mesh"
-        self.display.apply_viewport(self.scene, deferred=False)
+        surface = self.output.output_object(self.scene, self.output.SURFACE_NAME, ensure=False)
+        assert surface.visible_get(view_layer=self.window.view_layer, viewport=self.area.spaces.active), (
+            "Reopen left the surface hidden in the active viewport"
+        )
         self.capture("reopened-viewport.png")
         self.report.update({"scene_frame": self.scene.frame_current, "mesh": record,
                             "blend_sha256": self.before["blend_sha256"]})
