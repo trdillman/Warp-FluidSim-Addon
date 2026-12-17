@@ -11,8 +11,11 @@ import pytest
 import warp as wp
 
 from fluidSim_warp_blender51.fspt_rt import field as F
-from fluidSim_warp_blender51.fspt_rt.lights import Env, EnvSpec, build_env, env_eval, env_pdf, env_power_estimate, env_sample
-from fluidSim_warp_blender51.fspt_rt.integrator import Settings, StaticScene, Water, shadow
+from fluidSim_warp_blender51.fspt_rt.integrator import Settings, StaticScene, Water, shadow, specular_lamps
+from fluidSim_warp_blender51.fspt_rt.lights import (
+    LIGHT_RECT, Env, EnvSpec, Light, LightSpec, build_env, build_lights, env_eval,
+    env_pdf, env_power_estimate, env_sample,
+)
 from fluidSim_warp_blender51.fspt_rt.optics import absorption_sigma, fresnel_reference
 from fluidSim_warp_blender51.fspt_rt.tracer import CameraSpec, TracerSettings, WaterSpec, WaterTracer
 
@@ -307,8 +310,8 @@ def test_total_internal_reflection_leaks_nothing(cuda_device):
     assert np.allclose(seen, expected, rtol=0.02)
 
 
-def test_beer_lambert_through_water_slab(cuda_device):
-    thickness = 0.5
+@pytest.mark.parametrize("thickness", [H, 0.5])
+def test_beer_lambert_through_water_slab(cuda_device, thickness):
     snap = _slab(cuda_device, top=0.0, bottom=-thickness)
     env = _hemisphere_env(bright_down=True)
     colour = (0.04, 0.24, 0.5)
@@ -320,3 +323,20 @@ def test_beer_lambert_through_water_slab(cuda_device):
     sigma = absorption_sigma(colour, 1.0)
     expected = (1.0 - f0) ** 2 * np.exp(-sigma * thickness)
     assert np.allclose(seen, expected, rtol=0.02), (seen, expected)
+
+
+@wp.kernel
+def _k_area_lamp_attenuation(lights: wp.array(dtype=Light), out: wp.array(dtype=wp.vec3)):
+    i = wp.tid()
+    tmax = float(i + 2)
+    out[i] = specular_lamps(lights, 1, wp.vec3(0.0), wp.vec3(0.0, 0.0, 1.0),
+                            tmax, tmax, wp.vec3(1.0), 1)
+
+
+def test_underwater_area_lamp_attenuates_to_its_own_distance():
+    spec = LightSpec(kind=LIGHT_RECT, pos=(0, 0, 1), normal=(0, 0, -1),
+                     axis_u=(0.5, 0, 0), axis_v=(0, 0.5, 0), strength=math.pi)
+    lights, _, _ = build_lights([spec], None, 3.0, "cpu")
+    out = wp.zeros(2, dtype=wp.vec3, device="cpu")
+    wp.launch(_k_area_lamp_attenuation, dim=2, inputs=[lights, out], device="cpu")
+    assert np.allclose(out.numpy(), math.exp(-1.0))

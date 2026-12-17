@@ -301,14 +301,18 @@ def direct_light(g: SdfGrid, sc: StaticScene, st: Settings, w: Water, env: Env,
 
 
 @wp.func
-def specular_lamps(lights: wp.array(dtype=Light), num: int, o: wp.vec3, d: wp.vec3, tmax: float) -> wp.vec3:
+def specular_lamps(lights: wp.array(dtype=Light), num: int, o: wp.vec3, d: wp.vec3,
+                   tmax: float, water_end: float, sigma: wp.vec3, inw: int) -> wp.vec3:
     """Lamps seen directly along a specular ray (sun disk and area lamp faces)."""
     res = wp.vec3(0.0)
     for i in range(num):
         L = lights[i]
         if L.kind == LIGHT_SUN:
             if tmax >= 1.0e29 and wp.dot(d, L.normal) >= L.cos_half:
-                res = res + L.emit / (2.0 * wp.pi * wp.max(1.0 - L.cos_half, 1.0e-8))
+                emit = L.emit
+                if inw == 1 and water_end < 1.0e29:
+                    emit = cwise(emit, beer_lambert(sigma, water_end))
+                res = res + emit / (2.0 * wp.pi * wp.max(1.0 - L.cos_half, 1.0e-8))
         elif L.kind == LIGHT_RECT or L.kind == LIGHT_DISK:
             dn = wp.dot(d, L.normal)
             if dn < 0.0:
@@ -323,7 +327,10 @@ def specular_lamps(lights: wp.array(dtype=Light), num: int, o: wp.vec3, d: wp.ve
                     if L.kind == LIGHT_DISK:
                         inside = a * a + b * b <= 1.0
                     if inside:
-                        res = res + L.emit
+                        emit = L.emit
+                        if inw == 1:
+                            emit = cwise(emit, beer_lambert(sigma, wp.min(t, water_end)))
+                        res = res + emit
     return res
 
 
@@ -399,6 +406,10 @@ def trace_frame(
         while depth <= st.max_bounces:
             hit = scene_hit(g, sc, st, o, d, 1.0e30, sdf_start)
             sdf_start = 0.0
+            lamp = wp.vec3(0.0)
+            if last_spec == 1 and st.num_lights > 0:
+                incoming = specular_lamps(lights, st.num_lights, o, d, hit.t, hit.tfar, w.sigma, inw)
+                lamp = cwise(thr, incoming)
             if hit.kind == HIT_NONE:
                 if inw == 1 and hit.tfar < 1.0e29:
                     thr = cwise(thr, beer_lambert(w.sigma, hit.tfar))
@@ -406,9 +417,7 @@ def trace_frame(
                 wgt = float(1.0)
                 if last_spec == 0 and env.enabled == 1:
                     wgt = power_heuristic(last_pdf, env.select_prob * env_pdf(env, d))
-                c = cwise(thr, le) * wgt
-                if last_spec == 1:
-                    c = c + cwise(thr, specular_lamps(lights, st.num_lights, o, d, 1.0e30))
+                c = cwise(thr, le) * wgt + lamp
                 if depth > 0 and st.clamp > 0.0 and lum3(c) > st.clamp:
                     c = c * (st.clamp / lum3(c))
                 L = L + c
@@ -419,8 +428,7 @@ def trace_frame(
             if inw == 1:
                 thr = cwise(thr, beer_lambert(w.sigma, hit.t))
             p = o + d * hit.t
-            if last_spec == 1 and st.num_lights > 0:
-                L = L + cwise(thr, specular_lamps(lights, st.num_lights, o, d, hit.t))
+            L = L + lamp
 
             if hit.kind == HIT_FLUID:
                 n = sdf_normal(g, p, d)

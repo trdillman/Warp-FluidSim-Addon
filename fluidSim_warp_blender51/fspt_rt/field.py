@@ -163,20 +163,24 @@ def sdf_normal(g: SdfGrid, p: wp.vec3, d: wp.vec3) -> wp.vec3:
 
 
 @wp.func
+def _ray_slab(o: float, d: float, lo: float, hi: float) -> wp.vec2:
+    if d == 0.0:
+        if o < lo or o > hi:
+            return wp.vec2(0.0, -1.0)
+        return wp.vec2(0.0, 1.0e30)
+    inv = 1.0 / d
+    a = (lo - o) * inv
+    b = (hi - o) * inv
+    return wp.vec2(wp.min(a, b), wp.max(a, b))
+
+
+@wp.func
 def ray_box(o: wp.vec3, d: wp.vec3, lo: wp.vec3, hi: wp.vec3) -> wp.vec2:
     """(t_enter, t_exit) of a ray against an AABB, t_enter clamped at 0."""
-    tmin = float(0.0)
-    tmax = float(1.0e30)
-    for axis in range(3):
-        if d[axis] == 0.0:
-            if o[axis] < lo[axis] or o[axis] > hi[axis]:
-                return wp.vec2(0.0, -1.0)
-        else:
-            a = (lo[axis] - o[axis]) / d[axis]
-            b = (hi[axis] - o[axis]) / d[axis]
-            tmin = wp.max(tmin, wp.min(a, b))
-            tmax = wp.min(tmax, wp.max(a, b))
-    return wp.vec2(tmin, tmax)
+    x = _ray_slab(o[0], d[0], lo[0], hi[0])
+    y = _ray_slab(o[1], d[1], lo[1], hi[1])
+    z = _ray_slab(o[2], d[2], lo[2], hi[2])
+    return wp.vec2(wp.max(0.0, wp.max(x[0], wp.max(y[0], z[0]))), wp.min(x[1], wp.min(y[1], z[1])))
 
 
 @wp.func
@@ -230,20 +234,26 @@ def march_sdf(g: SdfGrid, o: wp.vec3, d: wp.vec3, t0: float, t1: float, max_step
             if crossed:
                 ta = t - last_step
                 tb = float(t)
-                pa = float(prev)
-                for _k in range(12):
+                va = float(prev)
+                vb = float(v)
+                tt = 0.5 * (ta + tb)
+                for k in range(12):
                     tm = 0.5 * (ta + tb)
+                    # Use a secant step first and alternate with bisection to
+                    # retain a shrinking bracket for nonlinear samples.
+                    if k % 2 == 0 and wp.abs(vb - va) > 1.0e-12:
+                        tm = wp.clamp(ta - va * (tb - ta) / (vb - va), ta, tb)
                     vm = sdf_value(g, o + d * tm)
-                    if (vm < 0.0) == (pa < 0.0):
+                    tt = tm
+                    if wp.abs(vm) < 1.0e-5 * g.h:
+                        break
+                    if (vm < 0.0) == (va < 0.0):
                         ta = tm
-                        pa = vm
+                        va = vm
                     else:
                         tb = tm
-                # secant on the final bracket
-                va = sdf_value(g, o + d * ta)
-                vb = sdf_value(g, o + d * tb)
-                tt = 0.5 * (ta + tb)
-                if wp.abs(vb - va) > 1.0e-12 and va < 0.1 * FAR and vb < 0.1 * FAR:
+                        vb = vm
+                if wp.abs(vb - va) > 1.0e-12:
                     tt = wp.clamp(ta - va * (tb - ta) / (vb - va), ta, tb)
                 t = tt
                 hit = 1.0
