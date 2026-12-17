@@ -57,6 +57,26 @@ def fresnel_dielectric(cosi: float, eta: float) -> float:
 
 
 @wp.func
+def water_interface(d: wp.vec3, n: wp.vec3, ns: wp.vec3, eta: float):
+    """Scatter against the rough normal only when transmission crosses the interface."""
+    if wp.dot(ns, d) > 0.0:
+        ns = n
+    tr = refract(d, ns, eta)
+    td = wp.vec3(tr[0], tr[1], tr[2])
+    if tr[3] > 0.5 and wp.dot(td, n) >= 0.0:
+        ns = n
+        tr = refract(d, ns, eta)
+        td = wp.vec3(tr[0], tr[1], tr[2])
+    f = float(1.0)
+    if tr[3] > 0.5 and wp.dot(td, n) < 0.0:
+        f = fresnel_dielectric(-wp.dot(ns, d), eta)
+    rd = reflect(d, ns)
+    if wp.dot(rd, n) < 0.0:
+        rd = reflect(d, n)
+    return rd, td, f
+
+
+@wp.func
 def beer_lambert(sigma: wp.vec3, dist: float) -> wp.vec3:
     """Transmittance through ``dist`` of a medium with absorption ``sigma``."""
     d = wp.max(dist, 0.0)

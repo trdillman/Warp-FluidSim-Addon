@@ -176,7 +176,7 @@ def main(args, out):
     hi = np.asarray(snap_sdf.bounds_hi)
     REPORT["scene"] = {
         "static_triangles": int(len(static.tris)), "materials": len(static.materials),
-        "lamps": [{"kind": int(l.kind), "strength": float(l.strength)} for l in lamps],
+        "lamps": [{"kind": int(lamp.kind), "strength": float(lamp.strength)} for lamp in lamps],
         "hdri": hdri_path, "hdri_size": list(pixels.shape[:2]), "water": vars(water),
         "sdf_active_leaves": int(snap_sdf.active_leaves), "sdf_voxel_size": float(snap_sdf.voxel_size),
         "sdf_scale": float(snap_sdf.grid.scale), "sdf_bounds": [lo.tolist(), hi.tolist()],

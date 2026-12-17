@@ -32,7 +32,7 @@ from .lights import (
     env_pdf,
     env_sample,
 )
-from .optics import beer_lambert, fresnel_dielectric, reflect, refract
+from .optics import beer_lambert, fresnel_dielectric, reflect, refract, water_interface
 
 wp.set_module_options({"enable_backward": False})
 
@@ -439,20 +439,10 @@ def trace_frame(
                 if spec == 0:
                     flag = flag | FLAG_FLUID
                 ns = jitter_normal(n, w.roughness, wp.randf(rng), wp.randf(rng))
-                if wp.dot(ns, d) > 0.0:
-                    ns = n
                 eta = 1.0 / w.ior
                 if inw == 1:
                     eta = w.ior
-                cosi = -wp.dot(ns, d)
-                f = fresnel_dielectric(cosi, eta)
-                rd = reflect(d, ns)
-                if wp.dot(rd, n) < 0.0:
-                    rd = reflect(d, n)
-                tr4 = refract(d, ns, eta)
-                if tr4[3] < 0.5:
-                    f = 1.0
-                td = wp.vec3(tr4[0], tr4[1], tr4[2])
+                rd, td, f = water_interface(d, n, ns, eta)
                 # Keep the true origin for mesh tests and absorption. Only the
                 # SDF search starts beyond the refined interface.
                 sdf_start = 1.0e-3 * g.h

@@ -13,6 +13,7 @@ import math
 
 import numpy as np
 
+from ..blender.scene_access import active_domain_object
 from .lights import LIGHT_DISK, LIGHT_POINT, LIGHT_RECT, LIGHT_SUN, EnvSpec, LightSpec
 from .tracer import CameraSpec, MaterialSpec, StaticMeshSpec, WaterSpec
 
@@ -57,12 +58,10 @@ def is_fluid_object(obj) -> bool:
     return is_output_object(obj)
 
 
-def _skip_object(obj) -> bool:
-    if obj.type != "MESH" or obj.hide_render:
+def _skip_object(obj, domain) -> bool:
+    if obj.type != "MESH" or obj.hide_render or obj == domain:
         return True
-    if is_fluid_object(obj):
-        return True
-    return obj.display_type in {"WIRE", "BOUNDS"}
+    return is_fluid_object(obj)
 
 
 def collect_static(depsgraph) -> StaticMeshSpec:
@@ -71,9 +70,10 @@ def collect_static(depsgraph) -> StaticMeshSpec:
     materials: list[MaterialSpec] = []
     mat_index: dict[str, int] = {}
     offset = 0
+    domain = active_domain_object(depsgraph.scene)
     for inst in depsgraph.object_instances:
         obj = inst.object
-        if _skip_object(obj.original if hasattr(obj, "original") else obj):
+        if _skip_object(obj.original if hasattr(obj, "original") else obj, domain):
             continue
         mesh = obj.to_mesh()
         try:

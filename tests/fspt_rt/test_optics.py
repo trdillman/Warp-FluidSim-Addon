@@ -15,6 +15,7 @@ from fluidSim_warp_blender51.fspt_rt.optics import (
     fresnel_reference,
     refract,
     snell_reference,
+    water_interface,
 )
 
 WATER_IOR = 1.33
@@ -38,6 +39,29 @@ def _k_refract(theta: wp.array(dtype=float), eta: float, out: wp.array(dtype=wp.
 def _k_beer(sigma: wp.vec3, dist: wp.array(dtype=float), out: wp.array(dtype=wp.vec3)):
     i = wp.tid()
     out[i] = beer_lambert(sigma, dist[i])
+
+
+@wp.kernel
+def _k_water_interface(theta: wp.array(dtype=float), out: wp.array(dtype=wp.vec4)):
+    i = wp.tid()
+    d = wp.vec3(wp.sin(theta[i]), 0.0, -wp.cos(theta[i]))
+    n = wp.vec3(0.0, 0.0, 1.0)
+    ns = wp.normalize(wp.vec3(-0.022, 0.0, 1.0))
+    _, td, f = water_interface(d, n, ns, 1.33)
+    out[i] = wp.vec4(td[0], td[1], td[2], f)
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_rough_water_transmits_only_across_geometric_surface(device):
+    if device == "cuda" and not wp.is_cuda_available():
+        pytest.skip("CUDA required")
+    theta = wp.array(np.radians([50.0, 30.0]).astype(np.float32), dtype=float, device=device)
+    out = wp.zeros(2, dtype=wp.vec4, device=device)
+    wp.launch(_k_water_interface, dim=2, inputs=[theta, out], device=device)
+    tir, transmitted = out.numpy()
+    assert tir[3] == 1.0
+    assert transmitted[2] < 0.0
+    assert 0.0 < transmitted[3] < 1.0
 
 
 def _angles(limit_deg: float, n: int = 181) -> np.ndarray:
