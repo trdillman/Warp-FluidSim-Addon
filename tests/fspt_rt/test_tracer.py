@@ -11,7 +11,8 @@ import pytest
 import warp as wp
 
 from fluidSim_warp_blender51.fspt_rt import field as F
-from fluidSim_warp_blender51.fspt_rt.lights import Env, EnvSpec, build_env, env_eval, env_pdf, env_sample
+from fluidSim_warp_blender51.fspt_rt.lights import Env, EnvSpec, build_env, env_eval, env_pdf, env_power_estimate, env_sample
+from fluidSim_warp_blender51.fspt_rt.integrator import Settings, StaticScene, Water, shadow
 from fluidSim_warp_blender51.fspt_rt.optics import absorption_sigma, fresnel_reference
 from fluidSim_warp_blender51.fspt_rt.tracer import CameraSpec, TracerSettings, WaterSpec, WaterTracer
 
@@ -240,6 +241,44 @@ def _slab(device, top=0.0, bottom=None):
     else:
         fn = lambda p: np.maximum(p[:, 2] - top, bottom - p[:, 2])  # noqa: E731
     return F.build_sparse_from_function(fn, (-3.2, -3.2, -1.6), H, (128, 128, 64), 4 * H, device)
+
+
+@wp.kernel
+def _k_segment_regressions(g: F.SdfGrid, out: wp.array(dtype=wp.vec3)):
+    out[0] = F.march_sdf(g, wp.vec3(0.0, 0.0, 0.04), wp.vec3(0.0, 0.0, -1.0), 0.0, 0.042, 64)
+    span = F.ray_box(wp.vec3(0.0, 0.0, 0.0), wp.vec3(0.0, 0.0, 1.0),
+                     wp.vec3(0.0, -1.0, -1.0), wp.vec3(1.0, 1.0, 1.0))
+    out[1] = wp.vec3(span[0], span[1], 0.0)
+
+
+def test_march_checks_short_endpoint_and_parallel_boundary():
+    g = _slab("cpu").grid
+    out = wp.zeros(2, dtype=wp.vec3, device="cpu")
+    wp.launch(_k_segment_regressions, dim=1, inputs=[g, out], device="cpu")
+    crossing, span = out.numpy()
+    assert crossing[:2] == pytest.approx([0.04, 1.0], abs=1e-5)
+    assert span[:2] == pytest.approx([0.0, 1.0])
+
+
+@wp.kernel
+def _k_finite_shadow(g: F.SdfGrid, sc: StaticScene, st: Settings, w: Water, out: wp.array(dtype=wp.vec3)):
+    out[0] = shadow(g, sc, st, w, wp.vec3(0.0, 0.0, -0.2), wp.vec3(1.0, 0.0, 0.0), 0.1, 1)
+
+
+def test_finite_underwater_shadow_absorbs_once():
+    tracer = _tracer("cpu", _slab("cpu"), EnvSpec(), WaterSpec(absorption_colour=(0.1, 0.2, 0.3)))
+    out = wp.zeros(1, dtype=wp.vec3, device="cpu")
+    wp.launch(_k_finite_shadow, dim=1, inputs=[tracer.grid, tracer.static, tracer._settings(), tracer.water, out],
+              device="cpu")
+    assert out.numpy()[0] == pytest.approx(np.power([0.1, 0.2, 0.3], 0.1))
+
+
+def test_world_power_and_radiance_agree_on_invalid_pixels():
+    spec = EnvSpec(image=np.array([[[np.inf, np.nan, -1.0], [2.0, 3.0, 4.0]]], dtype=np.float32))
+    env = build_env(spec, "cpu")
+    clean = env.image.numpy()
+    assert clean.tolist() == [[[0.0, 0.0, 0.0], [2.0, 3.0, 4.0]]]
+    assert env_power_estimate(spec) == pytest.approx(env_power_estimate(EnvSpec(image=clean)))
 
 
 def _ortho(origin, direction, width=0.02):

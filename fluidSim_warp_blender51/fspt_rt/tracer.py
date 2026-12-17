@@ -85,6 +85,8 @@ class CameraSpec:
     fov_x: float = math.radians(50.0)   # perspective, radians
     ortho_width: float = 0.0            # > 0 selects orthographic
 
+    projection_aspect: float | None = None  # physical width / height
+
     @staticmethod
     def look_at(origin, target, fov_x, world_up=(0.0, 0.0, 1.0)):
         o = np.asarray(origin, dtype=np.float64)
@@ -114,7 +116,7 @@ def make_camera(spec: CameraSpec, width: int, height: int) -> Camera:
     c.fwd = _v3(f)
     c.right = _v3(r)
     c.up = _v3(u)
-    aspect = float(height) / float(width)
+    aspect = 1.0 / (spec.projection_aspect or (float(width) / float(height)))
     if spec.ortho_width > 0.0:
         c.half_w = 0.5 * float(spec.ortho_width)
         c.ortho = 1
@@ -147,6 +149,8 @@ class WaterTracer:
         self.out8 = wp.zeros(self.out_w * self.out_h, dtype=wp.uint32, device=dev)
         pinned = dev.is_cuda
         self.host8 = wp.empty(self.out_w * self.out_h, dtype=wp.uint32, device="cpu", pinned=pinned)
+        self._readback_event = wp.Event(device=dev) if dev.is_cuda else None
+        self._readback_pending = False
         self.grid = sdf_field.empty_grid(dev)
         self._sdf_keep = None
         self._skip = None
@@ -189,7 +193,7 @@ class WaterTracer:
         dev = self.device
         pts = wp.array(np.ascontiguousarray(spec.points, dtype=np.float32), dtype=wp.vec3, device=dev)
         idx = wp.array(np.ascontiguousarray(spec.tris, dtype=np.int32).ravel(), dtype=wp.int32, device=dev)
-        self._mesh = wp.Mesh(points=pts, indices=idx)
+        mesh = wp.Mesh(points=pts, indices=idx)
         mats = []
         for m in (spec.materials or [MaterialSpec()]):
             mm = Material()
@@ -201,7 +205,7 @@ class WaterTracer:
             mm.ior = float(m.ior)
             mats.append(mm)
         sc = StaticScene()
-        sc.mesh = self._mesh.id
+        sc.mesh = mesh.id
         sc.has_mesh = 1
         sc.tri_mat = wp.array(np.clip(np.asarray(spec.tri_mat, dtype=np.int32), 0, len(mats) - 1),
                               dtype=wp.int32, device=dev)
@@ -210,7 +214,7 @@ class WaterTracer:
         sc.materials = wp.array(mats, dtype=Material, device=dev)
         ext = float(np.linalg.norm(np.ptp(np.asarray(spec.points), axis=0))) if len(spec.points) else 1.0
         sc.eps = max(1.0e-5, 1.0e-5 * ext)
-        self.static = sc
+        self._mesh, self.static = mesh, sc
         self._static_points = pts
         self._static_idx = idx
         self.scene_radius = 0.5 * ext
@@ -267,7 +271,14 @@ class WaterTracer:
                   device=self.device, stream=stream)
 
     def readback(self, stream=None):
+        if self._readback_event is not None:
+            stream = stream if stream is not None else wp.get_stream(self.device)
+            if self._readback_pending:
+                stream.wait_event(self._readback_event)
         wp.copy(self.host8, self.out8, stream=stream)
+        if self._readback_event is not None:
+            stream.record_event(self._readback_event)
+            self._readback_pending = True
 
     def render(self, camera: CameraSpec, stream=None, readback: bool = True):
         self.trace(camera, stream)
@@ -304,6 +315,9 @@ class WaterTracer:
 
     def rgba8(self) -> np.ndarray:
         """Last read-back image as (H, W, 4) uint8, row 0 at the bottom."""
+        if self._readback_pending:
+            wp.synchronize_event(self._readback_event)
+            self._readback_pending = False
         return self.host8.numpy().view(np.uint8).reshape(self.out_h, self.out_w, 4)
 
     def linear(self) -> np.ndarray:

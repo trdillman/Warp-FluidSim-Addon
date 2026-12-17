@@ -16,10 +16,6 @@ import numpy as np
 from .lights import LIGHT_DISK, LIGHT_POINT, LIGHT_RECT, LIGHT_SUN, EnvSpec, LightSpec
 from .tracer import CameraSpec, MaterialSpec, StaticMeshSpec, WaterSpec
 
-#: objects the solver owns or publishes; the tracer draws the liquid from the SDF instead
-FLUID_OUTPUT_PREFIX = "FluidSim "
-
-
 def _principled(mat) -> MaterialSpec:
     spec = MaterialSpec()
     if mat is None:
@@ -56,7 +52,9 @@ def _principled(mat) -> MaterialSpec:
 
 
 def is_fluid_object(obj) -> bool:
-    return obj.name.startswith(FLUID_OUTPUT_PREFIX) or obj.name.startswith("FluidSim")
+    from ..blender.output_publication import is_output_object
+
+    return is_output_object(obj)
 
 
 def _skip_object(obj) -> bool:
@@ -98,7 +96,10 @@ def collect_static(depsgraph) -> StaticMeshSpec:
             cn = np.empty(len(mesh.loops) * 3, dtype=np.float32)
             mesh.corner_normals.foreach_get("vector", cn)
             cn = cn.reshape(-1, 3)[li].astype(np.float64)
-            nmat = np.linalg.inv(m[:3, :3]).T
+            try:
+                nmat = np.linalg.inv(m[:3, :3]).T
+            except np.linalg.LinAlgError:
+                continue
             cn = cn @ nmat.T
             cn /= np.maximum(np.linalg.norm(cn, axis=1, keepdims=True), 1e-12)
             # local material slots -> global table
@@ -207,13 +208,18 @@ def _env_rotation(tex_node) -> float:
     return float(rot.default_value[2]) if rot is not None else 0.0
 
 
-def collect_water(scene, surface_name: str = "FluidSim Surface") -> WaterSpec:
+def collect_water(scene, surface_name: str | None = None) -> WaterSpec:
     """The liquid's look, from the material on the published surface object.
 
     The Principled base colour is used as the colour left after one scene unit
     of water (Beer-Lambert), IOR as given, roughness clamped to the spec's 0.1.
     """
-    obj = scene.objects.get(surface_name)
+    from ..blender.output_publication import SURFACE_NAME, output_object
+
+    if surface_name is None:
+        obj = output_object(scene, SURFACE_NAME, ensure=False)
+    else:
+        obj = scene.objects.get(surface_name)
     mat = obj.active_material if obj is not None else None
     if mat is None:
         return WaterSpec()
@@ -233,7 +239,7 @@ def collect_camera(scene, cam_obj=None) -> CameraSpec:
     aspect_h = r.resolution_y * r.pixel_aspect_y
     if data.type == "ORTHO":
         width = data.ortho_scale if aspect_w >= aspect_h else data.ortho_scale * aspect_w / aspect_h
-        return CameraSpec(tuple(m[:3, 3]), tuple(fwd), tuple(up), ortho_width=float(width))
+        return CameraSpec(tuple(m[:3, 3]), tuple(fwd), tuple(up), ortho_width=float(width), projection_aspect=aspect_w / aspect_h)
     sensor = data.sensor_width
     fit = data.sensor_fit
     if fit == "VERTICAL" or (fit == "AUTO" and aspect_h > aspect_w):
@@ -242,4 +248,4 @@ def collect_camera(scene, cam_obj=None) -> CameraSpec:
         fov_x = 2.0 * math.atan(math.tan(0.5 * fov_y) * aspect_w / aspect_h)
     else:
         fov_x = 2.0 * math.atan(0.5 * sensor / data.lens)
-    return CameraSpec(tuple(m[:3, 3]), tuple(fwd), tuple(up), fov_x=float(fov_x))
+    return CameraSpec(tuple(m[:3, 3]), tuple(fwd), tuple(up), fov_x=float(fov_x), projection_aspect=aspect_w / aspect_h)

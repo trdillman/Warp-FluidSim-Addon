@@ -163,27 +163,20 @@ def sdf_normal(g: SdfGrid, p: wp.vec3, d: wp.vec3) -> wp.vec3:
 
 
 @wp.func
-def safe_inv(x: float) -> float:
-    if wp.abs(x) < 1.0e-12:
-        return wp.where(x < 0.0, -1.0e12, 1.0e12)
-    return 1.0 / x
-
-
-@wp.func
 def ray_box(o: wp.vec3, d: wp.vec3, lo: wp.vec3, hi: wp.vec3) -> wp.vec2:
     """(t_enter, t_exit) of a ray against an AABB, t_enter clamped at 0."""
-    ix = safe_inv(d[0])
-    iy = safe_inv(d[1])
-    iz = safe_inv(d[2])
-    tx0 = (lo[0] - o[0]) * ix
-    tx1 = (hi[0] - o[0]) * ix
-    ty0 = (lo[1] - o[1]) * iy
-    ty1 = (hi[1] - o[1]) * iy
-    tz0 = (lo[2] - o[2]) * iz
-    tz1 = (hi[2] - o[2]) * iz
-    tmin = wp.max(wp.max(wp.min(tx0, tx1), wp.min(ty0, ty1)), wp.min(tz0, tz1))
-    tmax = wp.min(wp.min(wp.max(tx0, tx1), wp.max(ty0, ty1)), wp.max(tz0, tz1))
-    return wp.vec2(wp.max(tmin, 0.0), tmax)
+    tmin = float(0.0)
+    tmax = float(1.0e30)
+    for axis in range(3):
+        if d[axis] == 0.0:
+            if o[axis] < lo[axis] or o[axis] > hi[axis]:
+                return wp.vec2(0.0, -1.0)
+        else:
+            a = (lo[axis] - o[axis]) / d[axis]
+            b = (hi[axis] - o[axis]) / d[axis]
+            tmin = wp.max(tmin, wp.min(a, b))
+            tmax = wp.min(tmax, wp.max(a, b))
+    return wp.vec2(tmin, tmax)
 
 
 @wp.func
@@ -220,13 +213,13 @@ def march_sdf(g: SdfGrid, o: wp.vec3, d: wp.vec3, t0: float, t1: float, max_step
     prev = float(FAR)
     have_prev = int(0)
     last_step = float(0.0)
-    while steps < max_steps and t < t1:
+    while steps < max_steps:
         p = o + d * t
         sk = _leaf_skippable(g, p)
-        if sk[0] > 0.5:
+        if sk[0] > 0.5 and t < t1:
             lo = wp.vec3(sk[1], sk[2], sk[3])
             ex = ray_box(o, d, lo, lo + wp.vec3(lsz, lsz, lsz))
-            t = wp.max(ex[1], t) + 1.0e-3 * g.h
+            t = wp.min(t1, wp.max(ex[1], t) + 1.0e-3 * g.h)
             have_prev = 0
             steps += 1
             continue
@@ -238,7 +231,7 @@ def march_sdf(g: SdfGrid, o: wp.vec3, d: wp.vec3, t0: float, t1: float, max_step
                 ta = t - last_step
                 tb = float(t)
                 pa = float(prev)
-                for _k in range(5):
+                for _k in range(12):
                     tm = 0.5 * (ta + tb)
                     vm = sdf_value(g, o + d * tm)
                     if (vm < 0.0) == (pa < 0.0):
@@ -255,16 +248,19 @@ def march_sdf(g: SdfGrid, o: wp.vec3, d: wp.vec3, t0: float, t1: float, max_step
                 t = tt
                 hit = 1.0
                 break
+        if t >= t1:
+            break
         a = wp.abs(v)
         step = float(0.0)
         if a >= 0.1 * FAR:
             step = 2.0 * g.h
         else:
             step = wp.max(a * 0.8, 0.3 * g.h)
-        last_step = step
+        next_t = wp.min(t + step, t1)
+        last_step = next_t - t
         prev = v
         have_prev = 1
-        t = t + step
+        t = next_t
         steps += 1
     return wp.vec3(t, hit, float(steps))
 
@@ -311,17 +307,8 @@ def empty_grid(device) -> SdfGrid:
     return g
 
 
-def detect_scale(values: np.ndarray, voxel_size: float) -> float:
-    """1 when the field stores world units, ``voxel_size`` when it stores voxels."""
-    finite = np.abs(values[np.isfinite(values)])
-    if finite.size == 0:
-        return 1.0
-    p99 = float(np.percentile(finite, 99))
-    return float(voxel_size) if p99 / max(voxel_size, 1e-12) > 20.0 else 1.0
-
-
 def bind_sparse_sdf(data, leaf_table, leaf_coords, active_leaves: int, voxels_dim, leaves_dim,
-                    origin, voxel_size: float, device, scale: float | None = None,
+                    origin, voxel_size: float, device, scale: float = 1.0,
                     skip=None) -> SdfSnapshot:
     """Bind sparse leaf-grid arrays (already on ``device``) as a traceable SDF.
 
@@ -335,9 +322,6 @@ def bind_sparse_sdf(data, leaf_table, leaf_coords, active_leaves: int, voxels_di
     ldim = wp.vec3i(int(leaves_dim[0]), int(leaves_dim[1]), int(leaves_dim[2]))
     nleaf_cells = int(ldim[0]) * int(ldim[1]) * int(ldim[2])
     coords_np = leaf_coords.numpy()[:n] if n > 0 else np.zeros((0, 3), dtype=np.int32)
-    if scale is None:
-        sample = data.numpy()[: min(n, 512) * LEAF_VOLUME] if n > 0 else np.zeros(0)
-        scale = detect_scale(sample, h)
     if skip is None or skip.shape[0] != nleaf_cells:
         skip = wp.empty(nleaf_cells, dtype=wp.uint8, device=device)
     mask = wp.full(nleaf_cells, 2, dtype=wp.uint8, device=device)
@@ -373,7 +357,7 @@ def bind_render_sdf(surface_pipeline, device, skip=None) -> SdfSnapshot:
     grid = field.grid
     return bind_sparse_sdf(field.data, grid.leaf_table, grid.leaf_coords, int(grid.active_leaf_count),
                            grid.voxels_dim, grid.leaves_dim, grid.origin, float(grid.voxel_size),
-                           device, skip=skip)
+                           device, scale=1.0, skip=skip)
 
 
 def build_sparse_from_function(fn, origin, voxel_size: float, voxels_dim, band: float, device):

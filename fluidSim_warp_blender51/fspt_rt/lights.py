@@ -204,6 +204,11 @@ def _lum(c) -> float:
     return float(0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2])
 
 
+def _hdr_pixels(image) -> np.ndarray:
+    rgb = np.asarray(image, dtype=np.float32)[..., :3]
+    return np.ascontiguousarray(np.nan_to_num(np.maximum(rgb, 0.0), nan=0.0, posinf=0.0))
+
+
 def build_env(spec: EnvSpec, device, select_prob: float = 0.5) -> Env:
     e = Env()
     e.colour = wp.vec3(*[float(x) for x in spec.colour[:3]])
@@ -220,8 +225,7 @@ def build_env(spec: EnvSpec, device, select_prob: float = 0.5) -> Env:
         e.row_integral = wp.ones(1, dtype=float, device=device)
         e.total = 1.0
     else:
-        img = np.ascontiguousarray(np.asarray(spec.image, dtype=np.float32)[..., :3])
-        img = np.nan_to_num(np.maximum(img, 0.0), nan=0.0, posinf=0.0)
+        img = _hdr_pixels(spec.image)
         hgt, wid = img.shape[:2]
         lum = 0.2126 * img[..., 0] + 0.7152 * img[..., 1] + 0.0722 * img[..., 2]
         v = (np.arange(hgt) + 0.5) / hgt
@@ -254,7 +258,7 @@ def env_power_estimate(spec: EnvSpec) -> float:
     """Mean world luminance times strength (a relative weight for light selection)."""
     if spec.image is None:
         return _lum(spec.colour) * float(spec.strength) * PI
-    img = np.asarray(spec.image, dtype=np.float32)[..., :3]
+    img = _hdr_pixels(spec.image)
     hgt = img.shape[0]
     v = (np.arange(hgt) + 0.5) / hgt
     w = np.sin(np.pi * (1.0 - v))[:, None]

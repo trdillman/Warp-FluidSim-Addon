@@ -1,6 +1,7 @@
 """FSPT spec v2, milestone M1 gate G1: live water tracer frame time on a paused dam_break frame.
 
-Run hidden:
+Run hidden with BLENDER_USER_EXTENSIONS set to a new throwaway directory
+before starting Blender, through the Blender Gate scheduler:
     blender -b --factory-startup --python tools/fspt_rt/m1_gate_bench.py -- \
         <repo_root> <blend> <out.json> [--frames-before N] [--hdri NAME] [--scale 0.5]
 
@@ -95,8 +96,7 @@ def save_png(bpy, rgba8, path):
     bpy.data.images.remove(img)
 
 
-def main():
-    import bpy
+def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:]
     ap = argparse.ArgumentParser()
     ap.add_argument("root")
@@ -108,7 +108,18 @@ def main():
     ap.add_argument("--scale", type=float, default=0.5)
     ap.add_argument("--images", type=int, default=4)
     args = ap.parse_args(argv)
-    root, blend, out = Path(args.root).resolve(), Path(args.blend).resolve(), Path(args.out)
+    if args.frames_before < 1:
+        ap.error("--frames-before must be at least 1")
+    return args
+
+
+def main(args, out):
+    import bpy
+
+    isolated = os.environ.get("BLENDER_USER_EXTENSIONS")
+    if not isolated or Path(isolated).resolve() != Path(bpy.utils.user_resource("EXTENSIONS")).resolve():
+        raise RuntimeError("Set BLENDER_USER_EXTENSIONS to a throwaway directory before launching Blender")
+    root, blend = Path(args.root).resolve(), Path(args.blend).resolve()
     REPORT.update({"root": str(root), "blend": str(blend), "gpu": gpu_info(), "blender": bpy.app.version_string,
                    "args": vars(args)})
     sys.path.insert(0, str(root))
@@ -232,10 +243,11 @@ def main():
 
 
 if __name__ == "__main__":
-    out_path = Path(sys.argv[sys.argv.index("--") + 3])
+    args = parse_args()
+    out_path = Path(args.out).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        main()
+        main(args, out_path)
         REPORT["status"] = "ok"
     except Exception:  # noqa: BLE001
         REPORT["status"] = "error"

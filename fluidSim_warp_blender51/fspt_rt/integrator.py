@@ -151,7 +151,7 @@ class Hit:
 
 
 @wp.func
-def scene_hit(g: SdfGrid, sc: StaticScene, st: Settings, o: wp.vec3, d: wp.vec3, tmax: float) -> Hit:
+def scene_hit(g: SdfGrid, sc: StaticScene, st: Settings, o: wp.vec3, d: wp.vec3, tmax: float, sdf_start: float) -> Hit:
     h = Hit()
     h.kind = HIT_NONE
     h.t = tmax
@@ -170,8 +170,9 @@ def scene_hit(g: SdfGrid, sc: StaticScene, st: Settings, o: wp.vec3, d: wp.vec3,
     if g.enabled == 1:
         span = ray_box(o, d, g.lo, g.hi)
         t1 = wp.min(span[1], h.t)
-        if span[0] < t1:
-            r = march_sdf(g, o, d, span[0], t1, st.max_steps)
+        start = wp.max(span[0], sdf_start)
+        if start < t1:
+            r = march_sdf(g, o, d, start, t1, st.max_steps)
             if r[1] > 0.5 and r[0] < h.t:
                 h.kind = HIT_FLUID
                 h.t = r[0]
@@ -196,17 +197,18 @@ def shadow(g: SdfGrid, sc: StaticScene, st: Settings, w: Water, o: wp.vec3, d: w
     span = ray_box(o, d, g.lo, g.hi)
     t = span[0]
     tend = wp.min(span[1], dist)
+    search = float(t)
     for _i in range(4):
         if t >= tend:
             break
-        r = march_sdf(g, o, d, t, tend, st.max_steps)
+        r = march_sdf(g, o, d, search, tend, st.max_steps)
         seg_end = tend
         if r[1] > 0.5:
             seg_end = r[0]
         if inw == 1:
             tr = cwise(tr, beer_lambert(w.sigma, seg_end - t))
         if r[1] < 0.5:
-            break
+            return tr
         p = o + d * r[0]
         n = sdf_normal(g, p, d)
         eta = 1.0 / w.ior
@@ -217,7 +219,8 @@ def shadow(g: SdfGrid, sc: StaticScene, st: Settings, w: Water, o: wp.vec3, d: w
         if inw == 0:
             tr = cwise(tr, w.tint)
         inw = 1 - inw
-        t = r[0] + 1.5 * g.h
+        t = r[0]
+        search = wp.min(tend, t + 1.0e-3 * g.h)
     if inw == 1 and t < tend:
         tr = cwise(tr, beer_lambert(w.sigma, tend - t))
     return tr
@@ -226,7 +229,7 @@ def shadow(g: SdfGrid, sc: StaticScene, st: Settings, w: Water, o: wp.vec3, d: w
 @wp.func
 def direct_light(g: SdfGrid, sc: StaticScene, st: Settings, w: Water, env: Env,
                  lights: wp.array(dtype=Light), p: wp.vec3, n: wp.vec3, inw: int,
-                 u: float, u1: float, u2: float) -> wp.vec3:
+                 u: float, u1: float, u2: float, bsdf_continues: bool) -> wp.vec3:
     """One light sample at a diffuse point: incoming radiance * cos / pdf (no BSDF).
 
     ``u`` picks the world or a lamp, ``u1``/``u2`` place the sample.
@@ -240,7 +243,9 @@ def direct_light(g: SdfGrid, sc: StaticScene, st: Settings, w: Water, env: Env,
         if c > 0.0 and pdf > 0.0:
             tr = shadow(g, sc, st, w, p, dl, 1.0e30, inw)
             if lum3(tr) > 0.0:
-                mis = power_heuristic(pdf, c / wp.pi)
+                mis = float(1.0)
+                if bsdf_continues:
+                    mis = power_heuristic(pdf, c / wp.pi)
                 res = cwise(env_eval(env, dl), tr) * (c * mis / pdf)
         return res
     if st.num_lights <= 0:
@@ -356,6 +361,7 @@ def trace_frame(
     s_spec = wp.vec4i()
     s_depth = wp.vec4i()
     s_ddepth = wp.vec4i()
+    s_sdf_start = wp.vec4()
     so[0, 0] = o0[0]
     so[0, 1] = o0[1]
     so[0, 2] = o0[2]
@@ -389,8 +395,10 @@ def trace_frame(
         ddepth = s_ddepth[sp]
         last_spec = int(1)
         last_pdf = float(0.0)
+        sdf_start = s_sdf_start[sp]
         while depth <= st.max_bounces:
-            hit = scene_hit(g, sc, st, o, d, 1.0e30)
+            hit = scene_hit(g, sc, st, o, d, 1.0e30, sdf_start)
+            sdf_start = 0.0
             if hit.kind == HIT_NONE:
                 if inw == 1 and hit.tfar < 1.0e29:
                     thr = cwise(thr, beer_lambert(w.sigma, hit.tfar))
@@ -437,23 +445,19 @@ def trace_frame(
                 if tr4[3] < 0.5:
                     f = 1.0
                 td = wp.vec3(tr4[0], tr4[1], tr4[2])
-                # Leave the surface along the new direction, and charge any water
-                # crossed by that offset to the absorption (it is part of the path).
-                sr = 1.5 * g.h / wp.max(wp.dot(rd, n), 0.1)
-                stt = 1.5 * g.h / wp.max(-wp.dot(td, n), 0.1)
-                ro = p + rd * sr
-                to = p + td * stt
-                rtint = wp.vec3(1.0, 1.0, 1.0)
+                # Keep the true origin for mesh tests and absorption. Only the
+                # SDF search starts beyond the refined interface.
+                sdf_start = 1.0e-3 * g.h
+                o = p
                 ttint = wp.vec3(1.0, 1.0, 1.0)
-                if inw == 1:
-                    rtint = beer_lambert(w.sigma, sr)
-                else:
-                    ttint = cwise(w.tint, beer_lambert(w.sigma, stt))
+                if inw == 0:
+                    ttint = w.tint
                 if spec < st.split_depth and f < 1.0 and f > 0.0 and sp < 4:
                     tthr = cwise(thr, ttint) * (1.0 - f)
-                    so[sp, 0] = to[0]
-                    so[sp, 1] = to[1]
-                    so[sp, 2] = to[2]
+                    so[sp, 0] = p[0]
+                    so[sp, 1] = p[1]
+                    so[sp, 2] = p[2]
+                    s_sdf_start[sp] = sdf_start
                     sd[sp, 0] = td[0]
                     sd[sp, 1] = td[1]
                     sd[sp, 2] = td[2]
@@ -465,17 +469,13 @@ def trace_frame(
                     s_depth[sp] = depth + 1
                     s_ddepth[sp] = ddepth
                     sp = sp + 1
-                    thr = cwise(thr, rtint) * f
-                    o = ro
+                    thr = thr * f
                     d = rd
                 else:
                     if wp.randf(rng) < f:
-                        thr = cwise(thr, rtint)
-                        o = ro
                         d = rd
                     else:
                         thr = cwise(thr, ttint)
-                        o = to
                         d = td
                         inw = 1 - inw
                 spec = spec + 1
@@ -488,9 +488,9 @@ def trace_frame(
                 if wp.dot(ng, d) > 0.0:
                     ng = -ng
                 b0 = 1.0 - hit.u - hit.v
-                nsh = wp.normalize(sc.corner_normals[3 * hit.face] * b0
-                                   + sc.corner_normals[3 * hit.face + 1] * hit.u
-                                   + sc.corner_normals[3 * hit.face + 2] * hit.v)
+                nsh = wp.normalize(sc.corner_normals[3 * hit.face] * hit.u
+                                   + sc.corner_normals[3 * hit.face + 1] * hit.v
+                                   + sc.corner_normals[3 * hit.face + 2] * b0)
                 if wp.dot(nsh, ng) < 0.0:
                     nsh = -nsh
                 if depth == 0:
@@ -522,11 +522,14 @@ def trace_frame(
                     ua = wp.randf(rng)
                     ub = wp.randf(rng)
                     uc = wp.randf(rng)
-                    dl = direct_light(g, sc, st, w, env, lights, po, nsh, inw, ua, ub, uc)
+                    continues = depth < st.max_bounces
+                    dl = direct_light(g, sc, st, w, env, lights, po, nsh, inw, ua, ub, uc, continues)
                     c = cwise(cwise(thr, m.base), dl) * (1.0 / wp.pi)
                     if depth > 0 and st.clamp > 0.0 and lum3(c) > st.clamp:
                         c = c * (st.clamp / lum3(c))
                     L = L + c
+                    if not continues:
+                        break
                     nd = cosine_dir(nsh, wp.randf(rng), wp.randf(rng))
                     if wp.dot(nd, ng) <= 0.0:
                         break
