@@ -242,13 +242,12 @@ def main(args, out):
     scene_bridge.release_session(scene)
 
 
-if __name__ == "__main__":
-    args = parse_args()
+def run(args):
     out_path = Path(args.out).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         main(args, out_path)
-        REPORT["status"] = "ok"
+        REPORT["status"] = "ok" if REPORT["g1"]["pass"] else "failed"
     except Exception:  # noqa: BLE001
         REPORT["status"] = "error"
         REPORT["traceback"] = traceback.format_exc()
@@ -257,3 +256,8 @@ if __name__ == "__main__":
         REPORT["ext_guard_after"] = _ext_snap()  # noqa: F821
     out_path.write_text(json.dumps(REPORT, indent=2, default=str), encoding="utf-8")
     log("M1-DONE", REPORT["status"])
+    return 0 if REPORT["status"] == "ok" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(run(parse_args()))

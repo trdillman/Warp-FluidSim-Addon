@@ -428,8 +428,9 @@ def test_install_warp_leaves_a_newer_untested_owned_warp_in_place(tmp_path, monk
     assert _snapshot(tmp_path) == before
 
 
-def test_install_warp_refuses_a_foreign_warp_without_writing(tmp_path, monkeypatch):
-    """Warp loaded from another directory is not modified."""
+@pytest.mark.parametrize("loaded", [False, True])
+def test_install_warp_refuses_a_foreign_warp_without_writing(tmp_path, monkeypatch, loaded):
+    """A discoverable or loaded foreign Warp is preserved."""
     from fluidSim_warp_blender51 import warp_installer
 
     foreign = tmp_path / "other_addon" / "warp" / "__init__.py"
@@ -437,13 +438,19 @@ def test_install_warp_refuses_a_foreign_warp_without_writing(tmp_path, monkeypat
     foreign.write_text('__version__ = "1.16.0"\n', encoding="utf-8")
     owned = tmp_path / "owned"
     _isolate_install(monkeypatch, owned, importable=foreign.resolve())
+    monkeypatch.delitem(sys.modules, "warp", raising=False)
+    if loaded:
+        monkeypatch.setitem(sys.modules, "warp", SimpleNamespace(__file__=str(foreign)))
     download = mock.Mock()
     monkeypatch.setattr(warp_installer, "_download_wheel", download)
 
     result = warp_installer.install_warp()
 
     assert result.success is False
+    state = "already loaded" if loaded else "available to import"
+    assert f"Warp is {state} from" in result.message
     assert "does not own" in result.message
+    assert "Use a separate Blender profile" in result.message
     assert str(foreign.resolve()) in result.message
     download.assert_not_called()
     assert not owned.exists()
