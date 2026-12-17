@@ -264,6 +264,28 @@ def test_march_checks_short_endpoint_and_parallel_boundary():
 
 
 @wp.kernel
+def _k_distant_march(g: F.SdfGrid, h: float, out: wp.array(dtype=wp.vec3)):
+    origin = wp.vec3(4.0 * h, 4.0 * h, 1024.0)
+    direction = wp.vec3(0.0, 0.0, -1.0)
+    out[0] = F.march_sdf(g, origin, direction, 0.0, 1024.0, 64)
+    out[1] = F.march_sdf(g, origin, direction, 0.0, 1024.0 - 9.0 * h, 64)
+
+
+def test_distant_march_progresses_past_empty_leaf_at_float32_precision():
+    h = 1.0 / 1024.0
+    field = F.build_sparse_from_function(
+        lambda points: np.clip(points[:, 2] - 8 * h, -4 * h, 4 * h),
+        (0.0, 0.0, 0.0), h, (8, 8, 64), 4 * h, "cpu",
+    )
+    assert field.active_leaves == 8
+    out = wp.zeros(2, dtype=wp.vec3, device="cpu")
+    wp.launch(_k_distant_march, dim=1, inputs=[field.grid, h, out], device="cpu")
+    crossing, bounded = out.numpy()
+    assert crossing[:2] == pytest.approx([1024.0 - 8.0 * h, 1.0], abs=1e-5, rel=0.0)
+    assert bounded[:2] == pytest.approx([1024.0 - 9.0 * h, 0.0], abs=1e-5, rel=0.0)
+
+
+@wp.kernel
 def _k_finite_shadow(g: F.SdfGrid, sc: StaticScene, st: Settings, w: Water, out: wp.array(dtype=wp.vec3)):
     out[0] = shadow(g, sc, st, w, wp.vec3(0.0, 0.0, -0.2), wp.vec3(1.0, 0.0, 0.0), 0.1, 1)
 
@@ -323,6 +345,23 @@ def test_beer_lambert_through_water_slab(cuda_device, thickness):
     sigma = absorption_sigma(colour, 1.0)
     expected = (1.0 - f0) ** 2 * np.exp(-sigma * thickness)
     assert np.allclose(seen, expected, rtol=0.02), (seen, expected)
+
+
+def test_translated_thin_slab_does_not_rehit_its_entry_interface():
+    h = 1.0 / 1024.0
+    top = 100.03125
+    thickness = 10 * h
+    snap = F.build_sparse_from_function(
+        lambda p: np.maximum(p[:, 2] - top, top - thickness - p[:, 2]),
+        (-32 * h, -32 * h, top - 24 * h), h, (64, 64, 40), 4 * h, "cpu",
+    )
+    colour = (0.04, 0.24, 0.5)
+    tracer = _tracer("cpu", snap, _hemisphere_env(bright_down=True),
+                     WaterSpec(absorption_colour=colour, absorption_distance=thickness))
+    cam = _ortho((0.0, 0.0, top + 0.1), (0.0, 0.0, -1.0), width=0.01)
+    seen = _mean_radiance(tracer, cam)
+    f0 = fresnel_reference(0.0, 1.0, 1.33)
+    assert seen == pytest.approx(np.asarray(colour) * (1.0 - f0) ** 2, rel=0.03)
 
 
 @wp.kernel

@@ -102,11 +102,16 @@ def k_dilate_skip(mask: wp.array(dtype=wp.uint8), ldim: wp.vec3i, skip: wp.array
 
 
 @wp.func
-def sdf_value(g: SdfGrid, p: wp.vec3) -> float:
-    v = sample_scalar_trilinear(g.data, g.table, g.vdim, g.ldim, world_to_voxel(p, g.origin, g.h), FAR)
+def _sdf_value_local(g: SdfGrid, p: wp.vec3) -> float:
+    v = sample_scalar_trilinear(g.data, g.table, g.vdim, g.ldim, p / g.h, FAR)
     if v >= 0.1 * FAR:
         return v
     return v * g.scale
+
+
+@wp.func
+def sdf_value(g: SdfGrid, p: wp.vec3) -> float:
+    return _sdf_value_local(g, p - g.origin)
 
 
 @wp.func
@@ -185,8 +190,8 @@ def ray_box(o: wp.vec3, d: wp.vec3, lo: wp.vec3, hi: wp.vec3) -> wp.vec2:
 
 @wp.func
 def _leaf_skippable(g: SdfGrid, p: wp.vec3) -> wp.vec4:
-    """(1, leaf_lo) if the leaf holding ``p`` cannot contain the surface, else (0, ...)."""
-    vp = world_to_voxel(p, g.origin, g.h)
+    """(1, leaf_lo) in grid-local coordinates if the leaf cannot contain the surface."""
+    vp = p / g.h
     lx = int(wp.floor(vp[0] / float(LEAF_DIM)))
     ly = int(wp.floor(vp[1] / float(LEAF_DIM)))
     lz = int(wp.floor(vp[2] / float(LEAF_DIM)))
@@ -195,7 +200,7 @@ def _leaf_skippable(g: SdfGrid, p: wp.vec3) -> wp.vec4:
     if g.skip[leaf_linear_index(wp.vec3i(lx, ly, lz), g.ldim)] == wp.uint8(0):
         return wp.vec4(0.0)
     s = float(LEAF_DIM) * g.h
-    return wp.vec4(1.0, g.origin[0] + float(lx) * s, g.origin[1] + float(ly) * s, g.origin[2] + float(lz) * s)
+    return wp.vec4(1.0, float(lx) * s, float(ly) * s, float(lz) * s)
 
 
 @wp.func
@@ -207,27 +212,34 @@ def march_sdf(g: SdfGrid, o: wp.vec3, d: wp.vec3, t0: float, t1: float, max_step
     """
     steps = int(0)
     hit = float(0.0)
-    # only the allocated part of the grid can hold a surface
-    span = ray_box(o, d, g.lo - wp.vec3(g.h), g.hi + wp.vec3(g.h))
-    t = wp.max(float(t0), span[0])
-    t1 = wp.min(t1, span[1])
-    if g.enabled == 0 or t > t1:
-        return wp.vec3(t1, 0.0, 0.0)
+    # March relative to the grid and to the clipped interval's entry. Small
+    # voxel steps stay representable even with a distant camera or grid.
+    local_o = o - g.origin
+    span = ray_box(local_o, d, g.lo - g.origin - wp.vec3(g.h), g.hi - g.origin + wp.vec3(g.h))
+    start = wp.max(t0, span[0])
+    end = wp.min(t1, span[1])
+    if g.enabled == 0 or start > end:
+        return wp.vec3(end, 0.0, 0.0)
+    entry = local_o + d * start
+    t = float(0.0)
+    limit = end - start
     lsz = float(LEAF_DIM) * g.h
     prev = float(FAR)
     have_prev = int(0)
     last_step = float(0.0)
     while steps < max_steps:
-        p = o + d * t
+        p = entry + d * t
         sk = _leaf_skippable(g, p)
-        if sk[0] > 0.5 and t < t1:
+        if sk[0] > 0.5 and t < limit:
             lo = wp.vec3(sk[1], sk[2], sk[3])
-            ex = ray_box(o, d, lo, lo + wp.vec3(lsz, lsz, lsz))
-            t = wp.min(t1, wp.max(ex[1], t) + 1.0e-3 * g.h)
+            ex = ray_box(entry, d, lo, lo + wp.vec3(lsz, lsz, lsz))
+            exit_t = wp.max(ex[1], t)
+            step = wp.max(1.0e-3 * g.h, exit_t * 1.1920928955078125e-7)
+            t = wp.min(limit, exit_t + step)
             have_prev = 0
             steps += 1
             continue
-        v = sdf_value(g, p)
+        v = _sdf_value_local(g, p)
         if have_prev == 1:
             crossed = (v < 0.0 and prev >= 0.0 and prev < 0.1 * FAR) or (
                 v >= 0.0 and v < 0.1 * FAR and prev < 0.0)
@@ -243,7 +255,7 @@ def march_sdf(g: SdfGrid, o: wp.vec3, d: wp.vec3, t0: float, t1: float, max_step
                     # retain a shrinking bracket for nonlinear samples.
                     if k % 2 == 0 and wp.abs(vb - va) > 1.0e-12:
                         tm = wp.clamp(ta - va * (tb - ta) / (vb - va), ta, tb)
-                    vm = sdf_value(g, o + d * tm)
+                    vm = _sdf_value_local(g, entry + d * tm)
                     tt = tm
                     if wp.abs(vm) < 1.0e-5 * g.h:
                         break
@@ -258,7 +270,7 @@ def march_sdf(g: SdfGrid, o: wp.vec3, d: wp.vec3, t0: float, t1: float, max_step
                 t = tt
                 hit = 1.0
                 break
-        if t >= t1:
+        if t >= limit:
             break
         a = wp.abs(v)
         step = float(0.0)
@@ -266,13 +278,13 @@ def march_sdf(g: SdfGrid, o: wp.vec3, d: wp.vec3, t0: float, t1: float, max_step
             step = 2.0 * g.h
         else:
             step = wp.max(a * 0.8, 0.3 * g.h)
-        next_t = wp.min(t + step, t1)
+        next_t = wp.min(t + step, limit)
         last_step = next_t - t
         prev = v
         have_prev = 1
         t = next_t
         steps += 1
-    return wp.vec3(t, hit, float(steps))
+    return wp.vec3(wp.min(start + t, end), hit, float(steps))
 
 
 @wp.func

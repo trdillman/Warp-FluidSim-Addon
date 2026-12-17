@@ -151,6 +151,15 @@ class Hit:
 
 
 @wp.func
+def _sdf_restart(p: wp.vec3, n: wp.vec3, d: wp.vec3, h: float) -> float:
+    # Crossing a rounded world-space hit can require more than the nominal
+    # offset. Convert its normal-projected rounding bound to ray distance.
+    magnitude = wp.abs(p[0] * n[0]) + wp.abs(p[1] * n[1]) + wp.abs(p[2] * n[2])
+    rounding = magnitude * 1.1920928955078125e-7
+    return wp.max(1.0e-3 * h, rounding / wp.max(wp.abs(wp.dot(n, d)), 1.0e-4))
+
+
+@wp.func
 def scene_hit(g: SdfGrid, sc: StaticScene, st: Settings, o: wp.vec3, d: wp.vec3, tmax: float, sdf_start: float) -> Hit:
     h = Hit()
     h.kind = HIT_NONE
@@ -220,7 +229,8 @@ def shadow(g: SdfGrid, sc: StaticScene, st: Settings, w: Water, o: wp.vec3, d: w
             tr = cwise(tr, w.tint)
         inw = 1 - inw
         t = r[0]
-        search = wp.min(tend, t + 1.0e-3 * g.h)
+        restart = wp.max(_sdf_restart(p, n, d, g.h), t * 1.1920928955078125e-7)
+        search = wp.min(tend, t + restart)
     if inw == 1 and t < tend:
         tr = cwise(tr, beer_lambert(w.sigma, tend - t))
     return tr
@@ -445,7 +455,6 @@ def trace_frame(
                 rd, td, f = water_interface(d, n, ns, eta)
                 # Keep the true origin for mesh tests and absorption. Only the
                 # SDF search starts beyond the refined interface.
-                sdf_start = 1.0e-3 * g.h
                 o = p
                 ttint = wp.vec3(1.0, 1.0, 1.0)
                 if inw == 0:
@@ -455,7 +464,7 @@ def trace_frame(
                     so[sp, 0] = p[0]
                     so[sp, 1] = p[1]
                     so[sp, 2] = p[2]
-                    s_sdf_start[sp] = sdf_start
+                    s_sdf_start[sp] = _sdf_restart(p, n, td, g.h)
                     sd[sp, 0] = td[0]
                     sd[sp, 1] = td[1]
                     sd[sp, 2] = td[2]
@@ -476,6 +485,7 @@ def trace_frame(
                         thr = cwise(thr, ttint)
                         d = td
                         inw = 1 - inw
+                sdf_start = _sdf_restart(p, n, d, g.h)
                 spec = spec + 1
                 depth = depth + 1
                 last_spec = 1
