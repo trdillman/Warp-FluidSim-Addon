@@ -22,7 +22,7 @@ import json
 import os
 import sys
 from collections.abc import Mapping, MutableMapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -94,6 +94,9 @@ class WarpRuntime:
     full_version: str
     root: Path
     site: Path
+    # Set when another add-on had already imported this same Warp release: the
+    # site-packages folder that copy came from, which stays the one in use.
+    shared_from: Path | None = None
 
     @property
     def kernel_cache(self) -> Path:
@@ -127,12 +130,22 @@ def resolve(requested: str | None = None, environ: Mapping[str, str] | None = No
     return WarpRuntime(version, full_version, root, site)
 
 
+def _module_version(module) -> str:
+    version = getattr(module, "__version__", "") or getattr(
+        getattr(module, "config", None), "version", "")
+    return str(version or "")
+
+
 def activate_in_process(requested: str | None = None) -> WarpRuntime | None:
     """For tests and scripts that import Warp themselves.
 
     Puts the runtime first on ``sys.path`` and points the kernel cache at it. A
     machine that has no runtime folder at all (CI, a cloud node) and did not ask
     for one keeps whatever Warp it has installed, and ``None`` is returned.
+
+    If Warp is already imported from elsewhere (in Blender, usually by another
+    add-on), the same release is kept and reported in ``shared_from``; any other
+    release raises a one-line error that names both versions.
     """
     asked = (requested or os.environ.get(VERSION_ENV) or os.environ.get(DIR_ENV)
              or pointer_target())
@@ -143,9 +156,21 @@ def activate_in_process(requested: str | None = None) -> WarpRuntime | None:
     if loaded is not None:
         origin = Path(str(getattr(loaded, "__file__", ""))).resolve()
         if runtime.site.resolve() not in origin.parents:
+            found = _module_version(loaded)
+            if found == runtime.full_version:
+                # In an everyday Blender profile another add-on often imports Warp
+                # first, from the extensions folder Blender shares between add-ons.
+                # A process holds one ``warp``; this is the same release, so keep
+                # it and leave sys.path and its kernel cache as they are.
+                return replace(runtime, shared_from=origin.parent.parent)
             raise WarpRuntimeError(
-                f"another Warp is already imported from {origin}; "
-                f"cannot switch to the {runtime.version} runtime")
+                f"Warp {found or '(unknown version)'} is already imported from "
+                f"{origin.parent}, most likely by another Blender add-on; the "
+                f"{runtime.version} runtime needs Warp {runtime.full_version}. Turn "
+                f"off the add-ons that ship a different Warp and restart Blender, "
+                f"or start Blender with --factory-startup and a private "
+                f"BLENDER_USER_EXTENSIONS directory (--factory-startup alone "
+                f"deletes your installed extensions' wheels)")
     if str(runtime.site) in sys.path:
         sys.path.remove(str(runtime.site))
     sys.path.insert(0, str(runtime.site))
