@@ -17,6 +17,7 @@ from ..blender.scene_access import active_domain_object
 from .lights import LIGHT_DISK, LIGHT_POINT, LIGHT_RECT, LIGHT_SUN, EnvSpec, LightSpec
 from .tracer import CameraSpec, MaterialSpec, StaticMeshSpec, WaterSpec
 
+
 def _principled(mat) -> MaterialSpec:
     spec = MaterialSpec()
     if mat is None:

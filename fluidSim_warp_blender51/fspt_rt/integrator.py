@@ -32,7 +32,7 @@ from .lights import (
     env_pdf,
     env_sample,
 )
-from .optics import beer_lambert, fresnel_dielectric, reflect, refract, water_interface
+from .optics import beer_lambert, fresnel_dielectric, reflect, water_interface
 
 wp.set_module_options({"enable_backward": False})
 
