@@ -1,8 +1,12 @@
-"""Foreground acceptance of the already installed 2.1.1 extension.
+"""Foreground acceptance of the installed candidate extension.
 
 The caller owns profile isolation, process deadlines, and GPU allocation. This
 script never enables the source checkout or saves user preferences. It checks
 authoring RNA/operators and two live particle-preview frames with authoring off.
+Expected add-on and Warp versions come from the candidate's ``version.py``,
+after each package's ``blender_manifest.toml`` is checked against
+``VERSION_STRING``. ``FLUIDSIM_EXPECTED_VERSION`` and
+``FLUIDSIM_EXPECTED_WARP_VERSION`` override those expectations when set.
 """
 from __future__ import annotations
 
@@ -27,6 +31,75 @@ _device_spec = importlib.util.spec_from_file_location(
 _device_helper = importlib.util.module_from_spec(_device_spec)
 _device_spec.loader.exec_module(_device_helper)
 script_device = _device_helper.script_device
+
+# Source package for this candidate. Read as files only; never imported as an add-on.
+CANDIDATE_PACKAGE = Path(__file__).resolve().parents[2] / "fluidSim_warp_blender51"
+EXPECTED_VERSION_ENV = "FLUIDSIM_EXPECTED_VERSION"
+EXPECTED_WARP_VERSION_ENV = "FLUIDSIM_EXPECTED_WARP_VERSION"
+
+
+def _env_override(environ, name):
+    value = environ.get(name)
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def _release_identity(package_root):
+    """``VERSION_STRING`` and ``CERTIFIED_WARP_VERSION`` for one package root.
+
+    ``blender_manifest.toml`` must declare the same version as ``VERSION_STRING``.
+    The package is not placed on ``sys.path``.
+    """
+    root = Path(package_root)
+    version_path = root / "version.py"
+    # A fresh module name per root so two packages loaded in one process stay distinct.
+    module_name = "_candidate_release_identity_" + hashlib.sha256(
+        str(version_path.resolve()).encode()
+    ).hexdigest()[:16]
+    spec = importlib.util.spec_from_file_location(module_name, version_path)
+    if spec is None or spec.loader is None:
+        raise AssertionError(f"cannot load release identity from {version_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    version = module.VERSION_STRING
+    warp = module.CERTIFIED_WARP_VERSION
+    if not isinstance(version, str) or not version:
+        raise AssertionError(f"VERSION_STRING in {version_path} must be a non-empty string")
+    if not isinstance(warp, str) or not warp:
+        raise AssertionError(f"CERTIFIED_WARP_VERSION in {version_path} must be a non-empty string")
+    manifest_path = root / "blender_manifest.toml"
+    manifest_version = tomllib.loads(manifest_path.read_text(encoding="utf-8"))["version"]
+    if manifest_version != version:
+        raise AssertionError(
+            f"{manifest_path} version {manifest_version!r} does not match VERSION_STRING {version!r}"
+        )
+    return {"VERSION_STRING": version, "CERTIFIED_WARP_VERSION": warp}
+
+
+def expected_release_versions(install_root, candidate_root=CANDIDATE_PACKAGE, environ=None):
+    """Expected add-on version and certified Warp version for an installed candidate.
+
+    Both roots must be internally consistent. The installed version must equal
+    ``FLUIDSIM_EXPECTED_VERSION`` when that override is set, otherwise the
+    candidate ``VERSION_STRING``. Warp is ``FLUIDSIM_EXPECTED_WARP_VERSION`` when
+    set, otherwise the candidate ``CERTIFIED_WARP_VERSION``.
+    """
+    if environ is None:
+        environ = os.environ
+    candidate = _release_identity(candidate_root)
+    if Path(install_root).resolve() == Path(candidate_root).resolve():
+        installed = candidate
+    else:
+        installed = _release_identity(install_root)
+    expected_version = _env_override(environ, EXPECTED_VERSION_ENV) or candidate["VERSION_STRING"]
+    expected_warp = _env_override(environ, EXPECTED_WARP_VERSION_ENV) or candidate["CERTIFIED_WARP_VERSION"]
+    if installed["VERSION_STRING"] != expected_version:
+        raise AssertionError(
+            f"installed {install_root} version {installed['VERSION_STRING']!r} "
+            f"does not match expected {expected_version!r}"
+        )
+    return expected_version, expected_warp
 
 
 AUTHORING_ACTIONS = (
@@ -111,8 +184,7 @@ def main(report):
     install_root = Path(os.environ["FLUIDSIM_EXPECTED_INSTALL_ROOT"]).resolve()
     loaded_root = Path(package.__file__).resolve().parent
     assert loaded_root.is_relative_to(install_root), (loaded_root, install_root)
-    version = tomllib.loads((loaded_root / "blender_manifest.toml").read_text("utf-8"))["version"]
-    assert version == "2.1.1", version
+    version, expected_warp = expected_release_versions(loaded_root, CANDIDATE_PACKAGE)
     expected_head = os.environ["FLUIDSIM_EXPECTED_SOURCE_HEAD"]
     assert len(expected_head) == 40 and all(c in "0123456789abcdef" for c in expected_head)
     effects = importlib.import_module(package_name + ".blender.effects")
@@ -120,7 +192,7 @@ def main(report):
     effect_ui = importlib.import_module(package_name + ".blender.effect_ui")
     import warp as wp
 
-    assert wp.__version__ == "1.17.0", wp.__version__
+    assert wp.__version__ == expected_warp, wp.__version__
     device = wp.get_device(script_device())
     assert device.is_cuda
     report.update(
