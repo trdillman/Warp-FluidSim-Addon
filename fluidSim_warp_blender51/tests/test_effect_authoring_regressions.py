@@ -157,6 +157,9 @@ def test_authored_save_uses_identity_policy_and_does_not_touch_trust(workspace_m
     from fluidsim_testpkg.sim.effects.builtins import builtin_effect_definitions
     from fluidsim_testpkg.sim.effects.library import unique_copy_definition
 
+    # Saving is an authoring operator, so the developer opt-in is on for this test.
+    monkeypatch.setitem(sys.modules, "fluidsim_testpkg.preferences",
+                        SimpleNamespace(effect_authoring_enabled=lambda context=None: True))
     library = workspace_mod.effect_library
     root = tmp_path / "library"
     root.mkdir()

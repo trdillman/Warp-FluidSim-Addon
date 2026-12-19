@@ -198,6 +198,9 @@ Cache IO and output publication. Named `cache_io`, not `io`, so it cannot shadow
 
 Operators, panels, guided setup and artist workflows tested against a stub `bpy`. Kept in one folder because these files import each other.
 
+`test_effect_authoring_guards.py` covers referenced-key rename protection,
+numeric bound switches, and preference guards on authoring operators.
+
 | File | Covers | Needs |
 |---|---|---|
 | `test_artist_apply.py` | Restart decisions follow the registry and preserve progress on cancellation. | - |
@@ -317,7 +320,7 @@ Not collected by pytest (no `test_` prefix). Each is run as `blender --backgroun
 | `blender_volume_source_acceptance.py` | Phase 2 source acceptance, a thin wrapper over `_phase2_source_acceptance_common.py`. |
 | `blender_whitewater_truth_acceptance.py` | Blender/CUDA acceptance for render-independent SDF and honest overflow. |
 
-### Manual probes, deliberately not run by the gate (9)
+### Manual probes, deliberately not run by the gate (10)
 
 | Script | Why the gate does not run it |
 |---|---|
@@ -326,6 +329,7 @@ Not collected by pytest (no `test_` prefix). Each is run as `blender --backgroun
 | `blender_artist_context_consent_acceptance.py` | needs real editor contexts and simulated ESC/RET events in a GUI session |
 | `blender_artist_workflow_acceptance.py` | GUI timeline probe: call start(report_path) in a GUI session |
 | `blender_effect_add_invoke_acceptance.py` | needs the interactive Add Effect search popup |
+| `blender_effect_authoring_update_acceptance.py` | foreground installed-package RNA/operator probe; requires isolated profile, candidate hash verification and a separately allocated CUDA lane |
 | `blender_particle_autogrowth_live_review.py` | profile-safe live review via tools/gate/launch_profile_safe_addon_review.py; leaves the GUI open |
 | `blender_performance_playback_benchmark.py` | separate foreground handler/visibility evidence; the mandatory saved-demo budget runs via tools/benchmark_versions.py |
 | `blender_phase1_source_ui_acceptance.py` | profile-safe interactive review via tools/gate/launch_profile_safe_addon_review.py |
