@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "contract": "docs/product-release-contract.json",
+  "acceptance": "docs/delivery-acceptance.json",
+  "release_checks": [
+    ["python", "-B", "tools/release/build_extension.py", "--verify-only"]
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "delivery_scope": "pilot",
+  "scope": "Illustrative first public artist journey. Replace with the actual product requirements.",
+  "baseline": {
+    "installation": {"status": "applicable"},
+    "authoring": {"status": "applicable"},
+    "host-integration": {"status": "applicable"},
+    "usability": {"status": "applicable"},
+    "long-operations": {"status": "not_applicable", "reason": "This example has no long operation. Derive the actual product disposition."},
+    "data-integrity": {"status": "applicable"},
+    "correctness-performance": {"status": "applicable"},
+    "delivery": {"status": "applicable"}
+  },
+  "requirements": [
+    {"id": "install", "category": "installation", "origin": "host-required", "statement": "The delivered archive enables in an isolated profile", "rationale": "The user installs the distributed artifact", "owner": "OA"},
+    {"id": "create", "category": "authoring", "origin": "explicit", "statement": "The artist creates the promised result through public controls", "rationale": "Replace with the owner's product promise", "owner": "OA"},
+    {"id": "undo", "category": "host-integration", "origin": "derived", "statement": "The relevant authored edit supports undo and redo", "rationale": "Replace with the actual data-ownership obligation", "owner": "OA"},
+    {"id": "find", "category": "usability", "origin": "derived", "statement": "The tutorial identifies visible controls in the correct editor", "rationale": "The artist needs a discoverable route", "owner": "OA"},
+    {"id": "reopen", "category": "data-integrity", "origin": "derived", "statement": "Authored state survives save and reopen", "rationale": "The artist resumes the work", "owner": "OA"},
+    {"id": "correct", "category": "correctness-performance", "origin": "derived", "statement": "The output satisfies the product-specific reference assertion", "rationale": "Replace with a domain-specific invariant", "owner": "OA"},
+    {"id": "tutorial", "category": "delivery", "origin": "derived", "statement": "The delivered tutorial works with the installed candidate", "rationale": "The owner can use the finished journey", "owner": "OA"}
+  ],
+  "journeys": [{
+    "id": "first-journey",
+    "requirements": ["install", "create", "undo", "find", "reopen", "correct", "tutorial"],
+    "steps": ["Install the candidate", "Follow the actual artist tutorial", "Check authored edits and persistence"],
+    "assertion": "Replace with the actual observable product result and expected values",
+    "assertion_ids": ["created_result", "restored_authored_state"],
+    "command": ["python", "tests/installed_journey.py"],
+    "environment": "Replace with actual required Blender/platform/environment",
+    "surface": "gui"
+  }]
+}

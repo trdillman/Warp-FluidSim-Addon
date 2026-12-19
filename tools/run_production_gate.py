@@ -169,6 +169,10 @@ SOURCE_REPORT_ACCEPTANCE = (
 # tests/gate/test_production_gate_coverage.py requires every script to be run here
 # or listed here, so a new acceptance script cannot silently go unrun.
 MANUAL_BLENDER_PROBES = {
+    "tests/acceptance/blender_delivery_omission_controls.py": (
+        "Installed-artifact fault-injection adapter for the delivery workflow; "
+        "run in a private profile with the runtime_pilot adapter. Mocked draw "
+        "coverage cannot qualify the actual artist GUI."),
     "tests/acceptance/blender_saved_preview_acceptance.py": (
         "Requires an installed candidate, exact archive/source identity, a private "
         "profile and separate produce/reopen processes for both render selections; "

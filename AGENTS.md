@@ -97,3 +97,16 @@ merge or release.
 ## Unreleased post-3.0 review candidate
 
 The Append/VDB implementation and evidence boundary are in `docs/POST_3_0_VERIFICATION.md`. Read it before merging or qualifying this candidate. New baked SDF origin metadata is optional within cache v3; do not invent an origin for legacy caches. Jacobi work in this task is diagnosis only: the single-check experiment is not a production repair or permission to change simulation defaults. The published release and its qualification record remain unchanged.
+
+<!-- blender-delivery-kit:start -->
+## Blender Delivery Kit
+
+This project has a private Blender Delivery Kit collection under `.agents/skills/`
+and portable tooling under `.blender-delivery/`. For Blender add-on specification,
+implementation, omission review, tutorials, runtime verification or delivery,
+read `.agents/skills/bdk-delivery/SKILL.md` and apply its relevant collection.
+Run `python .blender-delivery/bin/bdk.py collections` to discover installed domain
+collections and references. Preserve the owner's task scope and explicit holds.
+Agents own requirement discovery, complete public journeys, tutorial execution,
+shared state and installed-runtime evidence. Existing user instructions win.
+<!-- blender-delivery-kit:end -->

@@ -1,0 +1,451 @@
+{
+  "scope": "FluidSim product journeys; initial baseline discovery, not release approval",
+  "baseline": {
+    "installation": {
+      "status": "applicable"
+    },
+    "authoring": {
+      "status": "applicable"
+    },
+    "host-integration": {
+      "status": "applicable"
+    },
+    "usability": {
+      "status": "applicable"
+    },
+    "long-operations": {
+      "status": "applicable"
+    },
+    "data-integrity": {
+      "status": "applicable"
+    },
+    "correctness-performance": {
+      "status": "applicable"
+    },
+    "delivery": {
+      "status": "applicable"
+    }
+  },
+  "requirements": [
+    {
+      "id": "installation",
+      "category": "installation",
+      "origin": "derived",
+      "statement": "Clean install/enable/disable/upgrade preserves user profiles",
+      "rationale": "Needed to complete the promised Blender simulation workflow",
+      "owner": "OA"
+    },
+    {
+      "id": "authoring",
+      "category": "authoring",
+      "origin": "derived",
+      "statement": "User can create and revise inputs through declared tools",
+      "rationale": "Needed to complete the promised Blender simulation workflow",
+      "owner": "OA"
+    },
+    {
+      "id": "host-integration",
+      "category": "host-integration",
+      "origin": "derived",
+      "statement": "Undo/redo and scene/context transitions preserve consistent state",
+      "rationale": "Needed to complete the promised Blender simulation workflow",
+      "owner": "OA"
+    },
+    {
+      "id": "usability",
+      "category": "usability",
+      "origin": "derived",
+      "statement": "Controls are discoverable, visible and usable in the real GUI",
+      "rationale": "Needed to complete the promised Blender simulation workflow",
+      "owner": "OA"
+    },
+    {
+      "id": "long-operations",
+      "category": "long-operations",
+      "origin": "derived",
+      "statement": "Long operations report progress and support safe cancellation",
+      "rationale": "Needed to complete the promised Blender simulation workflow",
+      "owner": "OA"
+    },
+    {
+      "id": "data-integrity",
+      "category": "data-integrity",
+      "origin": "derived",
+      "statement": "Authored settings survive save/reopen and failures preserve work",
+      "rationale": "Needed to complete the promised Blender simulation workflow",
+      "owner": "OA"
+    },
+    {
+      "id": "correctness-performance",
+      "category": "correctness-performance",
+      "origin": "derived",
+      "statement": "Simulation meets reference cases and declared workload budgets",
+      "rationale": "Needed to complete the promised Blender simulation workflow",
+      "owner": "OA"
+    },
+    {
+      "id": "delivery",
+      "category": "delivery",
+      "origin": "derived",
+      "statement": "Advertised demos and documentation match supported package capabilities",
+      "rationale": "Needed to complete the promised Blender simulation workflow",
+      "owner": "OA"
+    },
+    {
+      "id": "animated-input-timing",
+      "category": "correctness-performance",
+      "origin": "derived",
+      "statement": "Artists expect animation at each simulated frame, including timeline skips",
+      "rationale": "Artists expect animation at each simulated frame, including timeline skips",
+      "owner": "OA",
+      "discovery": "independent fresh-context inventory",
+      "disposition": "NOT_VERIFIED"
+    },
+    {
+      "id": "render-preview-coherence",
+      "category": "host-integration",
+      "origin": "derived",
+      "statement": "Rendering must preserve or coherently reconstruct preview state",
+      "rationale": "Rendering must preserve or coherently reconstruct preview state",
+      "owner": "OA",
+      "discovery": "independent fresh-context inventory",
+      "disposition": "NOT_VERIFIED"
+    },
+    {
+      "id": "native-authoring-lifecycle",
+      "category": "host-integration",
+      "origin": "host-required",
+      "statement": "Inspect representative installed GUI author/edit/undo/reopen proof",
+      "rationale": "Independent expectation derivation from ordinary Blender simulation workflows",
+      "owner": "OA",
+      "discovery": "independent fresh-context inventory",
+      "disposition": "IN_PROGRESS"
+    },
+    {
+      "id": "progress-cancel-cache-protection",
+      "category": "long-operations",
+      "origin": "derived",
+      "statement": "Map bake cancellation, cache ownership and resume assertions to existing adapters",
+      "rationale": "Independent expectation derivation from ordinary Blender simulation workflows",
+      "owner": "OA",
+      "discovery": "independent fresh-context inventory",
+      "disposition": "NOT_VERIFIED"
+    },
+    {
+      "id": "scene-resource-ownership",
+      "category": "host-integration",
+      "origin": "host-required",
+      "statement": "Map delete/duplicate/scene switch/unregister ownership checks",
+      "rationale": "Independent expectation derivation from ordinary Blender simulation workflows",
+      "owner": "OA",
+      "discovery": "independent fresh-context inventory",
+      "disposition": "NOT_VERIFIED"
+    },
+    {
+      "id": "actionable-capacity-errors",
+      "category": "host-integration",
+      "origin": "derived",
+      "statement": "Verify normal user can recover from capacity refusal without internal commands",
+      "rationale": "Independent expectation derivation from ordinary Blender simulation workflows",
+      "owner": "OA",
+      "discovery": "independent fresh-context inventory",
+      "disposition": "NOT_VERIFIED"
+    },
+    {
+      "id": "preserve-authored-materials",
+      "category": "host-integration",
+      "origin": "derived",
+      "statement": "Check live edits and structural reinitialization preserve artist materials",
+      "rationale": "Independent expectation derivation from ordinary Blender simulation workflows",
+      "owner": "OA",
+      "discovery": "independent fresh-context inventory",
+      "disposition": "NOT_VERIFIED"
+    },
+    {
+      "id": "pilot-native-authoring-journey",
+      "category": "authoring",
+      "origin": "explicit",
+      "statement": "Representative installed GUI create/edit/undo/redo/play/save/reopen journey",
+      "rationale": "Owner requires real ordinary-user workflow proof for the delivery system",
+      "owner": "OA"
+    }
+  ],
+  "journeys": [
+    {
+      "id": "installation",
+      "requirements": [
+        "installation"
+      ],
+      "steps": [
+        "Install candidate into private profile",
+        "Enable, disable, re-enable",
+        "Verify dependency and loaded paths"
+      ],
+      "assertion": "Clean install/enable/disable/upgrade preserves user profiles",
+      "surface": "operator",
+      "command": [
+        "Existing adapter: tools/gate/launch_profile_safe_addon_review.py; invoke Blender through gate with isolated profile"
+      ],
+      "environment": "Windows Blender 5.2; release support matrix must be reconciled",
+      "coverage_note": "Adapter candidate only; assertion coverage and environment must be verified before PASS."
+    },
+    {
+      "id": "authoring",
+      "requirements": [
+        "authoring"
+      ],
+      "steps": [
+        "Select mesh",
+        "Use Guided Setup",
+        "Edit source/domain",
+        "Assert authored objects and ownership"
+      ],
+      "assertion": "User can create and revise inputs through declared tools",
+      "surface": "operator",
+      "command": [
+        "Existing adapter: tests/acceptance/blender_delivery_omission_controls.py; invoke Blender through gate with isolated profile"
+      ],
+      "environment": "Windows Blender 5.2; release support matrix must be reconciled",
+      "coverage_note": "Adapter candidate only; assertion coverage and environment must be verified before PASS."
+    },
+    {
+      "id": "host-integration",
+      "requirements": [
+        "host-integration"
+      ],
+      "steps": [
+        "Create setup",
+        "Undo and redo",
+        "Switch scene and selection context",
+        "Assert ownership and settings"
+      ],
+      "assertion": "Undo/redo and scene/context transitions preserve consistent state",
+      "surface": "gui",
+      "command": [
+        "Existing adapter: tests/acceptance/blender_phase4_live_interaction_acceptance.py; invoke Blender through gate with isolated profile"
+      ],
+      "environment": "Windows Blender 5.2; release support matrix must be reconciled",
+      "coverage_note": "Adapter candidate only; assertion coverage and environment must be verified before PASS."
+    },
+    {
+      "id": "usability",
+      "requirements": [
+        "usability"
+      ],
+      "steps": [
+        "Open FluidSim sidebar",
+        "Find authoring tools",
+        "Operate with normal input",
+        "Inspect feedback and resulting scene"
+      ],
+      "assertion": "Controls are discoverable, visible and usable in the real GUI",
+      "surface": "gui",
+      "command": [
+        "Existing adapter: tests/acceptance/blender_rigid_authoring_ui_acceptance.py; invoke Blender through gate with isolated profile"
+      ],
+      "environment": "Windows Blender 5.2; release support matrix must be reconciled",
+      "coverage_note": "Adapter candidate only; assertion coverage and environment must be verified before PASS."
+    },
+    {
+      "id": "long-operations",
+      "requirements": [
+        "long-operations"
+      ],
+      "steps": [
+        "Start bake",
+        "Observe progress",
+        "Cancel",
+        "Repeat and verify recoverable outputs"
+      ],
+      "assertion": "Long operations report progress and support safe cancellation",
+      "surface": "operator",
+      "command": [
+        "Existing adapter: tests/acceptance/blender_artist_bake_gui_acceptance.py; invoke Blender through gate with isolated profile"
+      ],
+      "environment": "Windows Blender 5.2; release support matrix must be reconciled",
+      "coverage_note": "Adapter candidate only; assertion coverage and environment must be verified before PASS."
+    },
+    {
+      "id": "data-integrity",
+      "requirements": [
+        "data-integrity"
+      ],
+      "steps": [
+        "Author non-default domain setting",
+        "Save",
+        "Reopen",
+        "Assert restored value and live handlers"
+      ],
+      "assertion": "Authored settings survive save/reopen and failures preserve work",
+      "surface": "operator",
+      "command": [
+        "Existing adapter: tests/acceptance/blender_handler_persistence_gate.py; invoke Blender through gate with isolated profile"
+      ],
+      "environment": "Windows Blender 5.2; release support matrix must be reconciled",
+      "coverage_note": "Adapter candidate only; assertion coverage and environment must be verified before PASS."
+    },
+    {
+      "id": "correctness-performance",
+      "requirements": [
+        "correctness-performance"
+      ],
+      "steps": [
+        "Run reference simulation cases",
+        "Check invariants",
+        "Measure representative workloads against declared budgets"
+      ],
+      "assertion": "Simulation meets reference cases and declared workload budgets",
+      "surface": "operator",
+      "command": [
+        "Existing adapter: tools/run_production_gate.py; invoke Blender through gate with isolated profile"
+      ],
+      "environment": "Windows Blender 5.2; release support matrix must be reconciled",
+      "coverage_note": "Adapter candidate only; assertion coverage and environment must be verified before PASS."
+    },
+    {
+      "id": "delivery",
+      "requirements": [
+        "delivery"
+      ],
+      "steps": [
+        "Enumerate advertised demos",
+        "Reconstruct from declared tools/assets",
+        "Verify live output and documentation matches installed package"
+      ],
+      "assertion": "Advertised demos and documentation match supported package capabilities",
+      "surface": "operator",
+      "command": [
+        "Existing adapter: tools/demos/check_demo_blends.py; invoke Blender through gate with isolated profile"
+      ],
+      "environment": "Windows Blender 5.2; release support matrix must be reconciled",
+      "coverage_note": "Adapter candidate only; assertion coverage and environment must be verified before PASS."
+    },
+    {
+      "id": "animated-input-timing",
+      "requirements": [
+        "animated-input-timing"
+      ],
+      "steps": [
+        "Reproduce animated source/collider with sequential versus skipped playback in isolated Blender"
+      ],
+      "assertion": "Artists expect animation at each simulated frame, including timeline skips",
+      "surface": "gui",
+      "command": [
+        "Agent must adapt existing acceptance harness for this recorded requirement"
+      ],
+      "environment": "Windows Blender 5.2; installed candidate; runtime impact NOT VERIFIED"
+    },
+    {
+      "id": "render-preview-coherence",
+      "requirements": [
+        "render-preview-coherence"
+      ],
+      "steps": [
+        "Reproduce preview frame10, render later frame, return preview and compare solver frontier and public output"
+      ],
+      "assertion": "Rendering must preserve or coherently reconstruct preview state",
+      "surface": "gui",
+      "command": [
+        "Agent must adapt existing acceptance harness for this recorded requirement"
+      ],
+      "environment": "Windows Blender 5.2; installed candidate; runtime impact NOT VERIFIED"
+    },
+    {
+      "id": "native-authoring-lifecycle",
+      "requirements": [
+        "native-authoring-lifecycle"
+      ],
+      "steps": [
+        "Inspect representative installed GUI author/edit/undo/reopen proof"
+      ],
+      "assertion": "Inspect representative installed GUI author/edit/undo/reopen proof",
+      "surface": "gui",
+      "command": [
+        "Agent must adapt existing acceptance harness for this recorded requirement"
+      ],
+      "environment": "Windows Blender 5.2; installed candidate; runtime impact NOT VERIFIED"
+    },
+    {
+      "id": "progress-cancel-cache-protection",
+      "requirements": [
+        "progress-cancel-cache-protection"
+      ],
+      "steps": [
+        "Map bake cancellation, cache ownership and resume assertions to existing adapters"
+      ],
+      "assertion": "Map bake cancellation, cache ownership and resume assertions to existing adapters",
+      "surface": "gui",
+      "command": [
+        "Agent must adapt existing acceptance harness for this recorded requirement"
+      ],
+      "environment": "Windows Blender 5.2; installed candidate; runtime impact NOT VERIFIED"
+    },
+    {
+      "id": "scene-resource-ownership",
+      "requirements": [
+        "scene-resource-ownership"
+      ],
+      "steps": [
+        "Map delete/duplicate/scene switch/unregister ownership checks"
+      ],
+      "assertion": "Map delete/duplicate/scene switch/unregister ownership checks",
+      "surface": "gui",
+      "command": [
+        "Agent must adapt existing acceptance harness for this recorded requirement"
+      ],
+      "environment": "Windows Blender 5.2; installed candidate; runtime impact NOT VERIFIED"
+    },
+    {
+      "id": "actionable-capacity-errors",
+      "requirements": [
+        "actionable-capacity-errors"
+      ],
+      "steps": [
+        "Verify normal user can recover from capacity refusal without internal commands"
+      ],
+      "assertion": "Verify normal user can recover from capacity refusal without internal commands",
+      "surface": "gui",
+      "command": [
+        "Agent must adapt existing acceptance harness for this recorded requirement"
+      ],
+      "environment": "Windows Blender 5.2; installed candidate; runtime impact NOT VERIFIED"
+    },
+    {
+      "id": "preserve-authored-materials",
+      "requirements": [
+        "preserve-authored-materials"
+      ],
+      "steps": [
+        "Check live edits and structural reinitialization preserve artist materials"
+      ],
+      "assertion": "Check live edits and structural reinitialization preserve artist materials",
+      "surface": "gui",
+      "command": [
+        "Agent must adapt existing acceptance harness for this recorded requirement"
+      ],
+      "environment": "Windows Blender 5.2; installed candidate; runtime impact NOT VERIFIED"
+    },
+    {
+      "id": "pilot-native-authoring-journey",
+      "requirements": [
+        "pilot-native-authoring-journey"
+      ],
+      "steps": [
+        "First-run Continue",
+        "Ctrl+K guided setup",
+        "Native source transform",
+        "Undo/redo transform and setup",
+        "Space playback",
+        "Public save/reopen"
+      ],
+      "assertion": "All eleven named state/output assertions and reviewed visual evidence",
+      "command": [
+        "python",
+        "C:\\Users\\Tyler\\Documents\\Codex\\2026-12-08\\blender-delivery-pilot\\check_gui_journey.py",
+        "C:\\Users\\Tyler\\Documents\\Codex\\2026-12-08\\blender-delivery-pilot\\gui-evidence-attempt4\\report.json"
+      ],
+      "surface": "gui",
+      "environment": "Windows Blender 5.2.0 LTS; installed isolated a0d44f2 package; Warp 1.18.0; RTX 4080 SUPER"
+    }
+  ]
+}

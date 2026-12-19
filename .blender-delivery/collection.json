@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "name": "Blender Delivery Kit",
+  "version": "1.0.2",
+  "ownership": "Private collection maintained for Tyler",
+  "collections": [
+    {
+      "id": "bdk-core",
+      "version": "1.0.2",
+      "priority": 0,
+      "applies_to": ["Blender add-on delivery"],
+      "skills": [
+        ".agents/skills/bdk-delivery",
+        ".agents/skills/bdk-discovery",
+        ".agents/skills/bdk-truth",
+        ".agents/skills/bdk-verification",
+        ".agents/skills/bdk-auto",
+        ".agents/skills/bdk-autonomous-loop"
+      ],
+      "references": [
+        ".blender-delivery/references/blender-baseline.md",
+        ".blender-delivery/references/evidence-interface.md",
+        ".blender-delivery/references/host-adapter.md",
+        ".blender-delivery/references/maintaining-collections.md"
+      ]
+    }
+  ]
+}

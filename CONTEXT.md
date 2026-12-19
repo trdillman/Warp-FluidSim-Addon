@@ -1,5 +1,16 @@
 # FluidSim Domain Context
 
+Owner start/resume instructions: `docs/OWNER_WORKFLOW.md`. Agents execute the
+engineering tools themselves and share `.agent/delivery/state.json` and handoff
+files; do not ask Tyler to relay OA evidence or compute package pins.
+
+Product development and release acceptance use `docs/BLENDER_PRODUCT_DELIVERY.md`
+and `docs/product-contract.json`. MA owns intent coverage and decisions; OA owns
+integrated public journeys and evidence, with direct shared-file access. Use
+`python tools/gate/qualify_product_release.py --help` for the release qualification
+entry point; the existing production gate remains the technical test runner.
+An incomplete product contract cannot support a release claim.
+
 This glossary names the domain concepts used by architecture reviews and implementation plans. It does not replace the sparse-grid contract in `AGENTS.md`.
 
 ## Simulation runtime

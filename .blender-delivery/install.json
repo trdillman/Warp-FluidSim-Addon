@@ -1,0 +1,29 @@
+{
+  "name": "Blender Delivery Kit",
+  "version": "1.0.2",
+  "guidance_sha256": "f6e6ae7bddd40beba97fa5f0cd88b0b1a113c64bfc373b8503c796ecc818fb5d",
+  "files": {
+    ".agents/skills/bdk-auto/SKILL.md": "6b6d03477ee7e1cb540c11ea002e7936b6d0b321505fad8d868c29f8521e9aef",
+    ".agents/skills/bdk-autonomous-loop/SKILL.md": "9d1323dce028a31a786037a7694e73cd316ca2745e1c33afc6b5abcb8170e276",
+    ".agents/skills/bdk-delivery/SKILL.md": "07c7770221d021cddee9ecb851f5c6cb7997bd412d04de50393e646af4be0c2f",
+    ".agents/skills/bdk-discovery/SKILL.md": "f455e75bf6d8dcbb60e87d1b1a6db0920f7bc245adff36e291746a77b54cb32b",
+    ".agents/skills/bdk-truth/SKILL.md": "21313edeedc7b6635d5ba5fe1d909e41f5552e9aae657d6c4ea6a68059850119",
+    ".agents/skills/bdk-verification/SKILL.md": "e925c2eca144b95e990b9cb3eef8f1dd6c6faa6a96b2e7950369867e37efc52c",
+    ".blender-delivery/AGENTS.block.md": "e5fc9b96b18b3c8a2b108a4bc3457f36dfd366f1c26c8b7688f5f4d670aa067b",
+    ".blender-delivery/bin/bdk.py": "1c3b3aeca80282e5a644b470353979be162351fb592e4d12c9d622b02f2ada5d",
+    ".blender-delivery/bin/check_blender_contract.py": "7a273386d1c93ad23965633eaf354b713530284ff598ebacc3347b9808300a8d",
+    ".blender-delivery/bin/delivery_workflow.py": "af9357452410eba99114a804ece9cc86cbcd2501b5cad1d5156863e8c89ddec1",
+    ".blender-delivery/collection.json": "3fbc4975922848fb36a2c96e87e20b25714bda123969bab2e6b401efb68240f4",
+    ".blender-delivery/PROVENANCE.md": "8aaaf573547b79bfddf8ac012c0dd27ed07b89a1e9a37224852aa517a7ebb3a4",
+    ".blender-delivery/README.md": "6ac94b352ba8d2f7d995e0f00c6d2a725eaa3f918f6c130ad8d7748ea522f2cd",
+    ".blender-delivery/references/blender-baseline.md": "1d99e083c559a19ff4bd4f2bc42906e12b0f9daf33c85d0e97cd8a808fb14afe",
+    ".blender-delivery/references/evidence-interface.md": "74cdff67b84ec5a55ce42d94155dc53a5c027e6a6c2239c0fe6ec04b8eafaf07",
+    ".blender-delivery/references/host-adapter.md": "daeed1f34512cd5d678402949b4d1aca07dc3769b9e57900c800497e7521eb12",
+    ".blender-delivery/references/maintaining-collections.md": "f284c39756bb9e950d0a2302baefe9d664c1fd2767d8d54fc204a844dc66140a",
+    ".blender-delivery/templates/acceptance.example.json": "3e048d9db0283fbf4e6133a6aa03a6c0455dcbdd38f790ab5c2b67ad83637a75",
+    ".blender-delivery/templates/contract.example.json": "6535577cf3f3951c5e98155e97556bba1ff87efa95bf985c5a3d60455cb9699e",
+    ".blender-delivery/tests/test_bdk.py": "fe0aa3bf790d30f264e6153017537e8c8571de748cf6125f1c3b00bdb92bfe5e",
+    ".blender-delivery/tests/test_blender_contract.py": "860104f19745dadaa36870911091dc14a48a6cc1c896cfdb86627e9c98da5d27",
+    ".blender-delivery/tests/test_delivery_workflow.py": "3f7b7a7ed75b1e4f71f657f67aba2ba3466e7f5add69c506914db11abb3f282b"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "acceptance_mode": "release",
+  "scope": "Replace with the release outcome and supported environments actually checked",
+  "reviewer": "Accountable agent or owner review identity",
+  "candidate_sha256": "Replace with frozen archive SHA-256",
+  "contract_sha256": "Replace with frozen release contract SHA-256",
+  "intent_review": "PASS",
+  "discovery": {"path": "docs/discovery.md", "sha256": "Replace with discovery report SHA-256"},
+  "tutorial": {"path": "docs/ARTIST_TUTORIAL.md", "sha256": "Replace with tested tutorial SHA-256"},
+  "findings": []
+}
