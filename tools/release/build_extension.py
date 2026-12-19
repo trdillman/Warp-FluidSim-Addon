@@ -15,6 +15,7 @@ import tempfile
 import zipfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
+from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -485,7 +486,9 @@ def _archive_relative_names(archive: zipfile.ZipFile) -> dict[str, str]:
     for name in names:
         if prefix and not name.startswith(prefix):
             raise RuntimeError("archive contains files outside the extension root")
-        normalized = name[len(prefix) :] if prefix else name
+        normalized = PurePosixPath(name[len(prefix) :] if prefix else name).as_posix()
+        if normalized in relative:
+            raise RuntimeError(f"duplicate normalized archive path: {normalized}")
         relative[normalized] = name
     return relative
 
@@ -688,8 +691,58 @@ def _validate_no_bundled_wheels(
         )
 
 
+def _source_payload_inventory(root: Path, manifest: Mapping[str, Any]) -> dict[str, str]:
+    """Hash the already-staged files selected by the supported Blender exclusions.
+
+    The current manifest uses positive basename patterns only. Match them
+    case-sensitively at every depth and prune excluded directories, as Blender
+    does. Unsupported path/negation/globstar forms fail closed instead of being
+    silently interpreted as different packaging rules. Symlinks are skipped by
+    Blender's package scanner and are not source payloads here either.
+    """
+    build_settings = manifest.get("build", {})
+    if "paths" in build_settings:
+        raise RuntimeError("unsupported build exclusion mode: explicit build.paths")
+    exclusions: list[tuple[str, bool]] = []
+    for pattern in build_settings.get("paths_exclude_pattern", ()):
+        if not isinstance(pattern, str):
+            raise RuntimeError(f"unsupported build exclusion pattern: {pattern!r}")  # noqa: TRY004 - preserve the release validation error contract
+        directory_only = pattern.endswith("/")
+        basename = pattern[:-1] if directory_only else pattern
+        if (not basename or basename in {".", ".."} or basename.startswith("!")
+                or "/" in basename or "\\" in basename or "**" in basename):
+            raise RuntimeError(f"unsupported build exclusion pattern: {pattern!r}")
+        exclusions.append((basename, directory_only))
+
+    payloads: dict[str, str] = {}
+
+    def scan(folder: Path) -> None:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if entry.is_symlink():
+                    continue
+                is_directory = entry.is_dir()
+                if any((not directory_only or is_directory) and fnmatchcase(entry.name, pattern)
+                       for pattern, directory_only in exclusions):
+                    continue
+                path = Path(entry.path)
+                if is_directory:
+                    scan(path)
+                elif entry.is_file():
+                    relative = path.relative_to(root).as_posix()
+                    if relative != "blender_manifest.toml":
+                        payloads[relative] = _sha256_path(path)
+
+    scan(root)
+    required_demos = {f"{BUNDLED_DEMO_DIR}/{demo_id}.blend" for demo_id in DEMO_IDS}
+    missing_demos = sorted(required_demos - payloads.keys())
+    if missing_demos:
+        raise RuntimeError(f"staged demo source files are missing: {missing_demos}")
+    return payloads
+
+
 def inspect_packages(root: Path, packages: Iterable[Path]) -> list[ArtifactRecord]:
-    """Inspect split archives: no Warp wheel, no other runtime binaries."""
+    """Inspect split archives against the already-staged source without changing it."""
     root = Path(root).resolve()
     source = verify_source_tree(root)
     collision_guard = _collision_guard(root)
@@ -706,6 +759,8 @@ def inspect_packages(root: Path, packages: Iterable[Path]) -> list[ArtifactRecor
     if len({path.name for path in package_paths}) != len(package_paths):
         raise RuntimeError("duplicate split-platform package paths were provided")
 
+    source_manifest = _read_toml(root / "blender_manifest.toml")
+    source_payloads = _source_payload_inventory(root, source_manifest)
     records: list[ArtifactRecord] = []
     reference_payloads: dict[str, str] | None = None
     reference_manifest: dict[str, Any] | None = None
@@ -737,6 +792,16 @@ def inspect_packages(root: Path, packages: Iterable[Path]) -> list[ArtifactRecor
                 sha256=_sha256_path(package),
             )
         )
+    assert reference_payloads is not None and reference_manifest is not None
+    missing = sorted(source_payloads.keys() - reference_payloads.keys())
+    unexpected = sorted(reference_payloads.keys() - source_payloads.keys())
+    changed = sorted(name for name in source_payloads.keys() & reference_payloads.keys()
+                     if source_payloads[name] != reference_payloads[name])
+    if missing or unexpected or changed:
+        raise RuntimeError("package payload differs from staged source: "
+                           f"missing={missing}, unexpected={unexpected}, changed={changed}")
+    if reference_manifest != source_manifest:
+        raise RuntimeError("embedded manifest differs from source manifest outside generated metadata")
     return sorted(records, key=lambda item: item.platform)
 
 def _fsync_directory(path: Path) -> None:

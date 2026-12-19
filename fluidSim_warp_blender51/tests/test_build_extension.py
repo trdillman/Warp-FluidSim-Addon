@@ -147,74 +147,55 @@ def _write_project(root: Path) -> None:
     ):
         (examples / f"{stem}.blend").write_bytes(b"BLENDER" + b"\0" * 50_001)
         (renders / f"{stem}.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\0" * 1_024)
+    for relative, payload in {
+        "release/__init__.py": b"\n",
+        "release/run_headless_bake.py": b"# installed CLI entry point\n",
+        "blender/setup_wizard.py": b"# guided setup\n",
+        "blender/geometry_nodes.py": b"# render nodes\n",
+        "sim/attributes.py": b"# attribute schema\n",
+        "presets/schema.py": b"# strict preset schema\n",
+        "resources/presets/preview_water.json": b"{}\n",
+        **{f"resources/demos/{demo_id}.blend": b"BLENDER-demo"
+           for demo_id in build_extension.DEMO_IDS},
+    }.items():
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
 
 
 def _write_package(
     path: Path,
     *,
     platform: str = "linux-x64",
-    surface_tension_payload: bytes = b"# surface tension\n",
+    surface_tension_payload: bytes | None = None,
     extra: dict[str, bytes] | None = None,
+    omit: tuple[str, ...] = (),
+    source_root: Path | None = None,
     wheel_platform: str | None = None,
     wheel_payload: bytes | None = None,
     include_wheel: bool = False,
 ) -> None:
-    wheel_name, payload = WHEELS[wheel_platform or platform]
-    generated = f'\n[build.generated]\nplatforms = ["{platform}"]\n'
+    """Write known fixture files without consulting production inventory code."""
+    root = source_root or path.parent
+    payloads = {name: (root / name).read_bytes() for name in (
+        "__init__.py", "version.py", "LICENSE", "THIRD_PARTY_NOTICES.md")}
+    for folder in ("release", "blender", "sim", "presets", "resources"):
+        for source in (root / folder).rglob("*"):
+            if source.is_file():
+                payloads[source.relative_to(root).as_posix()] = source.read_bytes()
+    generated = f'\n[build.generated]\nplatforms = ["{platform}"]\nwheels = []\n'
+    payloads["blender_manifest.toml"] = (root / "blender_manifest.toml").read_bytes() + generated.encode()
+    if surface_tension_payload is not None:
+        payloads["sim/surface_tension.py"] = surface_tension_payload
+    if include_wheel:
+        wheel_name, payload = WHEELS[wheel_platform or platform]
+        payloads[f"wheels/{wheel_name}"] = wheel_payload or payload
+    payloads.update(extra or {})
+    for name in omit:
+        payloads.pop(name)
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("blender_manifest.toml", _manifest() + generated)
-        if include_wheel:
-            archive.writestr(f"wheels/{wheel_name}", wheel_payload or payload)
-        archive.writestr("__init__.py", "def register(): pass\ndef unregister(): pass\n")
-        archive.writestr("LICENSE", "GPL-3.0-or-later\n")
-        archive.writestr(
-            "THIRD_PARTY_NOTICES.md",
-            "NVIDIA Warp 1.19.0 — Apache License, Version 2.0 — "
-            "libmathdx-LICENSE.txt — nvrtc-LICENSE.txt\n",
-        )
-        archive.writestr("release/__init__.py", "\n")
-        archive.writestr("release/run_headless_bake.py", "# installed CLI entry point\n")
-        archive.writestr("blender/setup_wizard.py", "# guided setup\n")
-        archive.writestr("blender/geometry_nodes.py", "# render nodes\n")
-        archive.writestr("sim/attributes.py", "# attribute schema\n")
-        archive.writestr("sim/surface_tension.py", surface_tension_payload)
-        archive.writestr("sim/surface_tension_math.py", "# surface tension math\n")
-        archive.writestr("sim/effects/schema.py", "# custom effects schema\n")
-        archive.writestr("sim/effects/runtime.py", "# custom effects runtime\n")
-        archive.writestr("sim/effects/package.py", "# custom effects package\n")
-        archive.writestr("sim/effects/templates.py", "# custom effects templates\n")
-        archive.writestr("blender/effects.py", "# custom effects scene adapter\n")
-        archive.writestr("blender/effect_ui.py", "# custom effects UI\n")
-        archive.writestr("blender/effect_workspace.py", "# Warp Code workspace\n")
-        archive.writestr("presets/schema.py", "# strict preset schema\n")
-        archive.writestr("resources/presets/preview_water.json", "{}\n")
-        archive.writestr("resources/presets/water_surface_tension.json", "{}\n")
-        archive.writestr("resources/presets/stylized_high_tension.json", "{}\n")
-        archive.writestr(
-            "resources/geometry_nodes/fluidsim_render_nodes.blend",
-            b"BLENDER" + b"\0" * 50_001,
-        )
-        for index, effect_id in enumerate((
-            "vortex_force", "curl_turbulence", "radial_pulse", "planar_split",
-            "velocity_damping", "temperature_lift", "particle_speed_limit", "voxel_cooling",
-        )):
-            archive.writestr(f"resources/effects/{effect_id}.json", "{}\n")
-            archive.writestr(f"resources/effects/sources/{effect_id}.py", f"# effect {index}\n")
-        for stem in (
-            "05_custom_effects_vortex", "06_custom_effects_stack", "07_warp_code_authoring",
-        ):
-            archive.writestr(
-                f"resources/examples/{stem}.blend", b"BLENDER" + b"\0" * 50_001
-            )
-            archive.writestr(
-                f"resources/examples/custom_effects/renders/{stem}.png",
-                b"\x89PNG\r\n\x1a\n" + b"\0" * 1_024,
-            )
-        for demo_id in build_extension.DEMO_IDS:
-            if f"resources/demos/{demo_id}.blend" not in (extra or {}):
-                archive.writestr(f"resources/demos/{demo_id}.blend", b"BLENDER-demo")
-        for name, value in (extra or {}).items():
-            archive.writestr(name, value)
+        for name, payload in sorted(payloads.items()):
+            archive.writestr(name, payload)
 
 
 def test_verify_source_tree_reports_one_locked_wheel_per_platform(tmp_path: Path):
@@ -445,6 +426,7 @@ def test_inspect_packages_rejects_packaged_blender_or_warp_runtime(tmp_path: Pat
 
 def test_inspect_packages_preserves_addon_blender_integration_source(tmp_path: Path):
     _write_project(tmp_path)
+    (tmp_path / "blender/scene_bridge.py").write_bytes(b"# addon integration source\n")
     package = tmp_path / f"fluidsim_warp-{VERSION}-linux_x64.zip"
     _write_package(package, extra={"blender/scene_bridge.py": b"# addon integration source\n"})
     records = build_extension.inspect_packages(tmp_path, [package])
@@ -557,7 +539,8 @@ def test_bundled_demo_ids_match_the_gallery_catalog_and_smoke_test(demo_gallery_
 
 
 def test_build_runs_all_gates_and_emits_checksums(tmp_path: Path):
-    _write_project(tmp_path)
+    root = tmp_path / "addon"
+    _write_project(root)
     output = tmp_path / "dist"
     commands: list[list[str]] = []
     environments = []
@@ -571,20 +554,20 @@ def test_build_runs_all_gates_and_emits_checksums(tmp_path: Path):
         ] == ["extension", "build"]:
             _write_package(
                 output / f"fluidsim_warp-{VERSION}-windows_x64.zip",
-                platform="windows-x64",
+                platform="windows-x64", source_root=root,
             )
             _write_package(
                 output / f"fluidsim_warp-{VERSION}-linux_x64.zip",
-                platform="linux-x64",
+                platform="linux-x64", source_root=root,
             )
 
     fetched: list[Path] = []
     demo_source = _write_demo_sources(tmp_path / "repo_demos")
     packages = build_extension.build(
-        tmp_path, Path("/opt/blender"), output, runner=fake_run, fetcher=fetched.append,
+        root, Path("/opt/blender"), output, runner=fake_run, fetcher=fetched.append,
         demo_source=demo_source)
     assert fetched == []
-    assert sorted(path.name for path in (tmp_path / "resources" / "demos").iterdir()) == sorted(
+    assert sorted(path.name for path in (root / "resources" / "demos").iterdir()) == sorted(
         f"{demo_id}.blend" for demo_id in build_extension.DEMO_IDS)
     flattened = [" ".join(command) for command in commands]
     assert any("-m ruff check" in command for command in flattened)
@@ -902,7 +885,7 @@ def test_build_preserves_consumer_inventory_and_cleans_only_owned_profile(tmp_pa
         if "build" in command:
             for platform in ("linux-x64", "windows-x64"):
                 _write_package(output / f"fluidsim_warp-{VERSION}-{platform.replace('-', '_')}.zip",
-                               platform=platform)
+                               platform=platform, source_root=root)
 
     kwargs = dict(runner=runner, run_python_checks=False,
                   demo_source=_write_demo_sources(tmp_path / "demos"))
@@ -914,3 +897,182 @@ def test_build_preserves_consumer_inventory_and_cleans_only_owned_profile(tmp_pa
     assert profiles and len(set(profiles)) == 1
     assert all(not profile.exists() for profile in profiles)
     assert before == {p.relative_to(consumer): p.read_bytes() for p in consumer.rglob("*") if p.is_file()}
+
+
+def test_source_parity_rejects_identically_stale_platform_archives(tmp_path: Path):
+    _write_project(tmp_path)
+    packages = [tmp_path / f"fluidsim_warp-{VERSION}-{platform.replace('-', '_')}.zip"
+                for platform in ("windows-x64", "linux-x64")]
+    for package, platform in zip(packages, ("windows-x64", "linux-x64"), strict=True):
+        _write_package(package, platform=platform)
+    (tmp_path / "sim/surface_tension.py").write_bytes(b"# current reviewed source\n")
+
+    with pytest.raises(RuntimeError, match="staged source"):
+        build_extension.inspect_packages(tmp_path, packages)
+
+
+def test_source_parity_rejects_missing_python_module(tmp_path: Path):
+    _write_project(tmp_path)
+    package = tmp_path / f"fluidsim_warp-{VERSION}-linux_x64.zip"
+    _write_package(package, omit=("version.py",))
+    with pytest.raises(RuntimeError, match="staged source"):
+        build_extension.inspect_packages(tmp_path, [package])
+
+
+def test_source_parity_rejects_new_source_module_absent_from_archive(tmp_path: Path):
+    _write_project(tmp_path)
+    package = tmp_path / f"fluidsim_warp-{VERSION}-linux_x64.zip"
+    _write_package(package)
+    (tmp_path / "sim/new_feature.py").write_bytes(b"NEW_FEATURE = True\n")
+    with pytest.raises(RuntimeError, match="staged source"):
+        build_extension.inspect_packages(tmp_path, [package])
+
+
+@pytest.mark.parametrize("relative", [
+    "resources/demos/dam_break.blend",
+    "resources/geometry_nodes/fluidsim_render_nodes.blend",
+    "resources/effects/vortex_force.json",
+])
+def test_source_parity_rejects_changed_staged_demo_or_asset(tmp_path: Path, relative: str):
+    _write_project(tmp_path)
+    package = tmp_path / f"fluidsim_warp-{VERSION}-linux_x64.zip"
+    _write_package(package)
+    source = tmp_path / relative
+    source.write_bytes(source.read_bytes() + b" ")
+    with pytest.raises(RuntimeError, match="staged source"):
+        build_extension.inspect_packages(tmp_path, [package])
+
+
+@pytest.mark.parametrize("relative", ["sim/extra.py", "resources/extra.png"])
+def test_source_parity_rejects_extra_archive_payload(tmp_path: Path, relative: str):
+    _write_project(tmp_path)
+    package = tmp_path / f"fluidsim_warp-{VERSION}-linux_x64.zip"
+    _write_package(package, extra={relative: b"archive-only payload\n"})
+    with pytest.raises(RuntimeError, match="staged source"):
+        build_extension.inspect_packages(tmp_path, [package])
+
+
+@pytest.mark.parametrize("duplicate", ["sim/surface_tension.py", "sim/./surface_tension.py"])
+def test_source_parity_rejects_duplicate_normalized_members(tmp_path: Path, duplicate: str):
+    _write_project(tmp_path)
+    package = tmp_path / f"fluidsim_warp-{VERSION}-linux_x64.zip"
+    _write_package(package)
+    with zipfile.ZipFile(package, "a") as archive:
+        if duplicate == "sim/surface_tension.py":
+            with pytest.warns(UserWarning, match="Duplicate name"):
+                archive.writestr(duplicate, (tmp_path / "sim/surface_tension.py").read_bytes())
+        else:
+            archive.writestr(duplicate, (tmp_path / "sim/surface_tension.py").read_bytes())
+    with pytest.raises(RuntimeError, match="duplicate.*archive"):
+        build_extension.inspect_packages(tmp_path, [package])
+
+
+def test_source_parity_compares_python_bytes_without_newline_normalization(tmp_path: Path):
+    _write_project(tmp_path)
+    source = tmp_path / "sim/newlines.py"
+    source.write_bytes(b"VALUE = 1\n")
+    package = tmp_path / f"fluidsim_warp-{VERSION}-linux_x64.zip"
+    _write_package(package)
+    source.write_bytes(b"VALUE = 1\r\n")
+    with pytest.raises(RuntimeError, match="staged source"):
+        build_extension.inspect_packages(tmp_path, [package])
+
+
+def test_source_parity_preserves_platform_generated_metadata_and_root_prefix(tmp_path: Path):
+    _write_project(tmp_path)
+    packages = []
+    for platform in ("windows-x64", "linux-x64"):
+        package = tmp_path / f"fluidsim_warp-{VERSION}-{platform.replace('-', '_')}.zip"
+        _write_package(package, platform=platform)
+        with zipfile.ZipFile(package) as archive:
+            contents = {name: archive.read(name) for name in archive.namelist()}
+        with zipfile.ZipFile(package, "w") as archive:
+            for name, payload in contents.items():
+                archive.writestr("fluidsim_warp/" + name, payload)
+        packages.append(package)
+    records = build_extension.inspect_packages(tmp_path, packages)
+    assert {item.platform for item in records} == {"windows-x64", "linux-x64"}
+
+
+def test_source_parity_rejects_manifest_drift_outside_generated_metadata(tmp_path: Path):
+    _write_project(tmp_path)
+    package = tmp_path / f"fluidsim_warp-{VERSION}-linux_x64.zip"
+    generated = b'\n[build.generated]\nplatforms = ["linux-x64"]\nwheels = []\n'
+    altered = (tmp_path / "blender_manifest.toml").read_bytes().replace(
+        b'name = "FluidSim Warp"', b'name = "Different product"')
+    _write_package(package, extra={"blender_manifest.toml": altered + generated})
+    with pytest.raises(RuntimeError, match="source manifest"):
+        build_extension.inspect_packages(tmp_path, [package])
+
+
+@pytest.mark.parametrize("pattern", ["!resources/keep.png", "resources/**", "**.py", "sim\\\\cache", 7])
+def test_source_parity_rejects_unsupported_exclusion_patterns(tmp_path: Path, pattern: str | int):
+    _write_project(tmp_path)
+    manifest = tmp_path / "blender_manifest.toml"
+    manifest.write_text(manifest.read_text().replace(
+        "paths_exclude_pattern = [", "paths_exclude_pattern = [\n  " + json.dumps(pattern) + ","),
+        encoding="utf8")
+    package = tmp_path / f"fluidsim_warp-{VERSION}-linux_x64.zip"
+    _write_package(package)
+    with pytest.raises(RuntimeError, match="unsupported.*exclusion"):
+        build_extension.inspect_packages(tmp_path, [package])
+
+
+def test_source_parity_applies_supported_exclusions_at_every_depth(tmp_path: Path):
+    _write_project(tmp_path)
+    package = tmp_path / f"fluidsim_warp-{VERSION}-linux_x64.zip"
+    _write_package(package)
+    for relative in ("sim/tests/test_local.py", "resources/.preview/image.png",
+                     "sim/__pycache__/local.pyc", "resources/nested/wheels/extra.txt",
+                     "sim/local.zip", "resources/nested/pyproject.toml"):
+        ignored = tmp_path / relative
+        ignored.parent.mkdir(parents=True, exist_ok=True)
+        ignored.write_bytes(b"excluded local file")
+    records = build_extension.inspect_packages(tmp_path, [package])
+    assert len(records) == 1
+
+
+def test_source_parity_rejects_explicit_build_paths_mode(tmp_path: Path):
+    _write_project(tmp_path)
+    manifest = tmp_path / "blender_manifest.toml"
+    manifest.write_text(manifest.read_text().replace(
+        "[build]\n", '[build]\npaths = ["__init__.py"]\n'), encoding="utf8")
+    package = tmp_path / f"fluidsim_warp-{VERSION}-linux_x64.zip"
+    _write_package(package)
+    with pytest.raises(RuntimeError, match="unsupported.*exclusion"):
+        build_extension.inspect_packages(tmp_path, [package])
+
+
+def test_source_parity_exclusions_are_case_sensitive(tmp_path: Path):
+    _write_project(tmp_path)
+    source = tmp_path / "sim/Tests/runtime.py"
+    source.parent.mkdir()
+    source.write_bytes(b"RUNTIME = True\n")
+    package = tmp_path / f"fluidsim_warp-{VERSION}-linux_x64.zip"
+    _write_package(package, omit=("sim/Tests/runtime.py",))
+    with pytest.raises(RuntimeError, match="staged source"):
+        build_extension.inspect_packages(tmp_path, [package])
+
+
+def test_source_parity_ignores_source_symlinks_like_blender(tmp_path: Path):
+    _write_project(tmp_path)
+    package = tmp_path / f"fluidsim_warp-{VERSION}-linux_x64.zip"
+    _write_package(package)
+    link = tmp_path / "resources/linked_asset.json"
+    try:
+        link.symlink_to(tmp_path / "resources/effects/vortex_force.json")
+    except OSError as exc:
+        pytest.skip(f"Host cannot create the symlink contrast: {exc}")
+    records = build_extension.inspect_packages(tmp_path, [package])
+    assert len(records) == 1
+
+
+def test_source_parity_requires_staged_demos_without_mutating_source(tmp_path: Path):
+    _write_project(tmp_path)
+    package = tmp_path / f"fluidsim_warp-{VERSION}-linux_x64.zip"
+    _write_package(package)
+    missing = tmp_path / "resources/demos/dam_break.blend"
+    missing.unlink()
+    with pytest.raises(RuntimeError, match="staged demo"):
+        build_extension.inspect_packages(tmp_path, [package])
+    assert not missing.exists()
