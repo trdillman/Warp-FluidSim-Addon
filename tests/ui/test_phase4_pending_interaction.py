@@ -237,6 +237,35 @@ def test_revert_pending_values_restores_applied_snapshot(monkeypatch):
     assert bridge.pending.pending_presentation(scene)["action"] == "NONE"
 
 
+class _IDScene(dict):
+    """A scene stand-in that also holds ID properties (``scene[key]``)."""
+
+
+def test_revert_restores_the_quality_model_stamp(monkeypatch):
+    """Review finding on PR #109: an old file picks a new tier (which stamps the
+    scene) and then reverts; it must get its legacy Quality multiplier back."""
+    from fluidSim_warp_blender51.blender.quality_tiers import QUALITY_MODEL_KEY
+
+    bridge = _bridge(monkeypatch)
+    scene = _IDScene()
+    scene.__dict__.update(vars(_scene()))
+    _activate(bridge, scene, frame=3)
+    scene[QUALITY_MODEL_KEY] = 2
+    scene.fluidsim.domain_object.fluidsim_domain.voxel_size = 0.025
+    bridge.pending.request_scene_update(scene, bridge.pending.SceneUpdate.REBUILD)
+
+    assert bridge.pending.revert_pending_values(scene) is True
+    assert QUALITY_MODEL_KEY not in scene
+
+    # A run applied on an explicit (4.2) scene keeps its stamp through Revert.
+    scene[QUALITY_MODEL_KEY] = 2
+    _activate(bridge, scene, frame=3)
+    scene.fluidsim.domain_object.fluidsim_domain.voxel_size = 0.05
+    bridge.pending.request_scene_update(scene, bridge.pending.SceneUpdate.REBUILD)
+    assert bridge.pending.revert_pending_values(scene) is True
+    assert scene[QUALITY_MODEL_KEY] == 2
+
+
 def test_failed_pending_apply_retains_action_and_reason(monkeypatch):
     bridge = _bridge(monkeypatch)
     scene = _scene()

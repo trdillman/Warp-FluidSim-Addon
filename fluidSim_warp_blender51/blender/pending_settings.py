@@ -372,6 +372,9 @@ class SceneInteractionState:
     object_reset_snapshot: tuple = ()
     reinit_snapshot: dict = field(default_factory=dict)
     domain_matrix_snapshot: object = None
+    # Quality model stamp (blender.quality_tiers) of the applied run: Revert puts
+    # it back so an old file does not lose its legacy Quality multiplier.
+    quality_model_snapshot: object = None
     applied_device: str = ""
     pending_action: SceneUpdate | None = None
     pending_reasons: tuple = ()
@@ -659,6 +662,28 @@ def _snapshot_object_reset_values(scene):
     return tuple(result)
 
 
+def _read_quality_model(scene):
+    from .quality_tiers import QUALITY_MODEL_KEY
+
+    try:
+        return scene.get(QUALITY_MODEL_KEY)
+    except (AttributeError, TypeError):
+        return None
+
+
+def _restore_quality_model(scene, value) -> None:
+    from .quality_tiers import QUALITY_MODEL_KEY
+
+    try:
+        if value is None:
+            if QUALITY_MODEL_KEY in scene:
+                del scene[QUALITY_MODEL_KEY]
+        else:
+            scene[QUALITY_MODEL_KEY] = value
+    except (AttributeError, TypeError, KeyError):
+        pass
+
+
 def capture_applied_state(scene, sess=None, *, reset_only=False):
     state = _interaction_state(scene)
     reset_signature, reinit_signature = current_interaction_signatures(scene)
@@ -680,6 +705,7 @@ def capture_applied_state(scene, sess=None, *, reset_only=False):
         matrix = getattr(domain, "matrix_world", None)
         state.domain_matrix_snapshot = (
             matrix.copy() if matrix is not None and hasattr(matrix, "copy") else matrix)
+        state.quality_model_snapshot = _read_quality_model(scene)
         state.applied_device = _configured_device()
     state.pending_action = None
     state.pending_reasons = ()
@@ -1085,6 +1111,7 @@ def revert_pending_values(scene) -> bool | None:
                         setattr(pg, name, value)
             except ReferenceError:
                 continue
+        _restore_quality_model(scene, state.quality_model_snapshot)
     finally:
         state.suppress_callbacks = previous_suppress
     refresh_pending_state(scene, session())
