@@ -440,6 +440,32 @@ def test_revert_after_quality_and_reset_restores_baseline_and_hand_edits(monkeyp
         "pressure_iterations", "max_substeps", "surface_resolution_multiplier"}
 
 
+def test_a_reset_accepts_earlier_tier_writes(monkeypatch):
+    """Review finding on PR #109: after Reset Now applies a tier's values, a
+    later Revert must not bring back the values from before that reset."""
+    from fluidSim_warp_blender51.blender import quality_tiers
+    from fluidSim_warp_blender51.blender.quality_tiers import QUALITY_MODEL_KEY
+
+    bridge = _bridge(monkeypatch)
+    scene = _IDScene()
+    scene.__dict__.update(vars(_scene()))
+    scene[QUALITY_MODEL_KEY] = 2
+    scene.fluidsim.domain_object.get = lambda key, default=None: default
+    domain = scene.fluidsim.domain_object.fluidsim_domain
+    scene.fluidsim.quality = "PREVIEW"
+    quality_tiers.apply_tier(scene)
+    domain.pressure_iterations = 250
+    sess, _solver = _activate(bridge, scene, frame=3)
+
+    quality_tiers.apply_tier(scene)  # Reset to Quality Tier: back to the tier value
+    tier_value = domain.pressure_iterations
+    assert tier_value != 250
+    bridge.pending.capture_applied_state(scene, sess, reset_only=True)  # Reset Now
+    domain.leaf_capacity = 128
+    bridge.pending.revert_pending_values(scene)
+    assert domain.pressure_iterations == tier_value
+
+
 def test_failed_pending_apply_retains_action_and_reason(monkeypatch):
     bridge = _bridge(monkeypatch)
     scene = _scene()

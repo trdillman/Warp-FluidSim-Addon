@@ -782,6 +782,9 @@ def capture_applied_state(scene, sess=None, *, reset_only=False):
         name: _snapshot_value(_read_setting(_declaring_group(scene_fs, domain_fs, name), name))
         for name in _RESET_SCENE_FIELDS}
     state.object_reset_snapshot = _snapshot_object_reset_values(scene)
+    # Any applied run (a reset too) accepts the tier writes made before it. A
+    # reset is refused while a rebuild is pending, so none are left unapplied.
+    state.tier_writes.clear()
     if not reset_only:
         state.applied_reinit_signature = reinit_signature
         state.reinit_snapshot = {
@@ -793,7 +796,6 @@ def capture_applied_state(scene, sess=None, *, reset_only=False):
         state.domain_matrix_snapshot = (
             matrix.copy() if matrix is not None and hasattr(matrix, "copy") else matrix)
         state.quality_model_snapshot = _read_quality_model(scene)
-        state.tier_writes.clear()
         state.applied_device = _configured_device()
     state.pending_action = None
     state.pending_reasons = ()
