@@ -409,3 +409,25 @@ def test_open_and_append_check_old_scenes_first(monkeypatch):
     assert load.index("_mark_legacy_quality") < load.index("migrate_domain_resolution")
     assert "_mark_legacy_quality(imported_scenes)" in inspect.getsource(
         file_compat._on_blend_import_post)
+
+
+def test_enable_while_data_is_restricted_checks_the_open_file_later(monkeypatch):
+    """CodeRabbit finding on PR #109: if the open file cannot be read while the
+    add-on registers, its old scenes are still marked once it can."""
+    file_compat = _file_compat(monkeypatch)
+    registered = []
+    timers = SimpleNamespace(is_registered=lambda fn: fn in registered,
+                             register=lambda fn, first_interval=0.0: registered.append(fn))
+    monkeypatch.setattr(file_compat.bpy, "app", SimpleNamespace(
+        handlers=getattr(getattr(file_compat.bpy, "app", None), "handlers", None),
+        timers=timers), raising=False)
+    file_compat._retry_open_file_quality_check()
+    file_compat._retry_open_file_quality_check()
+    assert registered == [file_compat._mark_open_file_quality]
+
+    marked = []
+    monkeypatch.setattr(file_compat, "_mark_legacy_quality", marked.append)
+    monkeypatch.setattr(file_compat.bpy, "data", SimpleNamespace(
+        filepath="/tmp/old.blend", scenes=("old scene",)), raising=False)
+    assert file_compat._mark_open_file_quality() is None
+    assert marked == [("old scene",)]

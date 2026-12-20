@@ -533,7 +533,28 @@ def register_handlers():
                 migrate_domain_preconditioner()
             migrate_removed_particle_color_mode()
         except (AttributeError, RuntimeError):  # bpy.data is restricted during enable
-            pass
+            _retry_open_file_quality_check()
+
+
+def _mark_open_file_quality():
+    """Timer body: the open file's old scenes keep their legacy Quality."""
+    try:
+        if getattr(getattr(bpy, "data", None), "filepath", ""):
+            _mark_legacy_quality(getattr(bpy.data, "scenes", ()))
+    except (AttributeError, RuntimeError):
+        pass
+    return None  # one shot
+
+
+def _retry_open_file_quality_check() -> None:
+    """Enabled while ``bpy.data`` was restricted: check the open file once it
+    is readable, so an old file is never taken for a new scene."""
+    timers = getattr(getattr(bpy, "app", None), "timers", None)
+    try:
+        if timers is not None and not timers.is_registered(_mark_open_file_quality):
+            timers.register(_mark_open_file_quality, first_interval=0.0)
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        pass
 
 
 def unregister_handlers():
