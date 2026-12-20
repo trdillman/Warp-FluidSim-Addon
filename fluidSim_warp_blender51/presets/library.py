@@ -345,12 +345,18 @@ def _same_setting_value(current, wanted) -> bool:
     return False
 
 
-def without_quality_settings(preset: PresetV1) -> PresetV1:
-    """``preset`` with the keys Quality owns (resolution, effort, bake) removed."""
+def without_quality_settings(preset: PresetV1) -> PresetV1 | None:
+    """``preset`` with Quality-owned keys removed, or ``None`` if nothing remains.
+
+    Stored presets stay strictly validated. An older liquid that held only
+    Quality keys has no liquid settings left to apply.
+    """
     payload = preset.to_dict()
     payload["settings"] = {
         key: value for key, value in payload["settings"].items()
         if key not in LIQUID_EXCLUDED_SETTINGS}
+    if not payload["settings"]:
+        return None
     return PresetV1.from_dict(payload)
 
 

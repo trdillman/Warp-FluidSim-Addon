@@ -440,6 +440,31 @@ def test_revert_after_quality_and_reset_restores_baseline_and_hand_edits(monkeyp
         "pressure_iterations", "max_substeps", "surface_resolution_multiplier"}
 
 
+def test_revert_keeps_a_liquid_substep_floor_in_the_restored_baseline(monkeypatch):
+    """Review finding on PR #109: a Liquid that raises Max Substeps after Final
+    must not look hand-edited when Revert restores the Preview baseline."""
+    from fluidSim_warp_blender51.blender import quality_tiers
+
+    bridge = _bridge(monkeypatch)
+    scene, domain, sess, _applied, _baseline = _preview_run(monkeypatch, bridge)
+    scene.fluidsim.quality = "FINAL"
+    quality_tiers.on_quality_changed(scene)
+    domain.viscosity_enabled = True
+    before = quality_tiers.recipe_for(scene)
+    assert quality_tiers.follow_liquid_substeps(scene, before) is True
+    assert domain.max_substeps >= 12
+    monkeypatch.setattr(bridge.pending, "request_scene_update", lambda *_a, **_k: None)
+
+    assert bridge.pending.revert_pending_values(scene) is True
+    assert scene.fluidsim.quality == "PREVIEW"
+    assert domain.viscosity_enabled is True
+    assert domain.max_substeps >= 12
+    baseline = quality_tiers.applied_baseline(scene)
+    assert baseline["tier"] == "PREVIEW"
+    assert baseline["settings"]["max_substeps"] == domain.max_substeps
+    assert "max_substeps" not in quality_tiers.edited_settings(scene)
+
+
 def test_a_reset_accepts_earlier_tier_writes(monkeypatch):
     """Review finding on PR #109: after Reset Now applies a tier's values, a
     later Revert must not bring back the values from before that reset."""

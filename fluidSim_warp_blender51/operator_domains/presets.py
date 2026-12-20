@@ -62,6 +62,9 @@ class FLUIDSIM_OT_apply_product_preset(bpy.types.Operator):
                 # Quality owns resolution and solver effort; a liquid saved
                 # before 4.2 may still carry those keys, so they are dropped.
                 preset = library.without_quality_settings(preset)
+                if preset is None:
+                    self.report({"INFO"}, "This liquid has no settings left to apply")
+                    return {"CANCELLED"}
             # Write preset values to the active domain settings so the solver
             # (which builds from active_domain_settings) actually picks them up.
             result = library.apply_preset(

@@ -746,9 +746,12 @@ def _restore_tier_writes(state, restored_domain=None) -> frozenset:
     from .quality_tiers import TIER_BASELINE_KEY
 
     restored = set()
+    retained = {}
+    live_baselines = {}
     for obj, name, before, written in list(state.tier_writes.values()):
         try:
             if name == TIER_BASELINE_KEY:
+                live_baselines[_object_key(obj)] = obj.get(name)
                 if before is None:
                     if obj.get(name) is not None:
                         del obj[name]
@@ -761,14 +764,64 @@ def _restore_tier_writes(state, restored_domain=None) -> frozenset:
                     and (name in state.reinit_snapshot or name in state.reset_snapshot)):
                 continue
             group = getattr(obj, "fluidsim_domain", None)
-            if group is None or not _same_value(getattr(group, name, None), written):
+            current = None if group is None else getattr(group, name)
+            if group is None or not _same_value(current, written):
+                # A later edit, such as a Liquid raising the substep floor,
+                # stays; remember it so the restored baseline can keep it.
+                if group is not None:
+                    retained.setdefault(_object_key(obj), {})[name] = current
                 continue
             setattr(group, name, before)
             restored.add(name)
         except (ReferenceError, AttributeError, TypeError, KeyError):
             continue
+    _reconcile_retained_baseline(state, retained, live_baselines)
     state.tier_writes.clear()
     return frozenset(restored)
+
+
+def _reconcile_retained_baseline(state, retained, live_baselines) -> None:
+    """Keep a retained Liquid adjustment in the baseline Revert just restored.
+
+    ``follow_liquid_substeps`` updates the baseline when it moves Max Substeps.
+    Revert puts the applied baseline back, which would otherwise call that
+    retained cap a hand edit.
+    """
+    import json
+
+    from .quality_tiers import TIER_BASELINE_KEY
+
+    if not retained:
+        return
+    seen = set()
+    for obj, name, _before, _written in state.tier_writes.values():
+        key = _object_key(obj)
+        if key in seen or key not in retained:
+            continue
+        seen.add(key)
+        live = live_baselines.get(key)
+        try:
+            restored_raw = obj.get(TIER_BASELINE_KEY)
+            restored = json.loads(restored_raw) if restored_raw else None
+            live_data = json.loads(live) if live else None
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if (not isinstance(restored, dict) or not isinstance(restored.get("settings"), dict)
+                or not isinstance(live_data, dict)
+                or not isinstance(live_data.get("settings"), dict)):
+            continue
+        changed = False
+        for field, current in retained[key].items():
+            live_value = live_data["settings"].get(field, current)
+            if _same_value(live_value, current) and field in restored["settings"]:
+                restored["settings"][field] = current
+                changed = True
+        if not changed:
+            continue
+        try:
+            obj[TIER_BASELINE_KEY] = json.dumps(restored, sort_keys=True)
+        except (TypeError, AttributeError):
+            continue
 
 
 def capture_applied_state(scene, sess=None, *, reset_only=False):

@@ -289,3 +289,6 @@ def test_old_saved_liquids_drop_quality_owned_keys():
     stripped = library.without_quality_settings(library.PresetV1.from_dict(payload))
     assert library.LIQUID_EXCLUDED_SETTINGS.isdisjoint(stripped.settings)
     assert stripped.settings["viscosity_enabled"] is True
+    quality_only = library.PresetV1.from_dict({
+        **payload, "settings": {"resolution_divisions": 64}})
+    assert library.without_quality_settings(quality_only) is None
