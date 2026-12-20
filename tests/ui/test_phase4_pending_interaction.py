@@ -306,10 +306,16 @@ def test_revert_puts_back_every_value_a_tier_wrote(monkeypatch):
     scene.fluidsim.quality = "FINAL"
     changed = quality_tiers.apply_tier(scene)
     assert "pressure_iterations" in changed
+    assert "surface_resolution_multiplier" in changed
     bridge.pending.request_scene_update(scene, bridge.pending.SceneUpdate.REBUILD)
+    updates = []
+    monkeypatch.setattr(bridge.pending, "request_scene_update",
+                        lambda _scene, action: updates.append(action))
     assert bridge.pending.revert_pending_values(scene) is True
     after = {name: getattr(domain, name) for name in before}
     assert after == before
+    # The restored surface values reach the solver too, not only the UI.
+    assert bridge.pending.SceneUpdate.SURFACE in updates
 
 
 def test_revert_puts_back_a_tier_written_to_another_domain(monkeypatch):
@@ -340,6 +346,7 @@ def test_revert_puts_back_a_tier_written_to_another_domain(monkeypatch):
     scene.fluidsim.quality = "FINAL"
     assert "resolution_divisions" in quality_tiers.apply_tier(scene)
     bridge.pending.request_scene_update(scene, bridge.pending.SceneUpdate.REBUILD)
+    monkeypatch.setattr(bridge.pending, "request_scene_update", lambda *_args: None)
 
     bridge.pending.revert_pending_values(scene)
     assert {name: getattr(second.fluidsim_domain, name) for name in names} == before

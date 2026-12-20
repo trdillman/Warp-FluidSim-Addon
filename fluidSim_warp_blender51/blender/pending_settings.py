@@ -734,18 +734,18 @@ def _same_value(current, written) -> bool:
     return current == written
 
 
-def _restore_tier_writes(state, restored_domain=None) -> bool:
+def _restore_tier_writes(state, restored_domain=None) -> frozenset:
     """Put back the values a Quality tier wrote since the applied run.
 
     On ``restored_domain`` (the applied run's, which the snapshots already
     put back) only fields outside those snapshots are restored; other domains
     get every recorded value. ``voxel_size`` (derived) and values edited again
-    since the tier wrote them are left alone. True when a domain value changed.
+    since the tier wrote them are left alone. Returns the names put back.
     """
     restored_key = None if restored_domain is None else _object_key(restored_domain)
     from .quality_tiers import TIER_BASELINE_KEY
 
-    restored = False
+    restored = set()
     for obj, name, before, written in list(state.tier_writes.values()):
         try:
             if name == TIER_BASELINE_KEY:
@@ -764,11 +764,11 @@ def _restore_tier_writes(state, restored_domain=None) -> bool:
             if group is None or not _same_value(getattr(group, name, None), written):
                 continue
             setattr(group, name, before)
-            restored = True
+            restored.add(name)
         except (ReferenceError, AttributeError, TypeError, KeyError):
             continue
     state.tier_writes.clear()
-    return restored
+    return frozenset(restored)
 
 
 def capture_applied_state(scene, sess=None, *, reset_only=False):
@@ -1167,7 +1167,7 @@ def revert_pending_values(scene) -> bool | None:
     previous_suppress = state.suppress_callbacks
     state.suppress_callbacks = True
     model_changed = False
-    live_restored = False
+    live_restored = frozenset()
     try:
         scene_fs = getattr(scene, "fluidsim", None)
         # The applied run's domain is restored first, and its values go to it:
@@ -1213,6 +1213,10 @@ def revert_pending_values(scene) -> bool | None:
         # multiplier or not), and a tier's live values came back: push the
         # live ones again.
         apply_live_settings_safely(scene, session())
+    if live_restored & _SURFACE_SETTING_FIELDS:
+        # Surface values are not live settings: rebuild and republish the
+        # surface, the same path a surface edit takes.
+        request_scene_update(scene, SceneUpdate.SURFACE)
     refresh_pending_state(scene, session())
     if (_configured_device() != state.applied_device
             and state.pending_action is SceneUpdate.REBUILD):
