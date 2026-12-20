@@ -345,6 +345,90 @@ def test_revert_puts_back_a_tier_written_to_another_domain(monkeypatch):
     assert {name: getattr(second.fluidsim_domain, name) for name in names} == before
 
 
+class _IDDomain:
+    """Domain object stand-in that also holds ID properties."""
+
+    def __init__(self, obj):
+        self.__dict__.update(vars(obj))
+        self._ids = {}
+
+    def get(self, key, default=None):
+        return self._ids.get(key, default)
+
+    def __setitem__(self, key, value):
+        self._ids[key] = value
+
+    def __contains__(self, key):
+        return key in self._ids
+
+    def __delitem__(self, key):
+        del self._ids[key]
+
+
+def _preview_run(monkeypatch, bridge):
+    from fluidSim_warp_blender51.blender import quality_tiers, solver_settings
+    from fluidSim_warp_blender51.sim.quality_contract import TIER_OWNED_SETTINGS
+
+    scene = _IDScene()
+    scene.__dict__.update(vars(_scene()))
+    domain_obj = _IDDomain(scene.fluidsim.domain_object)
+    scene.fluidsim.domain_object = domain_obj
+    scene.fluidsim.quality = "PREVIEW"
+    monkeypatch.setattr(
+        solver_settings, "domain_bounds",
+        lambda _scene: ((-2.0, -2.0, 0.0), (2.0, 2.0, 4.0)))
+    quality_tiers.apply_tier(scene, "PREVIEW")
+    sess, _solver = _activate(bridge, scene, frame=3)
+    domain = domain_obj.fluidsim_domain
+    applied = {name: getattr(domain, name) for name in TIER_OWNED_SETTINGS}
+    return scene, domain, sess, applied, quality_tiers.applied_baseline(scene)
+
+
+def test_revert_after_quality_and_reset_restores_baseline_and_hand_edits(monkeypatch):
+    """Review finding on PR #109: Revert after Final or Reset to Quality Tier
+    restores every tier-written value and the domain baseline used for
+    Edited-by-hand."""
+    from fluidSim_warp_blender51.blender import quality_tiers
+    from fluidSim_warp_blender51.sim.quality_contract import TIER_OWNED_SETTINGS
+
+    bridge = _bridge(monkeypatch)
+    scene, domain, sess, applied, baseline = _preview_run(monkeypatch, bridge)
+
+    scene.fluidsim.quality = "FINAL"
+    quality_tiers.on_quality_changed(scene)
+    bridge.pending.request_scene_update(scene, bridge.pending.SceneUpdate.REBUILD)
+    assert domain.pressure_iterations != applied["pressure_iterations"]
+    assert domain.max_substeps != applied["max_substeps"]
+    assert domain.surface_resolution_multiplier != applied["surface_resolution_multiplier"]
+    assert bridge.pending.revert_pending_values(scene) is True
+    assert scene.fluidsim.quality == "PREVIEW"
+    for name in TIER_OWNED_SETTINGS:
+        assert getattr(domain, name) == applied[name], name
+    assert quality_tiers.applied_baseline(scene) == baseline
+    assert quality_tiers.edited_settings(scene) == ()
+
+    domain.pressure_iterations = 250
+    domain.max_substeps = 8
+    domain.surface_resolution_multiplier = 1.25
+    sess, _solver = _activate(bridge, scene, frame=3)
+    applied = {name: getattr(domain, name) for name in TIER_OWNED_SETTINGS}
+    baseline = quality_tiers.applied_baseline(scene)
+    assert set(quality_tiers.edited_settings(scene)) >= {
+        "pressure_iterations", "max_substeps", "surface_resolution_multiplier"}
+
+    domain.leaf_capacity = 128
+    quality_tiers.apply_tier(scene)  # Reset to Quality Tier
+    bridge.pending.refresh_pending_state(scene, sess)
+    assert domain.pressure_iterations != applied["pressure_iterations"]
+    assert bridge.pending.revert_pending_values(scene) is True
+    for name in TIER_OWNED_SETTINGS:
+        assert getattr(domain, name) == applied[name], name
+    assert domain.leaf_capacity == 64
+    assert quality_tiers.applied_baseline(scene) == baseline
+    assert set(quality_tiers.edited_settings(scene)) >= {
+        "pressure_iterations", "max_substeps", "surface_resolution_multiplier"}
+
+
 def test_failed_pending_apply_retains_action_and_reason(monkeypatch):
     bridge = _bridge(monkeypatch)
     scene = _scene()
