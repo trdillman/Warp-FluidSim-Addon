@@ -407,7 +407,11 @@ def test_revert_after_quality_and_reset_restores_baseline_and_hand_edits(monkeyp
     assert domain.pressure_iterations != applied["pressure_iterations"]
     assert domain.max_substeps != applied["max_substeps"]
     assert domain.surface_resolution_multiplier != applied["surface_resolution_multiplier"]
+    updates = []  # the surface refresh after Revert, recorded instead of run
+    monkeypatch.setattr(bridge.pending, "request_scene_update",
+                        lambda _scene, action: updates.append(action))
     assert bridge.pending.revert_pending_values(scene) is True
+    assert bridge.pending.SceneUpdate.SURFACE in updates
     assert scene.fluidsim.quality == "PREVIEW"
     for name in TIER_OWNED_SETTINGS:
         assert getattr(domain, name) == applied[name], name
