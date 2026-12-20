@@ -184,6 +184,32 @@ def scene_saved_by_fluidsim(scene) -> bool | None:
         return None
 
 
+def scene_has_fluidsim_data(scene) -> bool:
+    """Any stored FluidSim value on ``scene`` or on one of its domain objects.
+
+    Files saved by 1.1-3.x carry no scene stamp; this is how they are known.
+    """
+    group = _stored_scene_group(scene)
+    try:
+        if group is not None and len(group.keys()):
+            return True
+    except (AttributeError, TypeError):
+        pass
+    for obj in getattr(scene, "objects", ()) or ():
+        if _stored_scene_group(obj, "fluidsim_domain") is not None:
+            return True
+    return False
+
+
+def _mark_legacy_quality(scenes) -> None:
+    try:
+        from . import quality_tiers
+
+        quality_tiers.mark_loaded_scenes(scenes)
+    except Exception as exc:  # noqa: BLE001 - opening a file must never fail here
+        print(f"FluidSim Quality check on open failed: {exc!r}")
+
+
 def scene_saved_by_deck_release(scene) -> bool:
     """Whether ``scene`` was saved by FluidSim 4.0 or later."""
     group = _stored_scene_group(scene)
@@ -380,6 +406,8 @@ def migrate_removed_particle_color_mode(scenes=None) -> int:
 
 @persistent
 def _on_load_post(_arg):
+    # First, before any migration writes: tell old FluidSim scenes from new ones.
+    _mark_legacy_quality(getattr(getattr(bpy, "data", None), "scenes", ()))
     migrate_domain_resolution()
     migrate_domain_preconditioner()
     for scene in getattr(getattr(bpy, "data", None), "scenes", ()):
@@ -418,6 +446,8 @@ def _on_blend_import_post(context):
             imported_scenes.append(data)
             if data not in scenes:
                 scenes.append(data)
+    if imported_scenes:
+        _mark_legacy_quality(imported_scenes)
     if objects or imported_scenes:
         from . import sources
 
@@ -495,6 +525,8 @@ def register_handlers():
     ):
         try:
             # The file that is already open; sources migrate it on their own.
+            if getattr(getattr(bpy, "data", None), "filepath", ""):
+                _mark_legacy_quality(getattr(bpy.data, "scenes", ()))
             migrate_domain_resolution()
             # Only a file read from disk: a domain made in this session is new.
             if getattr(getattr(bpy, "data", None), "filepath", ""):

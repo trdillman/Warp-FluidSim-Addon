@@ -360,3 +360,52 @@ def test_scenes_never_saved_with_fluidsim_are_told_apart(monkeypatch):
     assert file_compat.scene_saved_by_fluidsim(_scene({"live": True})) is False
     assert file_compat.scene_saved_by_fluidsim(_scene(None)) is False
     assert file_compat.scene_saved_by_fluidsim(SimpleNamespace(name="stand-in")) is None
+
+
+class _IDScene(dict):
+    """A scene with ID properties and a stored FluidSim group."""
+
+    def __init__(self, stored, objects=()):
+        super().__init__()
+        self.name = "Scene"
+        self.library = None
+        self.objects = list(objects)
+        self.bl_system_properties_get = lambda: None if stored is None else {"fluidsim": stored}
+
+
+def test_a_scene_saved_by_3_x_keeps_the_old_quality_model_on_open(monkeypatch):
+    """1.1-3.x wrote no scene stamp; their scenes must not be taken for new ones
+    (review finding on PR #109)."""
+    file_compat = _file_compat(monkeypatch)
+    quality_tiers = _reload_module("fluidSim_warp_blender51.blender.quality_tiers")
+
+    old = _IDScene({"quality": 1, "live": 0})  # saved by 3.2
+    old_domain_only = _IDScene(None, objects=[SimpleNamespace(
+        bl_system_properties_get=lambda: {"fluidsim_domain": {"resolution_divisions": 96}})])
+    fresh = _IDScene(None)  # a file never used with FluidSim
+    stamped = _IDScene({file_compat.SCENE_SCHEMA_KEY: 4, "quality": 1})
+    assert quality_tiers.is_explicit(old)  # before the open check, it looks new
+
+    quality_tiers.mark_loaded_scenes([old, old_domain_only, fresh, stamped])
+
+    assert old[quality_tiers.QUALITY_MODEL_KEY] == quality_tiers.LEGACY_QUALITY_MODEL
+    assert not quality_tiers.is_explicit(old)
+    assert not quality_tiers.is_explicit(old_domain_only)
+    assert quality_tiers.QUALITY_MODEL_KEY not in fresh and quality_tiers.is_explicit(fresh)
+    assert quality_tiers.QUALITY_MODEL_KEY not in stamped and not quality_tiers.is_explicit(stamped)
+
+    # Saving keeps the old scene on the old model; a tier choice still upgrades it.
+    quality_tiers.stamp_new_scenes([old])
+    assert not quality_tiers.is_explicit(old)
+    quality_tiers.stamp_explicit(old)
+    assert quality_tiers.is_explicit(old)
+
+
+def test_open_and_append_check_old_scenes_first(monkeypatch):
+    import inspect
+
+    file_compat = _file_compat(monkeypatch)
+    load = inspect.getsource(file_compat._on_load_post)
+    assert load.index("_mark_legacy_quality") < load.index("migrate_domain_resolution")
+    assert "_mark_legacy_quality(imported_scenes)" in inspect.getsource(
+        file_compat._on_blend_import_post)

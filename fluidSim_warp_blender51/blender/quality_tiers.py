@@ -16,6 +16,9 @@ from typing import Any
 
 QUALITY_MODEL_KEY = "fluidsim_quality_model"
 EXPLICIT_QUALITY_MODEL = 2
+# Written on open to a scene saved by FluidSim 1.1-3.x (no scene stamp): it
+# keeps the old multiplier and is never mistaken for a new scene.
+LEGACY_QUALITY_MODEL = 1
 # On the domain object: the tier and the exact values it last wrote there, so
 # hand edits are judged against what was applied (not a recipe recomputed from
 # values a liquid changed since) and re-selecting a domain keeps its edits.
@@ -33,6 +36,11 @@ def _stamped(scene) -> bool:
 
 def _new_scene(scene) -> bool:
     """A scene never saved with FluidSim has no old Quality behaviour to keep."""
+    try:
+        if scene.get(QUALITY_MODEL_KEY) is not None:
+            return False  # stamped 4.2, or an old FluidSim scene marked on open
+    except (AttributeError, TypeError):
+        return False
     try:
         from .file_compat import scene_saved_by_fluidsim
 
@@ -53,6 +61,26 @@ def stamp_new_scenes(scenes) -> None:
     for scene in scenes:
         if getattr(scene, "library", None) is None and not _stamped(scene) and _new_scene(scene):
             stamp_explicit(scene)
+
+
+def mark_loaded_scenes(scenes) -> None:
+    """On open or append: an unstamped scene holding FluidSim data was saved by
+    1.1-3.x, so it keeps the old Quality multiplier."""
+    from .file_compat import scene_has_fluidsim_data, scene_saved_by_fluidsim
+
+    for scene in scenes:
+        if getattr(scene, "library", None) is not None:
+            continue
+        try:
+            if scene.get(QUALITY_MODEL_KEY) is not None:
+                continue
+        except (AttributeError, TypeError):
+            continue
+        if scene_saved_by_fluidsim(scene) is False and scene_has_fluidsim_data(scene):
+            try:
+                scene[QUALITY_MODEL_KEY] = LEGACY_QUALITY_MODEL
+            except (TypeError, AttributeError):
+                pass
 
 
 def stamp_explicit(scene) -> None:
