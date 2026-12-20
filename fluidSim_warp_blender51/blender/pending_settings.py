@@ -393,6 +393,13 @@ def _interaction_state(scene):
     return state
 
 
+def callbacks_suppressed(scene) -> bool:
+    """True while an owner (setup rollback, pending revert) restores values."""
+    key = scene_identity(scene)
+    state = _INTERACTION_STATES.get(key)
+    return bool(state is not None and state.scene is scene and state.suppress_callbacks)
+
+
 @contextmanager
 def suppress_callbacks(scene):
     """Temporarily suppress setting callbacks, preserving nested owner state."""

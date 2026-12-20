@@ -133,9 +133,20 @@ def tier_summary(scene) -> str:
         return ""
 
 
+def _restoring(scene) -> bool:
+    """A rollback or revert is putting saved values back; do not overwrite them."""
+    try:
+        from .pending_settings import callbacks_suppressed
+
+        return callbacks_suppressed(scene)
+    except Exception:  # noqa: BLE001 - no bpy / stand-in scene: nothing is restoring
+        return False
+
+
 def on_quality_changed(scene) -> None:
     """``quality`` update callback body: write the chosen tier into the domain."""
-    apply_tier(scene)
+    if not _restoring(scene):
+        apply_tier(scene)
 
 
 def on_domain_assigned(scene) -> None:
@@ -145,5 +156,5 @@ def on_domain_assigned(scene) -> None:
     write; the domain assigned later (Domain picker, Use Active as Domain) gets
     that tier now. Legacy (unstamped) scenes and Custom are left alone.
     """
-    if is_explicit(scene):
+    if is_explicit(scene) and not _restoring(scene):
         apply_tier(scene)

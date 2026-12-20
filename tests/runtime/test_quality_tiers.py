@@ -176,3 +176,17 @@ def test_domain_assignment_is_wired_to_the_tier_hook():
                 and isinstance(n.target, ast.Name) and n.target.id == "domain_object")
     update = next(k.value for k in node.annotation.keywords if k.arg == "update")
     assert update.id == "_domain_object_changed"
+
+
+def test_rollback_restoring_the_domain_keeps_restored_values(scene, monkeypatch):
+    """Review finding on PR #109: a failed Quick setup restores the domain under
+    suppressed callbacks; the tier must not overwrite the restored hand edits."""
+    quality_tiers.apply_tier(scene)
+    scene.domain.pressure_iterations = 777
+    monkeypatch.setattr(quality_tiers, "_restoring", lambda s: True)
+    quality_tiers.on_domain_assigned(scene)
+    quality_tiers.on_quality_changed(scene)
+    assert scene.domain.pressure_iterations == 777
+    monkeypatch.setattr(quality_tiers, "_restoring", lambda s: False)
+    quality_tiers.on_domain_assigned(scene)
+    assert scene.domain.pressure_iterations != 777
