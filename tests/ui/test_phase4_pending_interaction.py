@@ -266,6 +266,23 @@ def test_revert_restores_the_quality_model_stamp(monkeypatch):
     assert scene[QUALITY_MODEL_KEY] == 2
 
 
+def test_switching_to_real_tier_values_stages_a_rebuild(monkeypatch):
+    """Review finding on PR #109: an old scene whose values already match the
+    tier recipe still changes grid when the hidden multiplier goes away."""
+    from fluidSim_warp_blender51.blender.quality_tiers import QUALITY_MODEL_KEY
+
+    bridge = _bridge(monkeypatch)
+    scene = _IDScene()
+    scene.__dict__.update(vars(_scene()))
+    sess, _solver = _activate(bridge, scene, frame=3)
+    assert bridge.pending.refresh_pending_state(scene, sess).pending_action is None
+
+    scene[QUALITY_MODEL_KEY] = 2  # a tier was picked; no stored value moved
+    state = bridge.pending.refresh_pending_state(scene, sess)
+    assert state.pending_action is bridge.pending.SceneUpdate.REBUILD
+    assert "Reinitialize: quality_model" in state.pending_reasons
+
+
 def test_failed_pending_apply_retains_action_and_reason(monkeypatch):
     bridge = _bridge(monkeypatch)
     scene = _scene()

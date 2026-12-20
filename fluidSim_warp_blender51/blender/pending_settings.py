@@ -503,6 +503,14 @@ def _reinit_signature(scene):
     except Exception as exc:  # preserve a deterministic, visible pending reason
         values.append(("domain_bounds_error", repr(exc)))
     values.append(("device", _configured_device()))
+    # Legacy scenes scale the stored values by the hidden Quality multiplier;
+    # switching to real tier values changes the grid even when no value moves.
+    try:
+        from .quality_tiers import is_explicit
+
+        values.append(("quality_model", bool(is_explicit(scene))))
+    except Exception as exc:  # noqa: BLE001 - keep a deterministic signature
+        values.append(("quality_model_error", repr(exc)))
     return tuple(values)
 
 
