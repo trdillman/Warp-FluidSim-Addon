@@ -375,6 +375,9 @@ class SceneInteractionState:
     # Quality model stamp (blender.quality_tiers) of the applied run: Revert puts
     # it back so an old file does not lose its legacy Quality multiplier.
     quality_model_snapshot: object = None
+    # Values a Quality tier overwrote since the applied run, keyed by
+    # (domain, name): [domain object, name, value before, value written].
+    tier_writes: dict = field(default_factory=dict)
     applied_device: str = ""
     pending_action: SceneUpdate | None = None
     pending_reasons: tuple = ()
@@ -692,6 +695,78 @@ def _restore_quality_model(scene, value) -> None:
         pass
 
 
+def _object_key(obj):
+    pointer = getattr(obj, "as_pointer", None)
+    try:
+        return pointer() if callable(pointer) else id(obj)
+    except ReferenceError:
+        return id(obj)
+
+
+def note_tier_writes(scene, obj, writes, baseline_before) -> None:
+    """Record what a Quality tier overwrote on ``obj``, oldest value first.
+
+    ``writes`` maps a domain setting to ``(value before, value written)``.
+    Nothing is kept before a run has been applied: there is nothing to revert to.
+    """
+    from .quality_tiers import TIER_BASELINE_KEY
+
+    state = _interaction_state(scene)
+    if state.applied_reset_signature is None:
+        return
+    key = _object_key(obj)
+    for name, (before, written) in writes.items():
+        entry = state.tier_writes.get((key, name))
+        if entry is None:
+            state.tier_writes[(key, name)] = [obj, name, _snapshot_value(before), written]
+        else:
+            entry[3] = written
+    state.tier_writes.setdefault(
+        (key, TIER_BASELINE_KEY), [obj, TIER_BASELINE_KEY, baseline_before, None])
+
+
+def _same_value(current, written) -> bool:
+    if isinstance(written, float):
+        try:
+            return abs(float(current) - written) <= 1e-4 * max(1.0, abs(written))
+        except (TypeError, ValueError):
+            return False
+    return current == written
+
+
+def _restore_tier_writes(state) -> bool:
+    """Put back the values a Quality tier wrote since the applied run.
+
+    Fields the run's snapshots already restored, ``voxel_size`` (derived) and
+    values edited again since the tier wrote them are left alone. True when a
+    domain value changed.
+    """
+    from .quality_tiers import TIER_BASELINE_KEY
+
+    restored = False
+    for obj, name, before, written in list(state.tier_writes.values()):
+        try:
+            if name == TIER_BASELINE_KEY:
+                if before is None:
+                    if obj.get(name) is not None:
+                        del obj[name]
+                else:
+                    obj[name] = before
+                continue
+            if (name == "voxel_size" or name in state.reinit_snapshot
+                    or name in state.reset_snapshot):
+                continue
+            group = getattr(obj, "fluidsim_domain", None)
+            if group is None or not _same_value(getattr(group, name, None), written):
+                continue
+            setattr(group, name, before)
+            restored = True
+        except (ReferenceError, AttributeError, TypeError, KeyError):
+            continue
+    state.tier_writes.clear()
+    return restored
+
+
 def capture_applied_state(scene, sess=None, *, reset_only=False):
     state = _interaction_state(scene)
     reset_signature, reinit_signature = current_interaction_signatures(scene)
@@ -714,6 +789,7 @@ def capture_applied_state(scene, sess=None, *, reset_only=False):
         state.domain_matrix_snapshot = (
             matrix.copy() if matrix is not None and hasattr(matrix, "copy") else matrix)
         state.quality_model_snapshot = _read_quality_model(scene)
+        state.tier_writes.clear()
         state.applied_device = _configured_device()
     state.pending_action = None
     state.pending_reasons = ()
@@ -1087,6 +1163,7 @@ def revert_pending_values(scene) -> bool | None:
     previous_suppress = state.suppress_callbacks
     state.suppress_callbacks = True
     model_changed = False
+    live_restored = False
     try:
         scene_fs = getattr(scene, "fluidsim", None)
         # The applied run's domain is restored first, and its values go to it:
@@ -1120,13 +1197,17 @@ def revert_pending_values(scene) -> bool | None:
                         setattr(pg, name, value)
             except ReferenceError:
                 continue
+        # A Quality tier also writes live and surface values (substeps,
+        # pressure, surface detail) that the run's snapshots do not hold.
+        live_restored = _restore_tier_writes(state)
         model_changed = _read_quality_model(scene) != state.quality_model_snapshot
         _restore_quality_model(scene, state.quality_model_snapshot)
     finally:
         state.suppress_callbacks = previous_suppress
-    if model_changed:
+    if model_changed or live_restored:
         # The model decides how authored values reach the solver (legacy
-        # multiplier or not): push the live ones again under the restored model.
+        # multiplier or not), and a tier's live values came back: push the
+        # live ones again.
         apply_live_settings_safely(scene, session())
     refresh_pending_state(scene, session())
     if (_configured_device() != state.applied_device

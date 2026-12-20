@@ -169,20 +169,58 @@ def apply_tier(scene, tier: str | None = None) -> tuple[str, ...]:
         return ()
     changed = []
     written = {}
+    prior = {}
     _APPLYING = True
     try:
         for name, value in recipe.items():
             if not hasattr(domain, name):
                 continue
-            if getattr(domain, name) != value:
+            before = getattr(domain, name)
+            if before != value:
+                prior[name] = before
                 setattr(domain, name, value)
                 changed.append(name)
             # Read back: RNA may round (voxel_size is derived from divisions).
             written[name] = getattr(domain, name)
     finally:
         _APPLYING = False
+    _note_for_revert(scene, prior, written)
     _store_baseline(scene, str(tier or _scene_tier(scene)).upper(), written)
     return tuple(changed)
+
+
+def _note_for_revert(scene, prior: dict[str, Any], written: dict[str, Any]) -> None:
+    """Tell the pending-settings owner what this tier overwrote, so Revert can
+    put every tier-written value back, not only the rebuild/reset ones."""
+    owner = _baseline_owner(scene)
+    if owner is None:
+        return
+    try:
+        baseline_before = owner.get(TIER_BASELINE_KEY)
+    except (AttributeError, TypeError):
+        baseline_before = None
+    try:
+        from .pending_settings import note_tier_writes
+
+        note_tier_writes(scene, owner, {name: (prior[name], written.get(name))
+                                        for name in prior}, baseline_before)
+    except Exception:  # noqa: BLE001 - no bpy / stand-in scene: nothing to revert
+        pass
+
+
+def _hand_edits(domain, baseline) -> dict[str, Any]:
+    """Values on ``domain`` that differ from what its last tier wrote."""
+    edits = {}
+    for name, value in ((baseline or {}).get("settings") or {}).items():
+        if name == "voxel_size" or not hasattr(domain, name):
+            continue  # derived from resolution_divisions and the domain size
+        current = getattr(domain, name)
+        if isinstance(value, float):
+            if abs(float(current) - value) > 1e-4 * max(1.0, abs(value)):
+                edits[name] = current
+        elif current != value:
+            edits[name] = current
+    return edits
 
 
 def follow_liquid_substeps(scene, before_recipe) -> bool:
@@ -292,12 +330,26 @@ def on_domain_assigned(scene) -> None:
     A tier picked before any domain existed stamps the scene but has nothing to
     write; the domain assigned later (Domain picker, Use Active as Domain) gets
     that tier now. A domain that already got this tier keeps its values and
-    hand edits, so switching domains back and forth never resets one. Legacy
+    hand edits, so switching domains back and forth never resets one. A domain
+    that got another tier moves to this one but keeps its hand edits. Legacy
     (unstamped) scenes and Custom are left alone.
     """
+    global _APPLYING
+    from .scene_access import active_domain_settings
+
     if not is_explicit(scene) or _restoring(scene):
         return
     baseline = applied_baseline(scene)
     if baseline is not None and baseline.get("tier") == _scene_tier(scene):
         return
+    domain = active_domain_settings(scene)
+    edits = _hand_edits(domain, baseline) if domain is not None else {}
     apply_tier(scene)
+    if not edits or _APPLYING:
+        return
+    _APPLYING = True
+    try:
+        for name, value in edits.items():
+            setattr(domain, name, value)
+    finally:
+        _APPLYING = False

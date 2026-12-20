@@ -283,6 +283,35 @@ def test_switching_to_real_tier_values_stages_a_rebuild(monkeypatch):
     assert "Reinitialize: quality_model" in state.pending_reasons
 
 
+def test_revert_puts_back_every_value_a_tier_wrote(monkeypatch):
+    """Review finding on PR #109: Revert after picking a tier also restores the
+    tier's live and surface values (pressure, substeps, surface detail)."""
+    from fluidSim_warp_blender51.blender import quality_tiers
+    from fluidSim_warp_blender51.blender.quality_tiers import QUALITY_MODEL_KEY
+
+    bridge = _bridge(monkeypatch)
+    scene = _IDScene()
+    scene.__dict__.update(vars(_scene()))
+    scene[QUALITY_MODEL_KEY] = 2
+    domain_obj = scene.fluidsim.domain_object
+    domain_obj.get = lambda key, default=None: domain_obj.__dict__.get("_ids", {}).get(key, default)
+    domain = domain_obj.fluidsim_domain
+    scene.fluidsim.quality = "PREVIEW"
+    quality_tiers.apply_tier(scene)
+    _activate(bridge, scene, frame=3)
+    before = {name: getattr(domain, name) for name in (
+        "pressure_iterations", "max_substeps", "surface_resolution_multiplier",
+        "resolution_divisions")}
+
+    scene.fluidsim.quality = "FINAL"
+    changed = quality_tiers.apply_tier(scene)
+    assert "pressure_iterations" in changed
+    bridge.pending.request_scene_update(scene, bridge.pending.SceneUpdate.REBUILD)
+    assert bridge.pending.revert_pending_values(scene) is True
+    after = {name: getattr(domain, name) for name in before}
+    assert after == before
+
+
 def test_failed_pending_apply_retains_action_and_reason(monkeypatch):
     bridge = _bridge(monkeypatch)
     scene = _scene()

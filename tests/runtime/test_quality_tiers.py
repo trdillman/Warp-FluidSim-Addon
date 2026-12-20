@@ -242,10 +242,16 @@ def test_switching_domains_back_keeps_each_domains_hand_edits(scene):
     scene.domain, scene.domain_obj = first, first_obj
     quality_tiers.on_domain_assigned(scene)  # back to the first: kept
     assert first.pressure_iterations == 777
-    # A different tier picked since does reach it.
+    # A different tier picked while the other domain was active does reach
+    # it, but its hand edit stays (CodeRabbit finding on PR #109).
+    scene.domain, scene.domain_obj = second, {}
     scene.fluidsim.quality = "DRAFT"
+    quality_tiers.on_quality_changed(scene)
+    scene.domain, scene.domain_obj = first, first_obj
     quality_tiers.on_domain_assigned(scene)
     assert first.resolution_divisions == qc.tier_divisions("DRAFT", LONG_TANK)
+    assert first.pressure_iterations == 777
+    assert quality_tiers.edited_settings(scene) == ("pressure_iterations",)
 
 
 def test_a_liquid_that_changes_particles_per_cell_is_not_a_hand_edit(scene):
