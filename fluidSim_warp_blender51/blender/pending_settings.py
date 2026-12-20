@@ -734,13 +734,15 @@ def _same_value(current, written) -> bool:
     return current == written
 
 
-def _restore_tier_writes(state) -> bool:
+def _restore_tier_writes(state, restored_domain=None) -> bool:
     """Put back the values a Quality tier wrote since the applied run.
 
-    Fields the run's snapshots already restored, ``voxel_size`` (derived) and
-    values edited again since the tier wrote them are left alone. True when a
-    domain value changed.
+    On ``restored_domain`` (the applied run's, which the snapshots already
+    put back) only fields outside those snapshots are restored; other domains
+    get every recorded value. ``voxel_size`` (derived) and values edited again
+    since the tier wrote them are left alone. True when a domain value changed.
     """
+    restored_key = None if restored_domain is None else _object_key(restored_domain)
     from .quality_tiers import TIER_BASELINE_KEY
 
     restored = False
@@ -753,8 +755,10 @@ def _restore_tier_writes(state) -> bool:
                 else:
                     obj[name] = before
                 continue
-            if (name == "voxel_size" or name in state.reinit_snapshot
-                    or name in state.reset_snapshot):
+            if name == "voxel_size":
+                continue
+            if (_object_key(obj) == restored_key
+                    and (name in state.reinit_snapshot or name in state.reset_snapshot)):
                 continue
             group = getattr(obj, "fluidsim_domain", None)
             if group is None or not _same_value(getattr(group, name, None), written):
@@ -1199,7 +1203,7 @@ def revert_pending_values(scene) -> bool | None:
                 continue
         # A Quality tier also writes live and surface values (substeps,
         # pressure, surface detail) that the run's snapshots do not hold.
-        live_restored = _restore_tier_writes(state)
+        live_restored = _restore_tier_writes(state, domain)
         model_changed = _read_quality_model(scene) != state.quality_model_snapshot
         _restore_quality_model(scene, state.quality_model_snapshot)
     finally:

@@ -312,6 +312,39 @@ def test_revert_puts_back_every_value_a_tier_wrote(monkeypatch):
     assert after == before
 
 
+def test_revert_puts_back_a_tier_written_to_another_domain(monkeypatch):
+    """Review finding on PR #109: a tier picked after switching to domain B is
+    undone on B in full, not only the fields outside A's run snapshot."""
+    from types import SimpleNamespace
+
+    from fluidSim_warp_blender51.blender import quality_tiers
+    from fluidSim_warp_blender51.blender.quality_tiers import QUALITY_MODEL_KEY
+
+    bridge = _bridge(monkeypatch)
+    scene = _IDScene()
+    scene.__dict__.update(vars(_scene()))
+    scene[QUALITY_MODEL_KEY] = 2
+    first = scene.fluidsim.domain_object
+    first.get = lambda key, default=None: default
+    scene.fluidsim.quality = "PREVIEW"
+    quality_tiers.apply_tier(scene)
+    _activate(bridge, scene, frame=3)
+
+    second = SimpleNamespace(**{k: v for k, v in vars(first).items() if k != "fluidsim_domain"})
+    second.name = "Domain B"
+    second.get = lambda key, default=None: default
+    second.fluidsim_domain = SimpleNamespace(**vars(first.fluidsim_domain))
+    scene.fluidsim.domain_object = second
+    names = ("pressure_iterations", "max_substeps", "resolution_divisions", "max_particles")
+    before = {name: getattr(second.fluidsim_domain, name) for name in names}
+    scene.fluidsim.quality = "FINAL"
+    assert "resolution_divisions" in quality_tiers.apply_tier(scene)
+    bridge.pending.request_scene_update(scene, bridge.pending.SceneUpdate.REBUILD)
+
+    bridge.pending.revert_pending_values(scene)
+    assert {name: getattr(second.fluidsim_domain, name) for name in names} == before
+
+
 def test_failed_pending_apply_retains_action_and_reason(monkeypatch):
     bridge = _bridge(monkeypatch)
     scene = _scene()
