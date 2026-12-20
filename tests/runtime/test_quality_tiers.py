@@ -145,3 +145,34 @@ def test_built_in_liquids_set_behaviour_only():
         assert LIQUID_EXCLUDED_SETTINGS.isdisjoint(settings), path.name
         assert shared_base <= set(settings), (path.name, shared_base - set(settings))
         assert len(payload["description"]) <= 90, path.name
+
+
+def test_a_tier_picked_before_the_domain_reaches_the_domain_later(scene):
+    """Review finding on PR #109: Final picked first, domain assigned after."""
+    domain = scene.domain
+    scene.domain = None
+    scene.fluidsim.quality = "FINAL"
+    assert quality_tiers.apply_tier(scene) == ()  # nothing to write yet
+    assert quality_tiers.is_explicit(scene)
+    scene.domain = domain  # Domain picker / Use Active as Domain
+    quality_tiers.on_domain_assigned(scene)
+    assert domain.resolution_divisions == qc.tier_divisions("FINAL", LONG_TANK)
+
+
+def test_assigning_a_domain_leaves_old_files_and_custom_alone(scene):
+    quality_tiers.on_domain_assigned(scene)  # legacy: never stamped
+    assert scene.domain.resolution_divisions is None
+    quality_tiers.stamp_explicit(scene)
+    scene.fluidsim.quality = "CUSTOM"
+    quality_tiers.on_domain_assigned(scene)
+    assert scene.domain.resolution_divisions is None
+
+
+def test_domain_assignment_is_wired_to_the_tier_hook():
+    import ast
+
+    tree = ast.parse((ROOT / "fluidSim_warp_blender51" / "properties.py").read_text("utf-8"))
+    node = next(n for n in ast.walk(tree) if isinstance(n, ast.AnnAssign)
+                and isinstance(n.target, ast.Name) and n.target.id == "domain_object")
+    update = next(k.value for k in node.annotation.keywords if k.arg == "update")
+    assert update.id == "_domain_object_changed"

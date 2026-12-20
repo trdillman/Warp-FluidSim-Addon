@@ -216,6 +216,16 @@ def _quality_changed(self, context):
     _request_rebuild(self, context)
 
 
+def _domain_object_changed(self, context):
+    """A newly assigned domain gets the Quality tier the artist already chose."""
+    from .blender.quality_tiers import on_domain_assigned
+
+    scene = getattr(self, "id_data", None) or getattr(context, "scene", None)
+    if scene is not None:
+        on_domain_assigned(scene)
+    _request_rebuild(self, context)
+
+
 def _request_reset(self, context):
     from .blender.pending_settings import SceneUpdate
 
@@ -940,7 +950,7 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
             "Most skipped frames the simulation will catch up on before it stops"))
     domain_object: PointerProperty(
         name="Domain", type=bpy.types.Object,
-        update=_request_rebuild,
+        update=_domain_object_changed,
         description="Object whose box is the simulation space")
 
     capacity_show_alternatives: BoolProperty(

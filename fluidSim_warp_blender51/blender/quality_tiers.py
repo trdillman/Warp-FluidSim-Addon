@@ -136,3 +136,14 @@ def tier_summary(scene) -> str:
 def on_quality_changed(scene) -> None:
     """``quality`` update callback body: write the chosen tier into the domain."""
     apply_tier(scene)
+
+
+def on_domain_assigned(scene) -> None:
+    """``domain_object`` update callback body.
+
+    A tier picked before any domain existed stamps the scene but has nothing to
+    write; the domain assigned later (Domain picker, Use Active as Domain) gets
+    that tier now. Legacy (unstamped) scenes and Custom are left alone.
+    """
+    if is_explicit(scene):
+        apply_tier(scene)
