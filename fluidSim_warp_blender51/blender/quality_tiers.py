@@ -20,12 +20,35 @@ EXPLICIT_QUALITY_MODEL = 2
 _APPLYING = False
 
 
-def is_explicit(scene) -> bool:
-    """True once a 4.2 tier has been chosen on ``scene`` (no hidden multiplier)."""
+def _stamped(scene) -> bool:
     try:
         return int(scene.get(QUALITY_MODEL_KEY, 0)) >= EXPLICIT_QUALITY_MODEL
     except (AttributeError, TypeError, ValueError):
         return False
+
+
+def _new_scene(scene) -> bool:
+    """A scene never saved with FluidSim has no old Quality behaviour to keep."""
+    try:
+        from .file_compat import scene_saved_by_fluidsim
+
+        return scene_saved_by_fluidsim(scene) is False
+    except Exception:  # noqa: BLE001 - no bpy / stand-in scene: treat as old
+        return False
+
+
+def is_explicit(scene) -> bool:
+    """True when tiers write real values: a tier was chosen in 4.2, or the
+    scene is new (never saved with FluidSim). Older saved scenes keep the
+    hidden multiplier until a tier is chosen."""
+    return _stamped(scene) or _new_scene(scene)
+
+
+def stamp_new_scenes(scenes) -> None:
+    """Called before saving, so a new scene stays on real values once reopened."""
+    for scene in scenes:
+        if getattr(scene, "library", None) is None and not _stamped(scene) and _new_scene(scene):
+            stamp_explicit(scene)
 
 
 def stamp_explicit(scene) -> None:

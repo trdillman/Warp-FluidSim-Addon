@@ -211,3 +211,15 @@ def test_applying_a_liquid_keeps_hand_edits_and_only_moves_the_substep_cap(scene
     before = quality_tiers.recipe_for(scene)
     assert quality_tiers.follow_liquid_substeps(scene, before) is False
     assert scene.domain.max_substeps == 9
+
+
+def test_new_scenes_use_real_values_and_keep_them_after_saving(scene, monkeypatch):
+    """Review finding on PR #109: a new scene (default Preview) must get the
+    tier when a domain is added, without the artist re-picking Preview."""
+    monkeypatch.setattr(quality_tiers, "_new_scene", lambda s: True)
+    assert quality_tiers.is_explicit(scene)
+    quality_tiers.on_domain_assigned(scene)
+    assert scene.domain.resolution_divisions == qc.tier_divisions("PREVIEW", LONG_TANK)
+    quality_tiers.stamp_new_scenes([scene])  # save_pre
+    monkeypatch.setattr(quality_tiers, "_new_scene", lambda s: False)  # reopened
+    assert quality_tiers.is_explicit(scene)

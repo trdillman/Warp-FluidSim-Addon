@@ -348,3 +348,15 @@ def test_enabling_the_addon_migrates_the_open_files_particle_colour_mode(monkeyp
         assert stale_seen == {"particle_attribute_mode": "NONE"}
     finally:
         file_compat.unregister_handlers()
+
+
+def test_scenes_never_saved_with_fluidsim_are_told_apart(monkeypatch):
+    """Quality tiers write real values on new scenes; older saved scenes keep the
+    legacy multiplier until a tier is chosen (review finding on PR #109)."""
+    file_compat = _file_compat(monkeypatch)
+    key = file_compat.SCENE_SCHEMA_KEY
+    assert file_compat.scene_saved_by_fluidsim(_scene({key: 4})) is True
+    assert file_compat.scene_saved_by_fluidsim(_scene({key: 1, "live": True})) is True
+    assert file_compat.scene_saved_by_fluidsim(_scene({"live": True})) is False
+    assert file_compat.scene_saved_by_fluidsim(_scene(None)) is False
+    assert file_compat.scene_saved_by_fluidsim(SimpleNamespace(name="stand-in")) is None

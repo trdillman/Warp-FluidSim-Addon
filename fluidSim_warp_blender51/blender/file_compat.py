@@ -169,6 +169,21 @@ SCENE_SCHEMA_KEY = "scene_schema_version"
 CURRENT_SCENE_SCHEMA = 4
 
 
+def scene_saved_by_fluidsim(scene) -> bool | None:
+    """Whether ``scene`` was ever saved with FluidSim (any scene schema stamp).
+
+    None when it cannot be told (no Blender ID, e.g. a test stand-in).
+    """
+    getter = getattr(scene, "bl_system_properties_get", None)
+    if not callable(getter):
+        return None
+    group = _stored_scene_group(scene)
+    try:
+        return group is not None and SCENE_SCHEMA_KEY in group
+    except TypeError:
+        return None
+
+
 def scene_saved_by_deck_release(scene) -> bool:
     """Whether ``scene`` was saved by FluidSim 4.0 or later."""
     group = _stored_scene_group(scene)
@@ -420,6 +435,14 @@ def _on_compat_load_pre(_arg):
 @persistent
 def _on_save_pre(_arg):
     stamp_domain_schema()
+    try:
+        # Before the schema stamp: a scene new in this session keeps the 4.2
+        # Quality model after it is saved and reopened.
+        from . import quality_tiers
+
+        quality_tiers.stamp_new_scenes(getattr(bpy.data, "scenes", ()))
+    except Exception as exc:  # noqa: BLE001 - saving must never fail here
+        print(f"FluidSim Quality stamp before save failed: {exc!r}")
     stamp_scene_schema()
     try:
         from . import playback
