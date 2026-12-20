@@ -89,6 +89,33 @@ def apply_tier(scene, tier: str | None = None) -> tuple[str, ...]:
     return tuple(changed)
 
 
+def follow_liquid_substeps(scene, before_recipe) -> bool:
+    """After a liquid is applied, move only the tier's substep cap with it.
+
+    Viscosity and surface tension need a higher Max Substeps; the rest of the
+    tier (resolution, reserve, pressure, surface) and any hand edits stay. The
+    cap is changed only when it still holds the tier's value from before the
+    liquid, or is too low for the liquid. Custom and old files: no change.
+    """
+    from ..sim.quality_contract import SMALL_STEP_MAX_SUBSTEPS
+    from .scene_access import active_domain_settings
+
+    if not is_explicit(scene) or before_recipe is None:
+        return False
+    after = recipe_for(scene)
+    domain = active_domain_settings(scene)
+    if after is None or domain is None or not hasattr(domain, "max_substeps"):
+        return False
+    current = domain.max_substeps
+    wanted = after["max_substeps"]
+    needs_small = wanted >= SMALL_STEP_MAX_SUBSTEPS
+    if current == before_recipe["max_substeps"] or (needs_small and current < wanted):
+        if current != wanted:
+            domain.max_substeps = wanted
+            return True
+    return False
+
+
 def edited_settings(scene) -> tuple[str, ...]:
     """Tier settings the artist has changed by hand since the tier was applied.
 

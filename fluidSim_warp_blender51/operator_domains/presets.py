@@ -53,6 +53,9 @@ class FLUIDSIM_OT_apply_product_preset(bpy.types.Operator):
         if target is None:
             self.report({"ERROR"}, "Designate a FluidSim domain object before applying a preset")
             return {"CANCELLED"}
+        from ..blender import quality_tiers
+
+        before_recipe = quality_tiers.recipe_for(context.scene)
         try:
             preset = library.load_preset(identifier)
             # Write preset values to the active domain settings so the solver
@@ -65,13 +68,9 @@ class FLUIDSIM_OT_apply_product_preset(bpy.types.Operator):
         except Exception as exc:  # noqa: BLE001
             self.report({"ERROR"}, f"Preset could not be applied: {exc}")
             return {"CANCELLED"}
-        # A liquid can switch viscosity or surface tension on, which needs a
-        # higher substep cap; re-applying the scene's tier sizes it. Custom and
-        # scenes saved before 4.2 keep their own values.
-        from ..blender import quality_tiers
-
-        if quality_tiers.is_explicit(context.scene):
-            quality_tiers.apply_tier(context.scene)
+        # A liquid never changes resolution, but viscosity or surface tension
+        # needs a higher substep cap: only that one tier value follows it.
+        quality_tiers.follow_liquid_substeps(context.scene, before_recipe)
         message = result.message
         # A preset marked requires_reset only takes effect after the solver
         # picks up the new values. Route through the Pending Settings state

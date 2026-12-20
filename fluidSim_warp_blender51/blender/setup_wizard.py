@@ -353,21 +353,26 @@ def _wizard_cell_size(domain_fs, preset) -> float:
     return float(domain_fs.voxel_size)
 
 
-def _tier_cell_size(scene, selected, provisional, gravity, depsgraph) -> float | None:
+def _tier_cell_size(scene, selected, gravity, depsgraph) -> float | None:
     """Cell size the scene's Quality tier gives a domain around ``selected``.
 
-    The bounds are padded by a few cells, so they are measured once with the
-    provisional size and the tier's size is taken from that box. None for
-    Custom, where the wizard keeps the preset's or the domain's own size.
+    Sized from the selection alone, never from the domain being replaced: a
+    first guess comes from the unpadded selection, the box is padded with that
+    guess, and the tier's size is taken from the padded box. None for Custom,
+    where the wizard keeps the preset's or the domain's own size.
     """
     from ..sim.quality_contract import TIER_RECIPES, tier_divisions
 
     tier = str(getattr(scene.fluidsim, "quality", "CUSTOM")).upper()
     if tier not in TIER_RECIPES:
         return None
-    lo, hi = compute_domain_bounds(selected, provisional, gravity=gravity, depsgraph=depsgraph)
-    size = tuple(max(float(b) - float(a), 1.0e-6) for a, b in zip(lo, hi))
-    return max(size) / tier_divisions(tier, size)
+
+    def cell(lo, hi):
+        size = tuple(max(float(b) - float(a), 1.0e-6) for a, b in zip(lo, hi))
+        return max(size) / tier_divisions(tier, size)
+
+    guess = cell(*_world_bounds(selected, depsgraph))
+    return cell(*compute_domain_bounds(selected, guess, gravity=gravity, depsgraph=depsgraph))
 
 
 def _fit_domain_keeping_voxel(context, scene, domain, domain_fs, bounds, voxel_size) -> None:
@@ -858,7 +863,7 @@ def _setup_selected_transaction(context, mode: str, preset_id: str = "") -> Setu
             )
             depsgraph = context.evaluated_depsgraph_get()
             wizard_voxel = _wizard_cell_size(domain_fs, preset)
-            tier_voxel = _tier_cell_size(scene, selected, wizard_voxel, gravity, depsgraph)
+            tier_voxel = _tier_cell_size(scene, selected, gravity, depsgraph)
             if tier_voxel is not None:
                 wizard_voxel = tier_voxel
             bounds = compute_domain_bounds(

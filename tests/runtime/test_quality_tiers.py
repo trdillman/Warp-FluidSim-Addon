@@ -190,3 +190,24 @@ def test_rollback_restoring_the_domain_keeps_restored_values(scene, monkeypatch)
     monkeypatch.setattr(quality_tiers, "_restoring", lambda s: False)
     quality_tiers.on_domain_assigned(scene)
     assert scene.domain.pressure_iterations != 777
+
+
+def test_applying_a_liquid_keeps_hand_edits_and_only_moves_the_substep_cap(scene):
+    """Review finding on PR #109: Apply Liquid must not reset the tier."""
+    quality_tiers.apply_tier(scene)
+    scene.domain.resolution_divisions = 300  # hand edit
+    before = quality_tiers.recipe_for(scene)
+    scene.domain.viscosity_enabled = True  # e.g. Honey
+    assert quality_tiers.follow_liquid_substeps(scene, before) is True
+    assert scene.domain.max_substeps >= qc.SMALL_STEP_MAX_SUBSTEPS
+    assert scene.domain.resolution_divisions == 300
+    # Back to plain water: the raised cap returns to the tier's value.
+    before = quality_tiers.recipe_for(scene)
+    scene.domain.viscosity_enabled = False
+    assert quality_tiers.follow_liquid_substeps(scene, before) is True
+    assert scene.domain.max_substeps == qc.tier_settings("PREVIEW", LONG_TANK)["max_substeps"]
+    # A hand-set cap is kept when the liquid does not need more.
+    scene.domain.max_substeps = 9
+    before = quality_tiers.recipe_for(scene)
+    assert quality_tiers.follow_liquid_substeps(scene, before) is False
+    assert scene.domain.max_substeps == 9

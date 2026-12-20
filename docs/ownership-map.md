@@ -138,7 +138,7 @@ A mirror re-runs its source panel's draw unchanged, so every control writes the 
 | `time_scale` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `cfl` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `min_substeps` | LIVE | domain | domain | - | - | domain | 0 | OK |
-| `max_substeps` | LIVE | domain | domain | - | - | domain | 0 | OK |
+| `max_substeps` | LIVE | domain | domain | domain | - | domain | 0 | OK |
 | `gravity` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `use_scene_gravity` | LIVE | domain | domain | - | domain | domain | 0 | OK |
 | `resolution_divisions` | REINITIALIZE | domain | domain | domain | - | domain | 1 | OK |
@@ -299,7 +299,7 @@ These have a declared scope, but nothing in the shipped add-on observes them -- 
 | `view_surface_overridden` | UNOBSERVED | (never written either) |
 | `view_particles_overridden` | UNOBSERVED | (never written either) |
 | `cache_format` | UNOBSERVED | (never written either) |
-| `cache_enabled` | INTERNAL | `fluidSim_warp_blender51/blender/setup_wizard.py:921` |
+| `cache_enabled` | INTERNAL | `fluidSim_warp_blender51/blender/setup_wizard.py:926` |
 | `stat_liquid_voxels` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:553`, `fluidSim_warp_blender51/blender/scene_bridge.py:514` |
 | `stat_surface_tension_active_voxels` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:561`, `fluidSim_warp_blender51/blender/scene_bridge.py:543` |
 | `stat_surface_tension_max_curvature` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:562`, `fluidSim_warp_blender51/blender/scene_bridge.py:545` |
