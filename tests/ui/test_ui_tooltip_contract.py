@@ -32,6 +32,10 @@ PROPERTY_FACTORIES = {
     "StringProperty",
 }
 
+# Tyler's rule (Dec 2026): tooltips are short and plain.  One line, no more
+# than this many characters, so Blender shows them without wrapping.
+MAX_TOOLTIP_CHARS = 90
+
 # These words describe an outcome, selection, direction, or trade-off.  The
 # contract does not snapshot exact copy, punctuation, or sentence length.
 EFFECT_TERMS = {
@@ -95,7 +99,7 @@ SEMANTIC_CONTRACTS = {
     "surface_splat_radius": (
         {"higher", "increase"},
         {"lower", "decrease"},
-        {"voxel", "neighborhood"},
+        {"cell", "voxel", "neighborhood"},
         {"gpu", "cost", "work"},
     ),
     "surface_leaf_capacity_scale": (
@@ -114,8 +118,8 @@ SEMANTIC_CONTRACTS = {
 
 REQUIRED_DIRECTIONAL_PHRASES = {
     "limit_percent": (
-        "higher values damp excess speed more strongly",
-        "lower values retain more",
+        "higher damps more",
+        "lower keeps more",
     ),
 }
 
@@ -157,6 +161,10 @@ def _assert_actionable(owner: str, field: str, call: ast.Call, line: int):
     description = _literal_keyword(call, "description")
     assert isinstance(description, str) and description.strip(), (
         f"{owner}.{field} at line {line} needs a non-empty description= tooltip"
+    )
+    assert len(description) <= MAX_TOOLTIP_CHARS and "\n" not in description, (
+        f"{owner}.{field} at line {line} tooltip must be one line of at most "
+        f"{MAX_TOOLTIP_CHARS} characters; got {len(description)}: {description!r}"
     )
     normalized = description.lower().replace("-", " ")
     assert any(term in normalized for term in EFFECT_TERMS), (
@@ -327,3 +335,16 @@ def test_liquid_deck_fields_have_actionable_tooltips():
             _assert_actionable(owner, field, call, line)
             found.add(field)
     assert found == deck_fields
+
+
+def test_every_add_on_property_tooltip_is_short_and_plain():
+    """Every RNA tooltip the add-on declares follows the short-tooltip rule."""
+    too_long = []
+    for path in (PROPERTIES, PREFERENCES, *OPERATOR_MODULES):
+        for owner, field, call, line in _property_declarations(path):
+            description = _literal_keyword(call, "description")
+            if not isinstance(description, str):
+                continue
+            if len(description) > MAX_TOOLTIP_CHARS or "\n" in description:
+                too_long.append(f"{path.name}:{line} {owner}.{field} ({len(description)})")
+    assert not too_long, "Tooltips over the short-tooltip limit: " + ", ".join(too_long)

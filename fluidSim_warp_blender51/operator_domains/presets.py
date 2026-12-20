@@ -65,6 +65,13 @@ class FLUIDSIM_OT_apply_product_preset(bpy.types.Operator):
         except Exception as exc:  # noqa: BLE001
             self.report({"ERROR"}, f"Preset could not be applied: {exc}")
             return {"CANCELLED"}
+        # A liquid can switch viscosity or surface tension on, which needs a
+        # higher substep cap; re-applying the scene's tier sizes it. Custom and
+        # scenes saved before 4.2 keep their own values.
+        from ..blender import quality_tiers
+
+        if quality_tiers.is_explicit(context.scene):
+            quality_tiers.apply_tier(context.scene)
         message = result.message
         # A preset marked requires_reset only takes effect after the solver
         # picks up the new values. Route through the Pending Settings state
@@ -97,6 +104,36 @@ class FLUIDSIM_OT_apply_product_preset(bpy.types.Operator):
                     return {"CANCELLED"}
         context.scene.fluidsim.status = message
         self.report({"INFO"}, message)
+        return {"FINISHED"}
+
+
+class FLUIDSIM_OT_apply_quality_tier(bpy.types.Operator):
+    """Set resolution and solver effort back to the Quality tier, sized to this domain"""
+
+    bl_idname = "fluidsim.apply_quality_tier"
+    bl_label = "Reset to Quality Tier"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        from ..blender.scene_access import active_domain_settings
+
+        scene = getattr(context, "scene", None)
+        fs = getattr(scene, "fluidsim", None)
+        if fs is None or fs.quality == "CUSTOM":
+            return False
+        if active_domain_settings(scene) is None:
+            cls.poll_message_set("Set up a liquid domain first")
+            return False
+        return _runtime._bake_poll(cls, context)
+
+    def execute(self, context):
+        from ..blender import quality_tiers
+
+        changed = quality_tiers.apply_tier(context.scene)
+        tier = context.scene.fluidsim.quality.title()
+        self.report({"INFO"}, f"{tier}: {len(changed)} setting(s) reset" if changed
+                    else f"Already matches {tier}")
         return {"FINISHED"}
 
 
@@ -150,8 +187,8 @@ class FLUIDSIM_OT_save_product_preset(bpy.types.Operator):
         description="Lowercase stable identifier using letters, numbers, and underscores",
     )
     preset_name: StringProperty(name="Name", default="My Water")
-    description: StringProperty(name="Description", default="Custom FluidSim settings")
-    expected_scale: StringProperty(name="Expected Scale", default="1 Blender unit = 1 metre")
+    description: StringProperty(name="Description", default="My own liquid")
+    expected_scale: StringProperty(name="Expected Scale", default="Any scale; resolution comes from Quality")
     performance_cost: EnumProperty(
         name="Performance Cost",
         items=(("Low", "Low", ""), ("Medium", "Medium", ""),

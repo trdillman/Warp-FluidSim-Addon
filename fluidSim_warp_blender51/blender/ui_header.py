@@ -84,8 +84,7 @@ class FLUIDSIM_OT_open_workspace(bpy.types.Operator):
     bl_idname = "fluidsim.open_workspace"
     bl_label = "Open FluidSim Workspace"
     bl_description = (
-        "Switch to the FluidSim workspace: a 3D Viewport with the sidebar open and a "
-        "timeline. Created from the current layout the first time"
+        "Switch to the FluidSim workspace: 3D view with sidebar and timeline"
     )
 
     @classmethod

@@ -27,7 +27,7 @@ class FLUIDSIM_OT_export_frame(_FLUIDSIM_OT_session_base, bpy.types.Operator):
 
     filepath: StringProperty(
         subtype="FILE_PATH", default="//fluidsim_frame",
-        description="Set the output path prefix for the current surface and particle export; changing it writes the exported frame to a different location")
+        description="Where to write this frame's surface and particles")
 
     def invoke(self, context, event):
         context.window_manager.fileselect_add(self)

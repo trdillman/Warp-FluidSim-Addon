@@ -243,14 +243,16 @@ def test_apply_preset_routes_fields_through_field_target():
 def test_capture_scene_preset_routes_fields_through_field_source():
     """Save-as-preset must read each field from its actual owner, not just the
     domain settings passed as ``source`` — otherwise a scene-owned field like
-    ``cache_compress`` is captured from the stale/default domain copy."""
+    ``whitewater_output_mode`` is captured from the stale/default domain copy."""
     valid = {key: _spec_valid_value(spec) for key, spec in library.SETTING_SPECS.items()}
-    scene_fs = SimpleNamespace(**{**valid, "voxel_size": 0.05, "cache_compress": True})
-    domain_fs = SimpleNamespace(**{**valid, "voxel_size": 0.08, "cache_compress": False})
+    scene_fs = SimpleNamespace(
+        **{**valid, "flip_ratio": 0.97, "whitewater_output_mode": "SEPARATE"})
+    domain_fs = SimpleNamespace(
+        **{**valid, "flip_ratio": 0.9, "whitewater_output_mode": "COMBINED"})
     scene = SimpleNamespace(fluidsim=scene_fs)
 
     def field_source(key):
-        return scene_fs if key == "cache_compress" else domain_fs
+        return scene_fs if key == "whitewater_output_mode" else domain_fs
 
     preset = library.capture_scene_preset(
         scene,
@@ -263,8 +265,8 @@ def test_capture_scene_preset_routes_fields_through_field_source():
         field_source=field_source,
     )
 
-    assert preset.settings["voxel_size"] == 0.08
-    assert preset.settings["cache_compress"] is True
+    assert preset.settings["flip_ratio"] == 0.9
+    assert preset.settings["whitewater_output_mode"] == "SEPARATE"
 
 
 def _spec_valid_value(spec):
@@ -282,8 +284,8 @@ def _spec_valid_value(spec):
 def test_capture_scene_preset_snapshots_explicit_source():
     """Save-as-preset must snapshot the live domain settings, not the ghost."""
     valid = {key: _spec_valid_value(spec) for key, spec in library.SETTING_SPECS.items()}
-    stale = SimpleNamespace(**{**valid, "voxel_size": 0.05, "flip_ratio": 0.97})
-    domain = SimpleNamespace(**{**valid, "voxel_size": 0.08, "flip_ratio": 0.9})
+    stale = SimpleNamespace(**{**valid, "cfl": 1.0, "flip_ratio": 0.97})
+    domain = SimpleNamespace(**{**valid, "cfl": 2.5, "flip_ratio": 0.9})
     scene = SimpleNamespace(fluidsim=stale)
 
     preset = library.capture_scene_preset(
@@ -296,17 +298,28 @@ def test_capture_scene_preset_snapshots_explicit_source():
         source=domain,
     )
 
-    assert preset.settings["voxel_size"] == 0.08
+    assert preset.settings["cfl"] == 2.5
     assert preset.settings["flip_ratio"] == 0.9
 
 
+def test_captured_liquid_leaves_resolution_and_bake_settings_to_quality():
+    """A saved liquid is how it behaves, not how fine it is: Quality owns that."""
+    valid = {key: _spec_valid_value(spec) for key, spec in library.SETTING_SPECS.items()}
+    valid.update(resolution_divisions=300, voxel_size=4.0 / 300)
+    domain = SimpleNamespace(**valid)
+    preset = library.capture_scene_preset(
+        SimpleNamespace(fluidsim=domain),
+        identifier="no_tier", name="No Tier", description="Behaviour only",
+        expected_scale="Any scale", performance_cost="Low", source=domain,
+    )
+    assert library.LIQUID_EXCLUDED_SETTINGS.isdisjoint(preset.settings)
+    assert "flip_ratio" in preset.settings
+
+
 @pytest.mark.parametrize("overrides", [
-    # 4 m domain at 1100 divisions: voxel 0.0036 and divisions above 1024.
-    {"resolution_divisions": 1100, "voxel_size": 4.0 / 1100},
-    # 0.3 m domain at 64 divisions: voxel 0.0047.
-    {"resolution_divisions": 64, "voxel_size": 0.3 / 64},
     # The splat radius property stores up to 16.
     {"surface_splat_radius": 12},
+    {"cfl": 4.0},
 ])
 def test_save_preset_accepts_values_the_ui_can_store(tmp_path: Path, overrides):
     """B56: Save Preset must not reject settings the properties can hold."""

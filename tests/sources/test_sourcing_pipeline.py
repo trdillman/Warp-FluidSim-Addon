@@ -196,15 +196,13 @@ def test_cone_and_pyramid_degenerate_dimensions_are_finite_and_nonnegative(
 
 def test_cone_and_pyramid_exact_distance_is_explicit_in_product_copy():
     kernel_text = open(source_kernels.__file__, encoding="utf-8").read()
-    properties_text = open(
-        "fluidSim_warp_blender51/properties.py", encoding="utf-8"
-    ).read()
     guide_text = open(
         "fluidSim_warp_blender51/docs/user_guide.md", encoding="utf-8"
     ).read()
 
     assert "Exact Euclidean signed distance" in kernel_text
-    assert "exact local Euclidean distance" in properties_text
+    # The shape tooltip stays short and plain (no maths terms); the user guide
+    # carries the exact-distance promise.
     assert "exact Euclidean boundary distance" in guide_text
 
 

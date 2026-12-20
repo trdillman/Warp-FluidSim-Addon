@@ -630,7 +630,7 @@ class FLUIDSIM_OT_export_alembic(_CacheRangeExport, bpy.types.Operator):
 
 
 class FLUIDSIM_OT_export_usd(_CacheRangeExport, bpy.types.Operator):
-    """Export the baked liquid surface, particles and whitewater as animated USD, with their attributes"""
+    """Export the baked liquid, particles and whitewater as animated USD"""
 
     bl_idname = "fluidsim.export_usd"
     bl_label = "Export Liquid as USD"

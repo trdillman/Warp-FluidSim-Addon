@@ -102,8 +102,7 @@ class FLUIDSIM_OT_install_warp(bpy.types.Operator):
     bl_idname = "fluidsim.install_warp"
     bl_label = "Install Warp"
     bl_description = (
-        "Download and install the version-locked NVIDIA Warp runtime. "
-        "Requires an internet connection"
+        "Download and install the required NVIDIA Warp. Needs internet"
     )
     bl_options = {"INTERNAL"}
 
@@ -142,9 +141,7 @@ class FLUIDSIM_OT_install_warp_from_file(bpy.types.Operator):
     bl_idname = "fluidsim.install_warp_from_file"
     bl_label = "Install Warp from File"
     bl_description = (
-        "Install the version-locked NVIDIA Warp wheel from a .whl file you downloaded "
-        "yourself. FluidSim checks the file's size and SHA-256 before installing. "
-        "No internet connection needed"
+        "Install NVIDIA Warp from a .whl file you downloaded. The file is checked first"
     )
     bl_options = {"INTERNAL"}
 
@@ -218,43 +215,28 @@ class FLUIDSIM_AP_preferences(bpy.types.AddonPreferences):
     verbose: BoolProperty(
         name="Verbose Kernel Loading",
         default=False,
-        description=(
-            "Enable detailed Warp module-load timings in the console for diagnosis; "
-            "disable for quieter startup output"
-        ),
+        description="Print Warp load timings to the console. Off keeps startup quiet",
     )
     enable_effect_authoring: BoolProperty(
         name="Enable custom effect authoring (developer)",
         default=False,
-        description=(
-            "Show the developer Warp-code authoring workspace and per-session edit "
-            "trust for Custom Effects. Enable this only to author kernels; artists "
-            "use the effect stack, which stays available whether this is on or off"
-        ),
+        description="Show the code workspace for writing custom effects. Not needed to use effects",
     )
     deck_mode: EnumProperty(
         name="Liquid Deck",
         items=(
-            ("AUTO", "Auto",
-             "Show the Liquid Deck in new files and files saved by FluidSim 4.0 or later; "
-             "files saved by 3.x open without it"),
+            ("AUTO", "Auto", "Show it in new files and 4.0+ files. Older files open without it"),
             ("ON", "On", "Show the Liquid Deck wherever the scene's Liquid Deck toggle is on"),
             ("OFF", "Off", "Never show the Liquid Deck; the panels work as before"),
         ),
         default="ON",
-        description=(
-            "Choose when the in-viewport Liquid Deck (bar, palette, wheel and handles) "
-            "appears; Off hides it everywhere without changing any simulation setting"
-        ),
+        description="Choose when the Liquid Deck shows in the 3D view. Off hides it everywhere",
     )
     developer_warp_path: StringProperty(
         name="External Warp Module Directory",
         subtype="DIR_PATH",
         default="",
-        description=(
-            "Trusted local-development override used only when the process sets "
-            "FLUIDSIM_ALLOW_EXTERNAL_WARP=1"
-        ),
+        description="Developer only. Used when FLUIDSIM_ALLOW_EXTERNAL_WARP=1 is set",
     )
 
     def draw(self, context):

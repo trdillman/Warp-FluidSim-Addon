@@ -166,7 +166,7 @@ class FLUIDSIM_OT_tag_object(bpy.types.Operator):
             ("NONE", "Clear", "Remove the FluidSim role"),
         ],
         default="SOURCE",
-        description="Choose the FluidSim role assigned to every selected object; changing it changes whether the objects emit, collide, remove, force, source fields, or remain untagged",
+        description="Choose the role to give every selected object",
     )
 
     @classmethod
@@ -254,7 +254,7 @@ class FLUIDSIM_OT_clear_object_role(_FLUIDSIM_OT_role_tag_base, bpy.types.Operat
 
 
 class FLUIDSIM_OT_inject_particles(bpy.types.Operator):
-    """Append mesh vertices, point-cloud points, or the first particle system once; this compatibility utility is not a volume fill"""
+    """Add this object's points as liquid once (older workflow)"""
 
     bl_idname = "fluidsim.inject_particles"
     bl_label = "Inject Active Object Points Once"

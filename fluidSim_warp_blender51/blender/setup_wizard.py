@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from . import quality_tiers
 from .scene_access import active_domain_object
 
 OWNER_TAG = "fluidsim_owned"
@@ -350,6 +351,23 @@ def _wizard_cell_size(domain_fs, preset) -> float:
         if math.isfinite(value) and value > 0.0:
             return value
     return float(domain_fs.voxel_size)
+
+
+def _tier_cell_size(scene, selected, provisional, gravity, depsgraph) -> float | None:
+    """Cell size the scene's Quality tier gives a domain around ``selected``.
+
+    The bounds are padded by a few cells, so they are measured once with the
+    provisional size and the tier's size is taken from that box. None for
+    Custom, where the wizard keeps the preset's or the domain's own size.
+    """
+    from ..sim.quality_contract import TIER_RECIPES, tier_divisions
+
+    tier = str(getattr(scene.fluidsim, "quality", "CUSTOM")).upper()
+    if tier not in TIER_RECIPES:
+        return None
+    lo, hi = compute_domain_bounds(selected, provisional, gravity=gravity, depsgraph=depsgraph)
+    size = tuple(max(float(b) - float(a), 1.0e-6) for a, b in zip(lo, hi))
+    return max(size) / tier_divisions(tier, size)
 
 
 def _fit_domain_keeping_voxel(context, scene, domain, domain_fs, bounds, voxel_size) -> None:
@@ -716,7 +734,7 @@ def _setup_selected_transaction(context, mode: str, preset_id: str = "") -> Setu
 
     journal = _SetupRollbackJournal()
     created_ids = _CreatedSetupIDs(journal)
-    _record_property_keys(journal, scene, (SCENE_SETUP_ID,))
+    _record_property_keys(journal, scene, (SCENE_SETUP_ID, quality_tiers.QUALITY_MODEL_KEY))
     scene_fields = [
         "output_collection_name", "domain_object", "live", "cache_enabled",
         "bake_start", "bake_end", "setup_mode", "active_preset_id",
@@ -793,11 +811,18 @@ def _setup_selected_transaction(context, mode: str, preset_id: str = "") -> Setu
                 created.append(domain.name)
                 _track_object_ids(created_ids, bpy, domain)
             else:
-                preset_fields = (
+                preset_fields = tuple(
                     key for key in preset.settings
                     if key not in library.SCENE_OWNED_SETTINGS
                 ) if preset is not None else ()
-                _record_domain_state(journal, domain, preset_fields, mode)
+                # The Quality tier rewrites its own settings after the fit, so a
+                # failed setup must put those back too.
+                from ..sim.quality_contract import TIER_OWNED_SETTINGS
+
+                tier_fields = tuple(sorted(
+                    name for name in TIER_OWNED_SETTINGS
+                    if name not in preset_fields and hasattr(domain.fluidsim_domain, name)))
+                _record_domain_state(journal, domain, preset_fields + tier_fields, mode)
         applied = (
             library.apply_preset(scene, preset, target=domain.fluidsim_domain)
             if apply_preset else None
@@ -831,15 +856,23 @@ def _setup_selected_transaction(context, mode: str, preset_id: str = "") -> Setu
                 if bool(domain_fs.use_scene_gravity)
                 else tuple(domain_fs.gravity)
             )
+            depsgraph = context.evaluated_depsgraph_get()
             wizard_voxel = _wizard_cell_size(domain_fs, preset)
+            tier_voxel = _tier_cell_size(scene, selected, wizard_voxel, gravity, depsgraph)
+            if tier_voxel is not None:
+                wizard_voxel = tier_voxel
             bounds = compute_domain_bounds(
                 selected,
                 wizard_voxel,
                 gravity=gravity,
-                depsgraph=context.evaluated_depsgraph_get(),
+                depsgraph=depsgraph,
             )
             _fit_domain_keeping_voxel(
                 context, scene, domain, domain_fs, bounds, wizard_voxel)
+            # The scene's Quality tier sizes resolution, substeps and the
+            # particle reserve for the fitted domain (Custom keeps them).
+            if str(getattr(scene.fluidsim, "quality", "CUSTOM")) != "CUSTOM":
+                quality_tiers.apply_tier(scene)
             if mode == "QUICK_CONTAINER":
                 minimum, maximum = bounds
                 # The wizard seeds the same height fields the Height panel edits, so

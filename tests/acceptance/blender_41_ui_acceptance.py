@@ -93,43 +93,43 @@ def run():
               [(o.as_pointer(), n) for o, n in bound] ==
               [(r[1].as_pointer(), r[2]) for r in mirrored.records if r[0] == "prop"])
         select(other)
-    authored = {"min_substeps": 1, "max_substeps": 4, "pressure_iterations": 40,
-                "particles_per_voxel": 8, "voxel_size": 0.04}
-    for name, value in authored.items():
-        setattr(settings, name, value)
-    for tier, factor in (("DRAFT", 0.5), ("FINAL", 2.0), ("PREVIEW", 1.0), ("CUSTOM", 1.0)):
+    # 4.2 Quality tiers write real, domain-sized values: what the panel shows is
+    # what the solver runs, so there is no hidden multiplier or "effective" note.
+    from fluidSim_warp_blender51.blender import quality_tiers
+    for tier in ("DRAFT", "PREVIEW", "FINAL", "ULTRA"):
         scene.fluidsim.quality = tier
+        recipe = quality_tiers.recipe_for(scene)
         solver = build_settings(scene)
-        for name in authored:
-            before = getattr(settings, name)
-            note = ui_common.quality_effective_note(settings, name)
-            effective = getattr(solver, name)
-            check(f"{tier} {name} note matches projection",
-                  (not note) if effective == before else
-                  (f"{effective:.4g} m" if name == "voxel_size" else f"{effective:g}") + f" ({tier.title()})" in note, note)
+        check(f"{tier} stamps the scene", quality_tiers.is_explicit(scene))
+        check(f"{tier} writes its resolution",
+              settings.resolution_divisions == recipe["resolution_divisions"],
+              f"{settings.resolution_divisions} != {recipe['resolution_divisions']}")
+        for name in ("voxel_size", "min_substeps", "max_substeps", "pressure_iterations"):
+            authored = getattr(settings, name)
+            check(f"{tier} {name} runs as shown",
+                  abs(float(getattr(solver, name)) - float(authored)) <= 1e-6 * max(1.0, abs(authored)),
+                  f"solver={getattr(solver, name)} panel={authored}")
+            check(f"{tier} {name} has no hidden note",
+                  not ui_common.quality_effective_note(settings, name))
             layout = RecordingLayout()
             ui_common.draw_property(layout, settings, name)
             check(f"{tier} {name} editable binding",
                   any(r[0] == "prop" and r[1] == settings and r[2] == name for r in layout.records))
-            check(f"{tier} {name} authored preserved", getattr(settings, name) == before)
+        check(f"{tier} starts unedited", quality_tiers.edited_settings(scene) == ())
         RESULT.setdefault("quality", {})[tier] = {
-            n: {"authored": getattr(settings, n), "solver": getattr(solver, n),
-                "note": ui_common.quality_effective_note(settings, n)} for n in authored}
-    # Edge cases compare the label to the same unpadded grid contract the solver uses.
-    from fluidSim_warp_blender51.blender.solver_settings import domain_bounds
-    from fluidSim_warp_blender51.sim.quality_contract import (
-        AuthoredQualitySettings,
-        resolve_quality,
-    )
-    for divisions, tier in ((8, "DRAFT"), (17, "DRAFT"), (64, "FINAL")):
-        settings.resolution_divisions = divisions
-        scene.fluidsim.quality = tier
-        solver = build_settings(scene)
-        resolved = resolve_quality(AuthoredQualitySettings(voxel_size=solver.voxel_size), domain_bounds(scene))
-        actual = max(resolved.unpadded_voxel_dimensions)
-        note = ui_common.quality_effective_note(settings, "resolution_divisions")
-        check(f"{divisions} {tier} resolution label", str(actual) + f" ({tier.title()})" in note
-              if actual != divisions else not note, f"note={note!r}; unpadded={actual}")
+            "divisions": settings.resolution_divisions,
+            "voxel_size": settings.voxel_size,
+            "summary": quality_tiers.tier_summary(scene)}
+    # A hand edit is flagged, and Reset puts the tier back.
+    settings.pressure_iterations = 37
+    check("hand edit is flagged",
+          "pressure_iterations" in quality_tiers.edited_settings(scene))
+    check("reset to tier", bpy.ops.fluidsim.apply_quality_tier() == {"FINISHED"})
+    check("reset clears the flag", quality_tiers.edited_settings(scene) == ())
+    # Custom keeps whatever the artist set.
+    scene.fluidsim.quality = "CUSTOM"
+    settings.resolution_divisions = 77
+    check("Custom keeps hand values", settings.resolution_divisions == 77)
     saved_domain = scene.fluidsim.domain_object
     scene.fluidsim.domain_object = None
     check("no domain has no settings owner", ui_scene._domain_owner(bpy.context) is None)

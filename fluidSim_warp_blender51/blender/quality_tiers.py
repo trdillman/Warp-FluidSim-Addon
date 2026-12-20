@@ -1,0 +1,138 @@
+"""Scene-aware Quality tiers: the one owner of writing a tier into a domain.
+
+Choosing Draft, Preview, Final or Ultra writes the tier's recipe
+(:func:`sim.quality_contract.tier_settings`) into the active domain's authored
+settings, sized for that domain. Custom writes nothing and keeps hand-set values.
+
+Files saved before 4.2 used Quality as a hidden multiplier applied when the
+solver read the settings. Those files open unchanged: a scene keeps the old
+multiplier until a tier is chosen in 4.2, which writes real values and stamps
+the scene (``QUALITY_MODEL_KEY``) so the multiplier is gone for good.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+QUALITY_MODEL_KEY = "fluidsim_quality_model"
+EXPLICIT_QUALITY_MODEL = 2
+
+_APPLYING = False
+
+
+def is_explicit(scene) -> bool:
+    """True once a 4.2 tier has been chosen on ``scene`` (no hidden multiplier)."""
+    try:
+        return int(scene.get(QUALITY_MODEL_KEY, 0)) >= EXPLICIT_QUALITY_MODEL
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
+def stamp_explicit(scene) -> None:
+    try:
+        scene[QUALITY_MODEL_KEY] = EXPLICIT_QUALITY_MODEL
+    except (TypeError, AttributeError):  # read-only or stand-in scene
+        pass
+
+
+def _domain_size(scene) -> tuple[float, float, float]:
+    from .solver_settings import domain_bounds
+
+    lo, hi = domain_bounds(scene)
+    return tuple(max(float(b) - float(a), 1.0e-6) for a, b in zip(lo, hi))
+
+
+def recipe_for(scene, tier: str | None = None) -> dict[str, Any] | None:
+    """The settings ``tier`` (default: the scene's) would write, or None for Custom."""
+    from ..sim.quality_contract import TIER_RECIPES, tier_settings
+    from .scene_access import active_domain_settings
+
+    fs = getattr(scene, "fluidsim", None)
+    tier = str(tier or getattr(fs, "quality", "CUSTOM")).upper()
+    if tier not in TIER_RECIPES:
+        return None
+    domain = active_domain_settings(scene)
+    sampling = float(getattr(domain, "particles_per_voxel", 8) or 8)
+    small_steps = bool(getattr(domain, "viscosity_enabled", False)
+                       or getattr(domain, "surface_tension_enabled", False))
+    return tier_settings(tier, _domain_size(scene), particles_per_voxel=sampling,
+                         needs_small_steps=small_steps)
+
+
+def apply_tier(scene, tier: str | None = None) -> tuple[str, ...]:
+    """Write ``tier`` (default: the scene's) into the active domain; return changed names.
+
+    Custom, a missing domain, or a re-entrant call writes nothing. The scene is
+    stamped either way, so the legacy multiplier never stacks on a tier.
+    """
+    global _APPLYING
+    from .scene_access import active_domain_settings
+
+    if _APPLYING:
+        return ()
+    stamp_explicit(scene)
+    recipe = recipe_for(scene, tier)
+    domain = active_domain_settings(scene)
+    if recipe is None or domain is None:
+        return ()
+    changed = []
+    _APPLYING = True
+    try:
+        for name, value in recipe.items():
+            if not hasattr(domain, name):
+                continue
+            if getattr(domain, name) != value:
+                setattr(domain, name, value)
+                changed.append(name)
+    finally:
+        _APPLYING = False
+    return tuple(changed)
+
+
+def edited_settings(scene) -> tuple[str, ...]:
+    """Tier settings the artist has changed by hand since the tier was applied.
+
+    Empty for Custom, legacy (multiplier) scenes and scenes without a domain.
+    """
+    from .scene_access import active_domain_settings
+
+    if not is_explicit(scene):
+        return ()
+    domain = active_domain_settings(scene)
+    if domain is None:
+        return ()
+    try:
+        recipe = recipe_for(scene)
+    except (ValueError, KeyError):
+        return ()
+    if recipe is None:
+        return ()
+    edited = []
+    for name, value in recipe.items():
+        current = getattr(domain, name, value)
+        if isinstance(value, float):
+            if abs(float(current) - value) > 1e-4 * max(1.0, abs(value)):
+                edited.append(name)
+        elif current != value:
+            edited.append(name)
+    return tuple(edited)
+
+
+def tier_summary(scene) -> str:
+    """One short sidebar line for the scene's tier, or '' when there is nothing to say."""
+    from ..sim.quality_contract import TIER_RECIPES, tier_summary as summary
+    from .scene_access import active_domain_settings
+
+    fs = getattr(scene, "fluidsim", None)
+    tier = str(getattr(fs, "quality", "CUSTOM")).upper()
+    if tier not in TIER_RECIPES or active_domain_settings(scene) is None:
+        return ""
+    try:
+        return summary(tier, _domain_size(scene))
+    except ValueError:
+        return ""
+
+
+def on_quality_changed(scene) -> None:
+    """``quality`` update callback body: write the chosen tier into the domain."""
+    apply_tier(scene)

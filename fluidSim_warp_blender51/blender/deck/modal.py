@@ -82,8 +82,7 @@ class FLUIDSIM_OT_deck_modal(bpy.types.Operator):
     bl_idname = "fluidsim.deck_modal"
     bl_label = "FluidSim Liquid Deck Events"
     bl_description = (
-        "Let the Liquid Deck bar take clicks on its buttons. Started automatically; "
-        "every other event reaches Blender unchanged")
+        "Lets the Liquid Deck bar take clicks. Starts on its own")
     bl_options = {"INTERNAL"}
 
     def invoke(self, context, event):

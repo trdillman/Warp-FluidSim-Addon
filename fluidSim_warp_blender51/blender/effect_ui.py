@@ -761,8 +761,7 @@ class FLUIDSIM_OT_effect_rename_installed(bpy.types.Operator):
     bl_idname = "fluidsim.effect_rename_installed"
     bl_label = "Rename Package"
     bl_description = (
-        "Give the installed package a new effect identity and display name; "
-        "the embedded scene instance remains unchanged"
+        "Rename the installed effect package. Scenes using it keep working"
     )
 
     new_effect_id: StringProperty(name="Effect ID")

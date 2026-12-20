@@ -1,0 +1,147 @@
+"""Scene-aware Quality tiers: sized to the domain, written as real values.
+
+Tyler (Dec 2026): presets were "not scene-aware adaptive, and inconsistent
+across demos and domain sizes". A tier is now a recipe sized to the domain's
+shape, written into the domain's real settings, so every demo at the same tier
+gets the same look for its size and the panel shows what will actually run.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from fluidSim_warp_blender51.blender import quality_tiers
+from fluidSim_warp_blender51.sim import quality_contract as qc
+
+ROOT = Path(__file__).resolve().parents[2]
+PRESETS = ROOT / "fluidSim_warp_blender51" / "resources" / "presets"
+
+CUBE = (1.0, 1.0, 1.0)
+LONG_TANK = (4.0, 1.0, 1.0)
+
+
+def test_tiers_get_finer_in_order_for_any_domain():
+    for size in (CUBE, LONG_TANK, (0.1, 0.1, 0.3), (20.0, 8.0, 2.0)):
+        divisions = [qc.tier_divisions(tier, size) for tier in qc.QUALITY_TIERS]
+        assert divisions == sorted(divisions) and len(set(divisions)) == 4, size
+
+
+def test_divisions_ignore_scale_and_follow_shape():
+    """The same shape at any size gets the same cell count: that is consistency."""
+    for tier in qc.QUALITY_TIERS:
+        small = qc.tier_divisions(tier, (0.4, 0.1, 0.1))
+        big = qc.tier_divisions(tier, (40.0, 10.0, 10.0))
+        assert small == big
+    # A long, thin domain gets more cells along its long side, never past the cap.
+    assert qc.tier_divisions("PREVIEW", LONG_TANK) > qc.tier_divisions("PREVIEW", CUBE)
+    assert qc.shape_boost((100.0, 0.01, 0.01)) == qc.MAX_SHAPE_BOOST
+    assert qc.shape_boost(CUBE) == 1.0
+    assert all(qc.tier_divisions(t, (100.0, 0.01, 0.01)) <= qc.MAX_TIER_DIVISIONS
+               for t in qc.QUALITY_TIERS)
+
+
+def test_tier_settings_cover_every_tier_owned_field_and_nothing_else():
+    for tier in qc.QUALITY_TIERS:
+        settings = qc.tier_settings(tier, LONG_TANK)
+        assert set(settings) <= qc.TIER_OWNED_SETTINGS
+        assert settings["auto_grow_particles"] is True
+        assert settings["min_substeps"] <= settings["max_substeps"]
+        assert qc.MIN_PARTICLE_RESERVE <= settings["max_particles"] <= qc.MAX_PARTICLE_RESERVE
+    with pytest.raises(KeyError):
+        qc.tier_settings("CUSTOM", CUBE)
+
+
+def test_thick_or_sticky_liquids_get_room_for_small_steps():
+    plain = qc.tier_settings("DRAFT", CUBE)
+    small = qc.tier_settings("DRAFT", CUBE, needs_small_steps=True)
+    assert small["max_substeps"] >= qc.SMALL_STEP_MAX_SUBSTEPS > plain["max_substeps"]
+
+
+def test_tier_summary_is_one_short_plain_line():
+    line = qc.tier_summary("PREVIEW", LONG_TANK)
+    assert f"{qc.tier_divisions('PREVIEW', LONG_TANK)} cells across" in line and "\n" not in line and len(line) <= 60
+
+
+class _Scene(dict):
+    """A scene stand-in: ID properties live in the dict, settings on attributes."""
+
+    def __init__(self, quality, domain):
+        super().__init__()
+        self.fluidsim = SimpleNamespace(quality=quality)
+        self.domain = domain
+
+
+@pytest.fixture
+def scene(monkeypatch):
+    from fluidSim_warp_blender51.blender import scene_access, solver_settings
+
+    domain = SimpleNamespace(
+        particles_per_voxel=8.0, viscosity_enabled=False, surface_tension_enabled=False,
+        **{name: None for name in qc.TIER_OWNED_SETTINGS},
+    )
+    scn = _Scene("PREVIEW", domain)
+    monkeypatch.setattr(scene_access, "active_domain_settings",
+                        lambda s: getattr(s, "domain", None))
+    monkeypatch.setattr(solver_settings, "domain_bounds",
+                        lambda s: ((0.0, 0.0, 0.0), LONG_TANK))
+    return scn
+
+
+def test_choosing_a_tier_writes_real_values_and_stamps_the_scene(scene):
+    assert not quality_tiers.is_explicit(scene)
+    changed = quality_tiers.apply_tier(scene)
+    assert quality_tiers.is_explicit(scene)
+    assert "resolution_divisions" in changed
+    assert scene.domain.resolution_divisions == qc.tier_divisions("PREVIEW", LONG_TANK)
+    assert quality_tiers.edited_settings(scene) == ()
+    # Applying again changes nothing.
+    assert quality_tiers.apply_tier(scene) == ()
+
+
+def test_hand_edits_are_reported_and_reset_restores_the_tier(scene):
+    quality_tiers.apply_tier(scene)
+    scene.domain.resolution_divisions = 300
+    scene.domain.pressure_iterations = 999
+    assert set(quality_tiers.edited_settings(scene)) == {
+        "resolution_divisions", "pressure_iterations"}
+    quality_tiers.apply_tier(scene)
+    assert quality_tiers.edited_settings(scene) == ()
+
+
+def test_custom_writes_nothing(scene):
+    scene.fluidsim.quality = "CUSTOM"
+    assert quality_tiers.apply_tier(scene) == ()
+    assert scene.domain.resolution_divisions is None
+    assert quality_tiers.edited_settings(scene) == ()
+    assert quality_tiers.tier_summary(scene) == ""
+
+
+def test_old_files_keep_the_multiplier_until_a_tier_is_chosen(scene):
+    from fluidSim_warp_blender51.blender.solver_settings import scene_quality_fidelity
+
+    scene.fluidsim.quality = "FINAL"
+    assert scene_quality_fidelity(scene) == 2.0  # pre-4.2 behaviour, unchanged
+    assert quality_tiers.edited_settings(scene) == ()  # no "edited" nag on old files
+    quality_tiers.apply_tier(scene)
+    assert scene_quality_fidelity(scene) == 1.0  # real values, no hidden multiplier
+
+
+def test_built_in_liquids_set_behaviour_only():
+    """A liquid says how it behaves; Quality says how fine. They never overlap."""
+    from fluidSim_warp_blender51.presets.library import LIQUID_EXCLUDED_SETTINGS
+
+    shared_base = {"sample_type", "flip_ratio", "cfl", "particle_radius_scale",
+                   "surface_enabled", "viscosity_enabled", "surface_tension_enabled",
+                   "whitewater_enabled"}
+    files = sorted(PRESETS.glob("*.json"))
+    assert len(files) == 8
+    for path in files:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        settings = payload["settings"]
+        assert LIQUID_EXCLUDED_SETTINGS.isdisjoint(settings), path.name
+        assert shared_base <= set(settings), (path.name, shared_base - set(settings))
+        assert len(payload["description"]) <= 90, path.name

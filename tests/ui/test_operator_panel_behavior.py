@@ -4277,7 +4277,9 @@ def test_basic_front_door_and_surrogates_are_present(monkeypatch):
     # at the top so every user meets the two-tier switch first.
     setup = _draw(
         ui_scene.FLUIDSIM_PT_scene_setup,
-        SimpleNamespace(ui_mode="BASIC", quality="PREVIEW", setup_mode=""),
+        SimpleNamespace(
+            ui_mode="BASIC", quality="PREVIEW", setup_mode="", product_preset="",
+        ),
     )
     assert "ui_mode" in setup.props and "quality" in setup.props
 

@@ -118,18 +118,47 @@ Other setup modes are **Quick Container**, **Quick Viscous Liquid**,
 selected closed mesh as a collider and enables a height fill. Add modes preserve
 the existing domain.
 
-### Product presets
+### Quality and Liquid
 
-| Preset | Purpose | Relative cost |
+Setup has two separate choices.
+
+**Quality** says how fine the simulation is. Each tier is sized to your domain,
+so the same tier gives the same look on a small tank or a big bay:
+
+| Tier | Use it for | Cells along the longest side |
 |---|---|---|
-| Preview Water | Coarse interactive blocking; whitewater off | Low |
-| Production Water | General final-quality liquid and cache-v3 defaults | Medium/high |
-| Splash + Whitewater | Energetic shots with larger whitewater budgets | High |
-| Honey | Implicit high-viscosity liquid | High |
-| Thick Liquid | Stylized medium/high viscosity | Medium/high |
-| Thin Liquid | Lower-viscosity detailed motion | Medium |
-| Water Surface Tension | Physical water-like capillarity (0.072 N/m) | High at fine resolution |
-| Stylized High Tension | Explicitly nonphysical tight droplets and beads | High |
+| Draft | Fast blocking, plays quickly | about 64 to 100 |
+| Preview | Working live in the viewport (default) | about 128 to 205 |
+| Final | Final look; bake it | about 256 to 410 |
+| Ultra | Hero shots; bake it, too slow to play live | about 384 to 615 |
+| Custom | Your own resolution and solver settings | your choice |
+
+A long or flat domain gets up to 1.6 times more cells along its long side, so
+its short sides are not starved. Picking a tier writes real values into the
+domain (Resolution, Particle Reserve, Substeps, Pressure Iterations, Trace,
+Surface Resolution and live surface rate), so what the panel shows is what
+runs. Viscosity and Surface Tension also raise Max Substeps to 12. Change any
+of those by hand and Setup says **Edited by hand** with a **Reset to {tier}**
+button. Custom never writes anything.
+
+Files saved before this change keep their old behaviour (a hidden multiplier
+on Draft and Final) until you pick a tier again.
+
+**Liquid** says how the liquid behaves. It never changes resolution:
+
+| Liquid | What it is | Cost |
+|---|---|---|
+| Water | Plain water, no foam | Low |
+| Calm Water | Smoother, calmer water | Low |
+| Splashy Water + Foam | Big splashes with foam, spray and bubbles | High |
+| Thin Liquid | Slightly thick, like oil | Medium |
+| Thick Liquid | Thick, like syrup | Medium |
+| Honey | Very thick and slow | High |
+| Small-Scale Water | Real water surface tension (0.072 N/m), for drops | High |
+| Blobby (Stylized) | Stronger than real (nonphysical) surface tension | High |
+
+Choose one and press **Apply**. Saving your own liquid keeps only behaviour
+settings, not resolution or bake settings.
 
 Built-ins are read-only JSON resources. **Save User Preset** captures only an
 explicit allow-list of solver properties and writes atomically to
@@ -217,9 +246,8 @@ the control show the effective **Cell size** and the padded **Grid** in cells:
 the solver pads each axis to whole 8 × 8 × 8 leaves, so the grid can be larger
 than the division count. If a very large count would need a cell smaller than
 the minimum cell size, a line says the resolution was capped. Changing it needs
-a Reinitialize. The Quality tier still scales the effective cell size
-(Draft coarser, Final finer) without changing the stored divisions. Files
-saved before 3.0 are converted on load; see `migrating_to_3_0.md`.
+a Reinitialize. Picking a Quality tier writes Resolution for you; see
+**Quality and Liquid**. Files saved before 3.0 are converted on load; see `migrating_to_3_0.md`.
 **Capacity & Safety** contains sparse-leaf and whitewater capacities, growth
 failure policy, current peak-memory estimate, and verified safe alternatives.
 
@@ -415,8 +443,8 @@ The **3D View → FluidSim** sidebar tab follows the order you work in. A pinned
 strip at the top shows activity, runtime readiness, Play / Pause /
 Restart and Apply Changes; below it four stages hold the settings:
 
-1. **Setup** — interface level, Quality, presets, Domain, Resolution Divisions,
-   sampling.
+1. **Setup** — Quality, Liquid, Domain, Resolution, Particles/Cell, and the
+   Basic / Advanced switch at the bottom.
 2. **Simulate** — flip ratio, viscosity, surface tension, scene gravity, and the
    live readout.
 3. **Look** — view mode, surface, whitewater, particle display and Materials.
@@ -427,10 +455,10 @@ Restart and Apply Changes; below it four stages hold the settings:
 Each control has one home, and every stage edits the same `Scene.fluidsim` /
 domain-object owners as Scene and Physics Properties.
 
-**Demo Gallery.** A collapsed **Demo Gallery** shelf above the stages lists the
-ten demos (Dam Break, Crown Splash, Paddle Stir, Chromatic Vortex, Density
-Ladder, Water Wheel, Viscosity Race, Deep Plunge, Zero-G Droplet and Nets
-Showcase). Hover a
+**Demo Gallery.** A collapsed **Demo Gallery** shelf above the stages shows the
+ten demos as a two-column grid of picture tiles (Dam Break, Crown Splash,
+Paddle Stir, Color Vortex, Density Ladder, Water Wheel, Viscosity Race, Deep
+Plunge, Zero-G Droplet and Nets Showcase), each with a short subtitle. Hover a
 button for what the demo shows; click it to append that demo as a new scene and
 switch to it. Your current scene stays in the file, untouched (switch back with
 the scene selector in the top bar), and any running preview on it is released

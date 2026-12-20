@@ -166,10 +166,21 @@ def test_quality_property_wires_the_rebuild_update_callback(monkeypatch):
         "quality's EnumProperty has no update= callback; UI edits to Quality "
         "will not trigger a REINITIALIZE rebuild"
     )
-    assert (
-        isinstance(update_kwargs["update"], ast.Name)
-        and update_kwargs["update"].id == "_request_rebuild"
-    )
+    callback = update_kwargs["update"]
+    assert isinstance(callback, ast.Name)
+    if callback.id != "_request_rebuild":
+        # A wrapper (e.g. writing the scene-aware tier first) must still end in
+        # a rebuild request.
+        module_tree = ast.parse(inspect.getsource(properties))
+        wrapper = next(
+            node for node in module_tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == callback.id
+        )
+        calls = {
+            node.func.id for node in ast.walk(wrapper)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        }
+        assert "_request_rebuild" in calls
 
 
 def test_species_toggle_rebuilds_storage_but_rate_updates_live(monkeypatch):

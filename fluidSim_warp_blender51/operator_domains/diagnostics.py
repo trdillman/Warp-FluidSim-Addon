@@ -50,7 +50,7 @@ class FLUIDSIM_OT_run_benchmark(_FLUIDSIM_OT_session_base, bpy.types.Operator):
 
     save_baseline: BoolProperty(
         name="Save As Baseline", default=False,
-        description="Enable to store this benchmark run as the comparison baseline; disable to compare without replacing the existing baseline")
+        description="Store this run as the baseline. Off compares without replacing it")
 
     def execute(self, context):
         scene = context.scene
