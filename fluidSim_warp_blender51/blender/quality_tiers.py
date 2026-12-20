@@ -16,6 +16,10 @@ from typing import Any
 
 QUALITY_MODEL_KEY = "fluidsim_quality_model"
 EXPLICIT_QUALITY_MODEL = 2
+# On the domain object: the tier and the exact values it last wrote there, so
+# hand edits are judged against what was applied (not a recipe recomputed from
+# values a liquid changed since) and re-selecting a domain keeps its edits.
+TIER_BASELINE_KEY = "fluidsim_tier_baseline"
 
 _APPLYING = False
 
@@ -82,6 +86,43 @@ def recipe_for(scene, tier: str | None = None) -> dict[str, Any] | None:
                          needs_small_steps=small_steps)
 
 
+def _baseline_owner(scene):
+    from .scene_access import active_domain_object
+
+    return active_domain_object(scene)
+
+
+def applied_baseline(scene) -> dict[str, Any] | None:
+    """``{"tier": ..., "settings": {...}}`` last written to the active domain."""
+    import json
+
+    owner = _baseline_owner(scene)
+    try:
+        raw = owner.get(TIER_BASELINE_KEY) if owner is not None else None
+        data = json.loads(raw) if raw else None
+    except (AttributeError, TypeError, ValueError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("settings"), dict):
+        return None
+    return data
+
+
+def _store_baseline(scene, tier: str, settings: dict[str, Any]) -> None:
+    import json
+
+    owner = _baseline_owner(scene)
+    try:
+        if owner is not None:
+            owner[TIER_BASELINE_KEY] = json.dumps(
+                {"tier": tier, "settings": settings}, sort_keys=True)
+    except (TypeError, AttributeError):  # read-only or stand-in object
+        pass
+
+
+def _scene_tier(scene) -> str:
+    return str(getattr(getattr(scene, "fluidsim", None), "quality", "CUSTOM")).upper()
+
+
 def apply_tier(scene, tier: str | None = None) -> tuple[str, ...]:
     """Write ``tier`` (default: the scene's) into the active domain; return changed names.
 
@@ -99,6 +140,7 @@ def apply_tier(scene, tier: str | None = None) -> tuple[str, ...]:
     if recipe is None or domain is None:
         return ()
     changed = []
+    written = {}
     _APPLYING = True
     try:
         for name, value in recipe.items():
@@ -107,18 +149,22 @@ def apply_tier(scene, tier: str | None = None) -> tuple[str, ...]:
             if getattr(domain, name) != value:
                 setattr(domain, name, value)
                 changed.append(name)
+            # Read back: RNA may round (voxel_size is derived from divisions).
+            written[name] = getattr(domain, name)
     finally:
         _APPLYING = False
+    _store_baseline(scene, str(tier or _scene_tier(scene)).upper(), written)
     return tuple(changed)
 
 
 def follow_liquid_substeps(scene, before_recipe) -> bool:
     """After a liquid is applied, move only the tier's substep cap with it.
 
-    Viscosity and surface tension need a higher Max Substeps; the rest of the
-    tier (resolution, reserve, pressure, surface) and any hand edits stay. The
-    cap is changed only when it still holds the tier's value from before the
-    liquid, or is too low for the liquid. Custom and old files: no change.
+    Viscosity and surface tension need at least ``SMALL_STEP_MAX_SUBSTEPS``;
+    the rest of the tier (resolution, reserve, pressure, surface) and any hand
+    edits stay. The cap moves to the tier's value for the new liquid only when
+    it still holds the applied tier value, or when the liquid needs more.
+    Custom and old files: no change.
     """
     from ..sim.quality_contract import SMALL_STEP_MAX_SUBSTEPS
     from .scene_access import active_domain_settings
@@ -129,20 +175,29 @@ def follow_liquid_substeps(scene, before_recipe) -> bool:
     domain = active_domain_settings(scene)
     if after is None or domain is None or not hasattr(domain, "max_substeps"):
         return False
+    baseline = applied_baseline(scene)
+    base_settings = (baseline or {}).get("settings") or {}
+    applied_cap = base_settings.get("max_substeps", before_recipe["max_substeps"])
     current = domain.max_substeps
     wanted = after["max_substeps"]
-    needs_small = wanted >= SMALL_STEP_MAX_SUBSTEPS
-    if current == before_recipe["max_substeps"] or (needs_small and current < wanted):
-        if current != wanted:
-            domain.max_substeps = wanted
-            return True
-    return False
+    needs_small = bool(getattr(domain, "viscosity_enabled", False)
+                       or getattr(domain, "surface_tension_enabled", False))
+    move = current == applied_cap or (needs_small and current < SMALL_STEP_MAX_SUBSTEPS)
+    if not move or current == wanted:
+        return False
+    domain.max_substeps = wanted
+    if baseline is not None:
+        base_settings["max_substeps"] = wanted
+        _store_baseline(scene, baseline.get("tier", _scene_tier(scene)), base_settings)
+    return True
 
 
 def edited_settings(scene) -> tuple[str, ...]:
     """Tier settings the artist has changed by hand since the tier was applied.
 
-    Empty for Custom, legacy (multiplier) scenes and scenes without a domain.
+    Compared with the values the tier last wrote to this domain; without that
+    record, with a fresh recipe. Empty for Custom, legacy (multiplier) scenes
+    and scenes without a domain.
     """
     from .scene_access import active_domain_settings
 
@@ -151,14 +206,18 @@ def edited_settings(scene) -> tuple[str, ...]:
     domain = active_domain_settings(scene)
     if domain is None:
         return ()
-    try:
-        recipe = recipe_for(scene)
-    except (ValueError, KeyError):
-        return ()
-    if recipe is None:
+    baseline = applied_baseline(scene)
+    if baseline is not None and baseline.get("tier") == _scene_tier(scene):
+        reference = baseline["settings"]
+    else:
+        try:
+            reference = recipe_for(scene)
+        except (ValueError, KeyError):
+            return ()
+    if reference is None:
         return ()
     edited = []
-    for name, value in recipe.items():
+    for name, value in reference.items():
         current = getattr(domain, name, value)
         if isinstance(value, float):
             if abs(float(current) - value) > 1e-4 * max(1.0, abs(value)):
@@ -204,7 +263,13 @@ def on_domain_assigned(scene) -> None:
 
     A tier picked before any domain existed stamps the scene but has nothing to
     write; the domain assigned later (Domain picker, Use Active as Domain) gets
-    that tier now. Legacy (unstamped) scenes and Custom are left alone.
+    that tier now. A domain that already got this tier keeps its values and
+    hand edits, so switching domains back and forth never resets one. Legacy
+    (unstamped) scenes and Custom are left alone.
     """
-    if is_explicit(scene) and not _restoring(scene):
-        apply_tier(scene)
+    if not is_explicit(scene) or _restoring(scene):
+        return
+    baseline = applied_baseline(scene)
+    if baseline is not None and baseline.get("tier") == _scene_tier(scene):
+        return
+    apply_tier(scene)

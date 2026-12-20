@@ -345,6 +345,15 @@ def _same_setting_value(current, wanted) -> bool:
     return False
 
 
+def without_quality_settings(preset: PresetV1) -> PresetV1:
+    """``preset`` with the keys Quality owns (resolution, effort, bake) removed."""
+    payload = preset.to_dict()
+    payload["settings"] = {
+        key: value for key, value in payload["settings"].items()
+        if key not in LIQUID_EXCLUDED_SETTINGS}
+    return PresetV1.from_dict(payload)
+
+
 def apply_preset(scene, preset: PresetV1, *, target=None, field_target=None) -> ApplyResult:
     preset = PresetV1.from_dict(preset.to_dict())
     # ``target`` is where the preset's solver values are written. Blender-layer

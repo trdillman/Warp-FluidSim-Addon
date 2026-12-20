@@ -93,6 +93,13 @@ def render_demo(demo_id: str) -> str:
     sess = scene_bridge.session()
     if not (sess.active and sess.frame_stats):
         raise RuntimeError(f"{demo_id}: live solver inactive at frame {target}")
+    # Playback switches Live off when a frame is refused (for example a
+    # capacity limit) but keeps the solver; that run stopped early.
+    reached = int(getattr(sess, "last_frame", -1))
+    if not scene.fluidsim.live or reached != target:
+        raise RuntimeError(
+            f"{demo_id}: simulation stopped early (live={scene.fluidsim.live}, "
+            f"reached frame {reached} of {target}): {scene.fluidsim.status}")
     step_s = time.perf_counter() - began
 
     _frame_camera(scene)

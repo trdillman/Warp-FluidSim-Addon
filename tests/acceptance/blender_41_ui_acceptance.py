@@ -127,8 +127,8 @@ def run():
     check("reset to tier", bpy.ops.fluidsim.apply_quality_tier() == {"FINISHED"})
     check("reset clears the flag", quality_tiers.edited_settings(scene) == ())
     # Custom keeps whatever the artist set.
-    scene.fluidsim.quality = "CUSTOM"
     settings.resolution_divisions = 77
+    scene.fluidsim.quality = "CUSTOM"
     check("Custom keeps hand values", settings.resolution_divisions == 77)
     saved_domain = scene.fluidsim.domain_object
     scene.fluidsim.domain_object = None

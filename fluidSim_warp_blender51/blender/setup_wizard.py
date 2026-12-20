@@ -637,6 +637,10 @@ def _record_domain_state(journal, domain, preset_fields, mode) -> None:
         fields.remove("resolution_divisions")
     fields.append("resolution_divisions")
     _record_settings(journal, domain.fluidsim_domain, fields)
+    from . import quality_tiers
+
+    if hasattr(domain, "get"):  # an ID; test stand-ins have no ID properties
+        _record_property_keys(journal, domain, (quality_tiers.TIER_BASELINE_KEY,))
     _record_attributes(
         journal, domain,
         ("location", "rotation_euler", "scale", "display_type", "hide_render", "show_in_front"),

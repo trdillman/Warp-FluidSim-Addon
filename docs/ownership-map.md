@@ -47,7 +47,7 @@ A mirror re-runs its source panel's draw unchanged, so every control writes the 
 | field | tier | UI writes | consumer reads | runtime writes | UI reads | declared owner | getattr defaults | verdict |
 |---|---|---|---|---|---|---|---:|---|
 | `ui_mode` | PRESENTATION | scene | - | - | scene | scene | 0 | UI_STATE |
-| `quality` | REINITIALIZE | scene | scene | - | scene | scene | 4 | OK |
+| `quality` | REINITIALIZE | scene | scene | - | scene | scene | 5 | OK |
 | `live` | ADAPTER | - | scene | scene | - | scene | 5 | PUBLISHED |
 | `max_frame_catchup` | ADAPTER | scene | scene | - | - | scene | 1 | OK |
 | `domain_object` | REINITIALIZE | scene | scene | scene | - | scene | 1 | OK |
@@ -179,13 +179,13 @@ A mirror re-runs its source panel's draw unchanged, so every control writes the 
 | `pressure_preconditioner` | LIVE | domain | domain | domain | - | domain | 1 | OK |
 | `pressure_learned_guess` | RESET | domain | domain | - | domain | domain | 0 | OK |
 | `pressure_threshold` | LIVE | domain | domain | - | - | domain | 0 | OK |
-| `viscosity_enabled` | LIVE | domain | domain | - | domain | domain | 2 | OK |
+| `viscosity_enabled` | LIVE | domain | domain | - | domain | domain | 3 | OK |
 | `viscosity_solver` | LIVE | domain | domain | - | domain | domain | 0 | OK |
 | `viscosity_constant` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `viscosity_from_particles` | LIVE | domain | domain | - | domain | domain | 1 | OK |
 | `viscosity_iterations` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `viscosity_tolerance` | LIVE | domain | domain | - | - | domain | 0 | OK |
-| `surface_tension_enabled` | RESET | domain | domain | - | domain | domain | 1 | OK |
+| `surface_tension_enabled` | RESET | domain | domain | - | domain | domain | 2 | OK |
 | `surface_tension_coefficient` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `surface_tension_density` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `surface_tension_band_voxels` | LIVE | domain | domain | - | - | domain | 0 | OK |
@@ -299,7 +299,7 @@ These have a declared scope, but nothing in the shipped add-on observes them -- 
 | `view_surface_overridden` | UNOBSERVED | (never written either) |
 | `view_particles_overridden` | UNOBSERVED | (never written either) |
 | `cache_format` | UNOBSERVED | (never written either) |
-| `cache_enabled` | INTERNAL | `fluidSim_warp_blender51/blender/setup_wizard.py:926` |
+| `cache_enabled` | INTERNAL | `fluidSim_warp_blender51/blender/setup_wizard.py:930` |
 | `stat_liquid_voxels` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:553`, `fluidSim_warp_blender51/blender/scene_bridge.py:514` |
 | `stat_surface_tension_active_voxels` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:561`, `fluidSim_warp_blender51/blender/scene_bridge.py:543` |
 | `stat_surface_tension_max_curvature` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:562`, `fluidSim_warp_blender51/blender/scene_bridge.py:545` |

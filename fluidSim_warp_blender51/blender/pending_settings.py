@@ -1078,6 +1078,7 @@ def revert_pending_values(scene) -> bool | None:
         return None
     previous_suppress = state.suppress_callbacks
     state.suppress_callbacks = True
+    model_changed = False
     try:
         scene_fs = getattr(scene, "fluidsim", None)
         # The applied run's domain is restored first, and its values go to it:
@@ -1111,9 +1112,14 @@ def revert_pending_values(scene) -> bool | None:
                         setattr(pg, name, value)
             except ReferenceError:
                 continue
+        model_changed = _read_quality_model(scene) != state.quality_model_snapshot
         _restore_quality_model(scene, state.quality_model_snapshot)
     finally:
         state.suppress_callbacks = previous_suppress
+    if model_changed:
+        # The model decides how authored values reach the solver (legacy
+        # multiplier or not): push the live ones again under the restored model.
+        apply_live_settings_safely(scene, session())
     refresh_pending_state(scene, session())
     if (_configured_device() != state.applied_device
             and state.pending_action is SceneUpdate.REBUILD):

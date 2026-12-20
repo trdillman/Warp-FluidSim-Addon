@@ -58,6 +58,10 @@ class FLUIDSIM_OT_apply_product_preset(bpy.types.Operator):
         before_recipe = quality_tiers.recipe_for(context.scene)
         try:
             preset = library.load_preset(identifier)
+            if quality_tiers.is_explicit(context.scene) and before_recipe is not None:
+                # Quality owns resolution and solver effort; a liquid saved
+                # before 4.2 may still carry those keys, so they are dropped.
+                preset = library.without_quality_settings(preset)
             # Write preset values to the active domain settings so the solver
             # (which builds from active_domain_settings) actually picks them up.
             result = library.apply_preset(

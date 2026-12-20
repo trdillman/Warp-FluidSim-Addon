@@ -84,8 +84,11 @@ def scene(monkeypatch):
         **{name: None for name in qc.TIER_OWNED_SETTINGS},
     )
     scn = _Scene("PREVIEW", domain)
+    scn.domain_obj = {}  # the domain object's ID properties
     monkeypatch.setattr(scene_access, "active_domain_settings",
                         lambda s: getattr(s, "domain", None))
+    monkeypatch.setattr(scene_access, "active_domain_object",
+                        lambda s: s.domain_obj if getattr(s, "domain", None) is not None else None)
     monkeypatch.setattr(solver_settings, "domain_bounds",
                         lambda s: ((0.0, 0.0, 0.0), LONG_TANK))
     return scn
@@ -188,7 +191,7 @@ def test_rollback_restoring_the_domain_keeps_restored_values(scene, monkeypatch)
     quality_tiers.on_quality_changed(scene)
     assert scene.domain.pressure_iterations == 777
     monkeypatch.setattr(quality_tiers, "_restoring", lambda s: False)
-    quality_tiers.on_domain_assigned(scene)
+    quality_tiers.on_quality_changed(scene)  # picking the tier again resets it
     assert scene.domain.pressure_iterations != 777
 
 
@@ -223,3 +226,60 @@ def test_new_scenes_use_real_values_and_keep_them_after_saving(scene, monkeypatc
     quality_tiers.stamp_new_scenes([scene])  # save_pre
     monkeypatch.setattr(quality_tiers, "_new_scene", lambda s: False)  # reopened
     assert quality_tiers.is_explicit(scene)
+
+
+
+def test_switching_domains_back_keeps_each_domains_hand_edits(scene):
+    """Review finding on PR #109: re-selecting a domain must not reset it."""
+    first, first_obj = scene.domain, scene.domain_obj
+    quality_tiers.apply_tier(scene)
+    first.pressure_iterations = 777
+    second = SimpleNamespace(**vars(first))
+    second.resolution_divisions = None
+    scene.domain, scene.domain_obj = second, {}
+    quality_tiers.on_domain_assigned(scene)  # a new domain gets the tier
+    assert second.resolution_divisions == qc.tier_divisions("PREVIEW", LONG_TANK)
+    scene.domain, scene.domain_obj = first, first_obj
+    quality_tiers.on_domain_assigned(scene)  # back to the first: kept
+    assert first.pressure_iterations == 777
+    # A different tier picked since does reach it.
+    scene.fluidsim.quality = "DRAFT"
+    quality_tiers.on_domain_assigned(scene)
+    assert first.resolution_divisions == qc.tier_divisions("DRAFT", LONG_TANK)
+
+
+def test_a_liquid_that_changes_particles_per_cell_is_not_a_hand_edit(scene):
+    """Review finding on PR #109: Honey changes Particles/Cell, which changes a
+    fresh recipe's reserve, but nothing was edited by hand."""
+    quality_tiers.apply_tier(scene)
+    before = quality_tiers.recipe_for(scene)
+    scene.domain.particles_per_voxel = 10.0
+    scene.domain.viscosity_enabled = True
+    quality_tiers.follow_liquid_substeps(scene, before)
+    assert quality_tiers.edited_settings(scene) == ()
+
+
+def test_plain_liquid_keeps_a_hand_set_cap_even_on_ultra(scene):
+    """Review finding on PR #109: Ultra's cap is already 12, so the tier value
+    alone must not decide that the liquid needs small steps."""
+    scene.fluidsim.quality = "ULTRA"
+    quality_tiers.apply_tier(scene)
+    scene.domain.max_substeps = 9
+    before = quality_tiers.recipe_for(scene)
+    assert quality_tiers.follow_liquid_substeps(scene, before) is False
+    assert scene.domain.max_substeps == 9
+
+
+def test_old_saved_liquids_drop_quality_owned_keys():
+    from fluidSim_warp_blender51.presets import library
+
+    preset = library.PresetV1.from_dict({
+        **library.load_preset("BUILTIN:honey").to_dict(),
+        "id": "old_user", "name": "Old",
+    })
+    payload = preset.to_dict()
+    payload["settings"] = {**payload["settings"], "resolution_divisions": 300,
+                           "pressure_iterations": 999}
+    stripped = library.without_quality_settings(library.PresetV1.from_dict(payload))
+    assert library.LIQUID_EXCLUDED_SETTINGS.isdisjoint(stripped.settings)
+    assert stripped.settings["viscosity_enabled"] is True
