@@ -604,3 +604,32 @@ def test_a_legacy_field_source_emits_no_liquid(scene):
     scene.objects = (field,)
     scale = quality_tiers.scene_scale(scene)
     assert scale.thinnest_emitter is None and scale.liquid_volume is None
+
+
+def test_analytic_shapes_are_measured_as_the_solver_builds_them(scene):
+    """Codex finding on PR #113: a sphere's radius is half the largest side."""
+    scene.render = SimpleNamespace(fps=24, fps_base=1.0)
+    scene.frame_start, scene.frame_end = 1, 24
+    scene.domain.time_scale, scene.domain.cfl = 1.0, 1.0
+    source = _box_object("SOURCE", (0, 0, 0), (0.001, 1.0, 1.0))
+    scene.objects = (source,)
+    source.fluidsim.shape = "SPHERE"
+    assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(1.0)
+    source.fluidsim.shape = "CYLINDER"  # a 1 m disc, as tall as the object
+    assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(1.0)
+    source.fluidsim.shape = "BOX"
+    assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(0.001)
+
+
+def test_a_single_direct_point_still_counts_its_launch_speed(scene):
+    """Codex finding on PR #113: no width, but its speed sets the substeps."""
+    scene.render = SimpleNamespace(fps=24, fps_base=1.0)
+    scene.frame_start, scene.frame_end = 1, 24
+    scene.domain.time_scale, scene.domain.cfl = 1.0, 1.0
+    point = _box_object("SOURCE", (0, 0, 0), (0, 0, 0), velocity=(10.0, 0.0, 0.0))
+    point.fluidsim.source_ui_schema_version = 5
+    point.fluidsim.source_region_kind = "POINTS"
+    point.fluidsim.point_source_representation = "DIRECT_APPEND"
+    scene.objects = (point,)
+    scale = quality_tiers.scene_scale(scene)
+    assert scale.top_speed == pytest.approx(10.0) and scale.thinnest_emitter is None

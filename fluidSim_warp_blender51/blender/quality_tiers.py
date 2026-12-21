@@ -97,7 +97,7 @@ def _domain_size(scene) -> tuple[float, float, float]:
     from .solver_settings import domain_bounds
 
     lo, hi = domain_bounds(scene)
-    return tuple(max(float(b) - float(a), 1.0e-6) for a, b in zip(lo, hi))
+    return tuple(max(float(b) - float(a), 1.0e-6) for a, b in zip(lo, hi, strict=True))
 
 
 def _oriented_extents(obj):
@@ -119,12 +119,12 @@ def _oriented_extents(obj):
 
 
 def _emitting_object(obj, settings):
-    """``(object, thickness)`` for this source, as the solver reads it: a mesh,
-    point or volume source may point at another object, a rasterized point
+    """``(object, thickness, analytic)`` for this source, as the solver reads
+    it: a mesh, point or volume source may point at another object, a rasterized point
     source is as thick as its points (twice their radius) and a mesh shell as
     its band (twice the Surface Thickness). Directly appended points and an
     unset band have no thickness to keep (None); otherwise the object's own
-    size decides (0.0)."""
+    size decides (0.0). ``analytic`` marks a shape source (sphere, box...)."""
     from .scene_inputs import legacy_region_kinds
 
     if int(getattr(settings, "source_ui_schema_version", 0) or 0) >= 3:
@@ -132,20 +132,34 @@ def _emitting_object(obj, settings):
     else:
         region = legacy_region_kinds(settings)[0]
     if region == "MESH_SOLID":
-        return getattr(settings, "mesh_object", None) or obj, 0.0
+        return getattr(settings, "mesh_object", None) or obj, 0.0, False
     if region == "MESH_SHELL":
         # A shell emits a band either side of the surface; with no band set
         # the solver uses half a cell, which any cell size meets.
         band = float(getattr(settings, "mesh_surface_thickness", 0.0) or 0.0)
-        return getattr(settings, "mesh_object", None) or obj, (2.0 * band if band > 0.0 else None)
+        return (getattr(settings, "mesh_object", None) or obj,
+                (2.0 * band if band > 0.0 else None), False)
     if region == "VOLUME_GRID":
-        return getattr(settings, "volume_input_object", None) or obj, 0.0
+        return getattr(settings, "volume_input_object", None) or obj, 0.0, False
     if region == "POINTS":
         points = getattr(settings, "point_input_object", None) or obj
         if getattr(settings, "point_source_representation", "DIRECT_APPEND") == "DIRECT_APPEND":
-            return points, None
-        return points, 2.0 * float(getattr(settings, "point_rasterize_radius", 0.1))
-    return obj, 0.0
+            return points, None, False
+        return points, 2.0 * float(getattr(settings, "point_rasterize_radius", 0.1)), False
+    return obj, 0.0, True
+
+
+def _analytic_extents(settings, dims):
+    """The size, on the object's own axes, of the analytic shape the solver
+    emits: a sphere's radius and a cylinder's, cone's or pyramid's base are
+    half the object's largest dimension (scene_inputs.gather_sources)."""
+    shape = getattr(settings, "shape", "BOX")
+    widest = max(dims)
+    if shape == "SPHERE":
+        return (widest, widest, widest)
+    if shape in {"CYLINDER", "CONE", "PYRAMID"}:
+        return (widest, widest, dims[2])
+    return dims
 
 
 def scene_scale(scene):
@@ -190,8 +204,10 @@ def scene_scale(scene):
                     or getattr(obj, "hide_viewport", False)
                     or getattr(settings, "source_mode", "PARTICLES") == "FIELD"):
                 continue
-            source, thickness = _emitting_object(obj, settings)
+            source, thickness, analytic = _emitting_object(obj, settings)
             dims, axes = _oriented_extents(source)
+            if analytic:
+                dims = _analytic_extents(settings, dims)
             if thickness:
                 # Rasterized points and shell bands reach past the object's own
                 # bounds by half the thickness each side (a single point too).
@@ -204,15 +220,16 @@ def scene_scale(scene):
         across = dims
         if not filling and speed > 0.0:
             # A pour's width is across its flow, not along it.
-            along = max(range(3), key=lambda i: abs(sum(a * v for a, v in zip(axes[i], velocity))))
+            along = max(range(3), key=lambda i: abs(sum(a * v for a, v in zip(axes[i], velocity, strict=True))))
             across = tuple(d for i, d in enumerate(dims) if i != along)
+        # A launch speed counts even when there is no width (a single point).
+        top_speed = speed if top_speed is None else max(top_speed, speed)
         widths = sorted(d for d in across if d > 1.0e-6)
         if not widths:
             continue
         if thickness is not None:
             thin = min(widths[0], thickness) if thickness > 0.0 else widths[0]
             thinnest = thin if thinnest is None else min(thinnest, thin)
-        top_speed = speed if top_speed is None else max(top_speed, speed)
         if filling:
             volume += dims[0] * dims[1] * dims[2]
         else:  # a pour: its opening times how far the liquid travels
