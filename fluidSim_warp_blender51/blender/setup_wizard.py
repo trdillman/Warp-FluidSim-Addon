@@ -367,9 +367,13 @@ def _tier_cell_size(scene, selected, gravity, depsgraph) -> float | None:
     if tier not in TIER_RECIPES:
         return None
 
+    from .quality_tiers import scene_scale
+
+    scale = scene_scale(scene)
+
     def cell(lo, hi):
         size = tuple(max(float(b) - float(a), 1.0e-6) for a, b in zip(lo, hi))
-        return max(size) / tier_divisions(tier, size)
+        return max(size) / tier_divisions(tier, size, scale)
 
     guess = cell(*_world_bounds(selected, depsgraph))
     return cell(*compute_domain_bounds(selected, guess, gravity=gravity, depsgraph=depsgraph))

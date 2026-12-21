@@ -25,23 +25,67 @@ LONG_TANK = (4.0, 1.0, 1.0)
 
 
 def test_tiers_get_finer_in_order_for_any_domain():
-    for size in (CUBE, LONG_TANK, (0.1, 0.1, 0.3), (20.0, 8.0, 2.0)):
-        divisions = [qc.tier_divisions(tier, size) for tier in qc.QUALITY_TIERS]
-        assert divisions == sorted(divisions) and len(set(divisions)) == 4, size
+    for size in (CUBE, LONG_TANK, (0.3, 0.3, 0.4), (20.0, 8.0, 2.0)):
+        cells = [qc.plan_tier(tier, size).cell_size for tier in qc.QUALITY_TIERS]
+        assert cells == sorted(cells, reverse=True), size
 
 
-def test_divisions_ignore_scale_and_follow_shape():
-    """The same shape at any size gets the same cell count: that is consistency."""
+def test_a_tier_is_one_real_world_cell_size():
+    """Tyler's model: the same tier gives the same cell on a small and a big
+    domain, so a bigger domain gets more cells, not coarser ones."""
     for tier in qc.QUALITY_TIERS:
-        small = qc.tier_divisions(tier, (0.4, 0.1, 0.1))
-        big = qc.tier_divisions(tier, (40.0, 10.0, 10.0))
-        assert small == big
-    # A long, thin domain gets more cells along its long side, never past the cap.
-    assert qc.tier_divisions("PREVIEW", LONG_TANK) > qc.tier_divisions("PREVIEW", CUBE)
-    assert qc.shape_boost((100.0, 0.01, 0.01)) == qc.MAX_SHAPE_BOOST
-    assert qc.shape_boost(CUBE) == 1.0
-    assert all(qc.tier_divisions(t, (100.0, 0.01, 0.01)) <= qc.MAX_TIER_DIVISIONS
+        cell = qc.TIER_RECIPES[tier].cell_size
+        small = qc.plan_tier(tier, (0.4, 0.4, 0.4))
+        big = qc.plan_tier(tier, (4.0, 4.0, 4.0))
+        assert small.cell_size == pytest.approx(cell, rel=0.15)
+        assert big.cell_size == pytest.approx(cell, rel=0.02)
+        assert big.divisions == pytest.approx(10 * small.divisions, rel=0.15)
+
+
+def test_a_thin_emitter_gets_enough_cells_across():
+    milk = qc.SceneScale(thinnest_emitter=0.012, liquid_volume=0.0005, top_speed=1.0)
+    for tier in qc.QUALITY_TIERS:
+        plan = qc.plan_tier(tier, (0.3, 0.3, 0.4), milk)
+        recipe = qc.TIER_RECIPES[tier]
+        assert 0.012 / plan.cell_size >= recipe.cells_across_emitter - 1e-6
+        assert "emitter" in plan.limits
+    wide = qc.plan_tier("PREVIEW", (5.6, 2.0, 1.6), qc.SceneScale(thinnest_emitter=0.6))
+    assert "emitter" not in wide.limits
+
+
+def test_the_grid_and_particle_pool_stay_within_their_limits():
+    huge = qc.plan_tier("ULTRA", (40.0, 10.0, 10.0), qc.SceneScale(liquid_volume=2000.0))
+    assert huge.divisions == qc.MAX_TIER_DIVISIONS
+    assert huge.reserve == qc.MAX_PARTICLE_RESERVE
+    assert {"grid", "particles"} <= set(huge.limits)
+    assert "coarser" in qc.tier_notice("ULTRA", (40.0, 10.0, 10.0),
+                                            qc.SceneScale(liquid_volume=2000.0))
+    assert qc.tier_notice("DRAFT", CUBE) == ""
+
+
+def test_the_reserve_follows_the_liquid_the_emitters_hold():
+    less = qc.plan_tier("PREVIEW", CUBE, qc.SceneScale(liquid_volume=0.05))
+    more = qc.plan_tier("PREVIEW", CUBE, qc.SceneScale(liquid_volume=0.5))
+    assert more.particles == pytest.approx(10 * less.particles, rel=0.01)
+    assert more.reserve > less.reserve
+
+
+def test_substeps_follow_the_cfl_rule():
+    """Finer cells or faster liquid need more steps; the solver's cap allows it."""
+    coarse = qc.plan_tier("DRAFT", CUBE)
+    fine = qc.plan_tier("FINAL", CUBE)
+    assert fine.expected_substeps > coarse.expected_substeps
+    fast = qc.plan_tier("DRAFT", CUBE, qc.SceneScale(top_speed=20.0))
+    assert fast.expected_substeps > coarse.expected_substeps
+    assert all(qc.plan_tier(t, (20.0, 8.0, 20.0)).max_substeps <= qc.MAX_TIER_SUBSTEPS
                for t in qc.QUALITY_TIERS)
+
+
+def test_the_frame_time_uses_the_cost_this_machine_measured():
+    default = qc.plan_tier("PREVIEW", CUBE)
+    measured = qc.plan_tier("PREVIEW", CUBE, qc.SceneScale(
+        cost_per_particle_step_ms=2 * qc.DEFAULT_COST_PER_PARTICLE_STEP_MS))
+    assert measured.frame_ms == pytest.approx(2 * default.frame_ms)
 
 
 def test_tier_settings_cover_every_tier_owned_field_and_nothing_else():
@@ -63,7 +107,12 @@ def test_thick_or_sticky_liquids_get_room_for_small_steps():
 
 def test_tier_summary_is_one_short_plain_line():
     line = qc.tier_summary("PREVIEW", LONG_TANK)
-    assert f"{qc.tier_divisions('PREVIEW', LONG_TANK)} cells across" in line and "\n" not in line and len(line) <= 60
+    assert line.startswith("2.0 cm cells · ≈") and line.endswith("/frame")
+    assert "\n" not in line and len(line) <= 36  # fits the sidebar
+    for tier in qc.QUALITY_TIERS:
+        for size, scale in ((CUBE, None), ((0.3, 0.3, 0.4), qc.SceneScale(thinnest_emitter=0.01)),
+                            ((40.0, 10.0, 10.0), qc.SceneScale(liquid_volume=2000.0))):
+            assert len(qc.tier_notice(tier, size, scale)) <= 38  # fits the sidebar
 
 
 class _Scene(dict):
@@ -197,6 +246,7 @@ def test_rollback_restoring_the_domain_keeps_restored_values(scene, monkeypatch)
 
 def test_applying_a_liquid_keeps_hand_edits_and_only_moves_the_substep_cap(scene):
     """Review finding on PR #109: Apply Liquid must not reset the tier."""
+    scene.fluidsim.quality = "DRAFT"  # a cap below the small-step floor
     quality_tiers.apply_tier(scene)
     scene.domain.resolution_divisions = 300  # hand edit
     before = quality_tiers.recipe_for(scene)
@@ -208,7 +258,7 @@ def test_applying_a_liquid_keeps_hand_edits_and_only_moves_the_substep_cap(scene
     before = quality_tiers.recipe_for(scene)
     scene.domain.viscosity_enabled = False
     assert quality_tiers.follow_liquid_substeps(scene, before) is True
-    assert scene.domain.max_substeps == qc.tier_settings("PREVIEW", LONG_TANK)["max_substeps"]
+    assert scene.domain.max_substeps == qc.tier_settings("DRAFT", LONG_TANK)["max_substeps"]
     # A hand-set cap is kept when the liquid does not need more.
     scene.domain.max_substeps = 9
     before = quality_tiers.recipe_for(scene)
@@ -339,3 +389,48 @@ def test_adopted_values_only_count_for_their_own_tier(scene):
     quality_tiers.apply_tier(scene)
     scene.domain.max_substeps = 16  # a hand edit on Final
     assert quality_tiers.edited_settings(scene) == ("max_substeps",)
+
+
+class _Shift:
+    """A world matrix stand-in that only moves points."""
+
+    def __init__(self, offset):
+        self.offset = offset
+
+    def __matmul__(self, point):
+        return tuple(p + o for p, o in zip(point, self.offset))
+
+
+def _box_object(role, lo, hi, *, mode="INITIAL_FILL", velocity=(0.0, 0.0, 0.0), enabled=True):
+    corners = [(x, y, z) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
+    return SimpleNamespace(
+        bound_box=corners, matrix_world=_Shift((0.0, 0.0, 0.0)),
+        fluidsim=SimpleNamespace(role=role, enabled=enabled, emission_mode=mode,
+                                 initial_velocity=velocity))
+
+
+def test_the_scene_scale_reads_emitters_frame_time_and_measured_cost(scene, monkeypatch):
+    monkeypatch.setattr(quality_tiers, "_vector", tuple)
+    scene.render = SimpleNamespace(fps=24, fps_base=1.0)
+    scene.frame_start, scene.frame_end = 1, 48
+    scene.domain.time_scale, scene.domain.cfl = 1.0, 1.0
+    scene.objects = (
+        _box_object("SOURCE", (0, 0, 0), (0.5, 0.4, 0.2)),  # a fill: 0.04 m3
+        _box_object("SOURCE", (0, 0, 1.0), (0.012, 0.012, 1.01),  # a pour, 1.2 cm wide
+                    mode="CONTINUOUS_INFLOW", velocity=(0.0, 0.0, -0.6)),
+        _box_object("SOURCE", (0, 0, 0), (0.001, 1, 1), enabled=False),  # ignored
+        _box_object("COLLIDER", (0, 0, 0), (0.001, 1, 1)),  # ignored
+    )
+    scene.fluidsim.stat_step_ms, scene.fluidsim.stat_particles = 40.0, 100_000
+    scene.fluidsim.stat_substeps = 4
+    scale = quality_tiers.scene_scale(scene)
+    assert scale.thinnest_emitter == pytest.approx(0.012)
+    assert scale.top_speed == pytest.approx(0.6)
+    assert scale.frame_time == pytest.approx(1.0 / 24.0)
+    pour = 0.012 * 0.012 * 0.6 * 48 / 24.0
+    assert scale.liquid_volume == pytest.approx(0.04 + pour)
+    assert scale.cost_per_particle_step_ms == pytest.approx(40.0 / 400_000)
+
+
+def test_a_scene_without_render_settings_falls_back_to_defaults(scene):
+    assert quality_tiers.scene_scale(scene) == qc.SceneScale()

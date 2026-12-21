@@ -383,7 +383,7 @@ def _preview_run(monkeypatch, bridge):
     scene.fluidsim.quality = "PREVIEW"
     monkeypatch.setattr(
         solver_settings, "domain_bounds",
-        lambda _scene: ((-2.0, -2.0, 0.0), (2.0, 2.0, 4.0)))
+        lambda _scene: ((-2.0, -2.0, 0.0), (2.0, 2.0, 0.1)))  # shallow: slow fall, few substeps
     quality_tiers.apply_tier(scene, "PREVIEW")
     sess, _solver = _activate(bridge, scene, frame=3)
     domain = domain_obj.fluidsim_domain

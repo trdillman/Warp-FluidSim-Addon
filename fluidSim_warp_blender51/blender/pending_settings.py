@@ -755,6 +755,7 @@ def _restore_tier_writes(state, restored_domain=None) -> frozenset:
 
     restored = set()
     retained = {}
+    forced = set()  # liquid floors: kept in the restored baseline as they are
     live_baselines = {}
     for obj, name, before, written in list(state.tier_writes.values()):
         try:
@@ -785,9 +786,10 @@ def _restore_tier_writes(state, restored_domain=None) -> frozenset:
                 floored = _keep_liquid_substep_floor(group)
                 if floored is not None:
                     retained.setdefault(_object_key(obj), {})[name] = floored
+                    forced.add((_object_key(obj), name))
         except (ReferenceError, AttributeError, TypeError, KeyError):
             continue
-    _reconcile_retained_baseline(state, retained, live_baselines)
+    _reconcile_retained_baseline(state, retained, live_baselines, forced)
     state.tier_writes.clear()
     return frozenset(restored)
 
@@ -806,7 +808,7 @@ def _keep_liquid_substep_floor(group):
     return group.max_substeps
 
 
-def _reconcile_retained_baseline(state, retained, live_baselines) -> None:
+def _reconcile_retained_baseline(state, retained, live_baselines, forced=frozenset()) -> None:
     """Keep a retained Liquid adjustment in the baseline Revert just restored.
 
     ``follow_liquid_substeps`` updates the baseline when it moves Max Substeps.
@@ -839,7 +841,8 @@ def _reconcile_retained_baseline(state, retained, live_baselines) -> None:
         changed = False
         for field, current in retained[key].items():
             live_value = live_data["settings"].get(field, current)
-            if _same_value(live_value, current) and field in restored["settings"]:
+            if ((key, field) in forced or _same_value(live_value, current)) \
+                    and field in restored["settings"]:
                 restored["settings"][field] = current
                 changed = True
         if not changed:

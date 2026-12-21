@@ -58,7 +58,7 @@ SHIPPED = (
     "buoyancy_ladder", "water_wheel", "viscosity_race", "deep_plunge",
     "capillary_droplet", "nets_showcase",
 )
-OPT_IN = ("tsunami_parthenon", "upres_cove")
+OPT_IN = ("tsunami_parthenon", "upres_cove", "milk_pour")
 ALL_DEMOS = SHIPPED + OPT_IN
 
 # Opt-in demos whose builder saves into demos/ rather than artifacts/review_demos.
@@ -188,7 +188,8 @@ def stale_addon_files(package: Path, installed: Path) -> list[str]:
 
 def write_config(path: Path, *, demo: str, report: Path, profile: Path,
                  shading: str, camera_view: bool, warp_path: Path,
-                 warp_version: str | None = None, quit_after: float | None = None) -> None:
+                 warp_version: str | None = None, quit_after: float | None = None,
+                 quality: str | None = None) -> None:
     path.write_text(json.dumps({
         "demo": demo,
         "report": str(report),
@@ -200,6 +201,7 @@ def write_config(path: Path, *, demo: str, report: Path, profile: Path,
         "warp_path": str(warp_path),
         "warp_version": warp_version,
         "quit_after_s": quit_after,
+        "quality": quality,
         "viewport_wire": list(VIEWPORT_WIRE.get(demo, ())),
         "expected_env": DEMO_ENV.get(demo, {}),
     }, indent=2), encoding="utf-8")
@@ -263,6 +265,9 @@ def parse_args(argv=None):
     parser.add_argument("--preset", choices=("hero", "draft"),
                         help="nets_showcase only: the 2 mm draft (default, tracked) or the "
                              "1 mm hero (built into artifacts/review_demos; ~1 frame a second)")
+    parser.add_argument("--quality", choices=("DRAFT", "PREVIEW", "FINAL", "ULTRA"),
+                        type=str.upper,
+                        help="pick this Quality tier when the demo opens (its real-world cell size)")
     parser.add_argument("--shading", choices=("MATERIAL", "SOLID", "RENDERED"),
                         default="MATERIAL",
                         help="viewport shading; falls back to RENDERED then SOLID when this "
@@ -344,7 +349,7 @@ def main(argv=None) -> int:
         write_config(profile / "config.json", demo=args.demo, report=report, profile=profile,
                      shading=args.shading, camera_view=not args.no_camera_view,
                      warp_path=runtime.site, warp_version=runtime.full_version,
-                     quit_after=args.quit_after)
+                     quit_after=args.quit_after, quality=args.quality)
         print(f"profile: {profile}\nstatus file: {report}", flush=True)
         if args.prepare_only:
             args.keep_profile = True

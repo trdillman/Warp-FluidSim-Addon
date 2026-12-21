@@ -100,9 +100,84 @@ def _domain_size(scene) -> tuple[float, float, float]:
     return tuple(max(float(b) - float(a), 1.0e-6) for a, b in zip(lo, hi))
 
 
-def recipe_for(scene, tier: str | None = None) -> dict[str, Any] | None:
-    """The settings ``tier`` (default: the scene's) would write, or None for Custom."""
-    from ..sim.quality_contract import TIER_RECIPES, tier_settings
+def _world_dims(obj) -> tuple[float, float, float]:
+    """World-space size of ``obj``'s bounding box."""
+    matrix = obj.matrix_world
+    corners = [matrix @ _vector(corner) for corner in obj.bound_box]
+    return tuple(max(c[i] for c in corners) - min(c[i] for c in corners) for i in range(3))
+
+
+def _vector(values):
+    from mathutils import Vector
+
+    return Vector(values)
+
+
+def scene_scale(scene):
+    """What a tier reads from the scene: the thinnest emitter, the liquid the
+    shot is expected to hold, the fastest launch speed, the frame time, and
+    the per-particle cost this machine last measured. Unknowns stay None."""
+    from ..sim.quality_contract import SceneScale
+    from .scene_access import active_domain_settings
+
+    try:
+        render = scene.render
+        fps = float(render.fps) / float(render.fps_base or 1.0)
+        frames = max(1, int(scene.frame_end) - int(scene.frame_start) + 1)
+        objects = tuple(scene.objects)
+    except (AttributeError, TypeError, ValueError, ZeroDivisionError):
+        return SceneScale()
+    domain = active_domain_settings(scene)
+    try:
+        time_scale, cfl = float(domain.time_scale), float(domain.cfl)
+    except (AttributeError, TypeError, ValueError):
+        time_scale, cfl = 1.0, 1.0
+    frame_time = time_scale / fps if fps > 0.0 else 1.0 / 24.0
+    duration = frame_time * frames
+    thinnest = None
+    volume = 0.0
+    top_speed = None
+    for obj in objects:
+        settings = getattr(obj, "fluidsim", None)
+        try:
+            if settings is None or settings.role != "SOURCE" or not settings.enabled:
+                continue
+            dims = _world_dims(obj)
+            speed = float(sum(v * v for v in settings.initial_velocity) ** 0.5)
+            filling = settings.emission_mode == "INITIAL_FILL"
+        except (AttributeError, TypeError, ValueError):
+            continue
+        across = dims
+        if not filling and speed > 0.0:
+            # A pour's width is across its flow, not along it.
+            along = max(range(3), key=lambda i: abs(settings.initial_velocity[i]))
+            across = tuple(d for i, d in enumerate(dims) if i != along)
+        widths = sorted(d for d in across if d > 1.0e-6)
+        if not widths:
+            continue
+        thinnest = widths[0] if thinnest is None else min(thinnest, widths[0])
+        top_speed = speed if top_speed is None else max(top_speed, speed)
+        if filling:
+            volume += dims[0] * dims[1] * dims[2]
+        else:  # a pour: its opening times how far the liquid travels
+            area = widths[0] * (widths[1] if len(widths) > 1 else widths[0])
+            volume += area * max(speed, 0.5) * duration
+    cost = None
+    fs = getattr(scene, "fluidsim", None)
+    try:
+        step_ms, particles, steps = (float(fs.stat_step_ms), int(fs.stat_particles),
+                                     int(fs.stat_substeps))
+        if step_ms > 0.0 and particles > 0 and steps > 0:
+            cost = step_ms / (particles * steps)
+    except (AttributeError, TypeError, ValueError):
+        pass
+    return SceneScale(thinnest_emitter=thinnest, liquid_volume=volume or None,
+                      top_speed=top_speed, frame_time=frame_time, cfl=cfl,
+                      cost_per_particle_step_ms=cost)
+
+
+def _tier_inputs(scene, tier: str | None):
+    from ..sim.quality_contract import TIER_RECIPES
     from .scene_access import active_domain_settings
 
     fs = getattr(scene, "fluidsim", None)
@@ -113,8 +188,19 @@ def recipe_for(scene, tier: str | None = None) -> dict[str, Any] | None:
     sampling = float(getattr(domain, "particles_per_voxel", 8) or 8)
     small_steps = bool(getattr(domain, "viscosity_enabled", False)
                        or getattr(domain, "surface_tension_enabled", False))
+    return tier, sampling, small_steps
+
+
+def recipe_for(scene, tier: str | None = None) -> dict[str, Any] | None:
+    """The settings ``tier`` (default: the scene's) would write, or None for Custom."""
+    from ..sim.quality_contract import tier_settings
+
+    inputs = _tier_inputs(scene, tier)
+    if inputs is None:
+        return None
+    tier, sampling, small_steps = inputs
     return tier_settings(tier, _domain_size(scene), particles_per_voxel=sampling,
-                         needs_small_steps=small_steps)
+                         needs_small_steps=small_steps, scale=scene_scale(scene))
 
 
 def _baseline_owner(scene):
@@ -351,15 +437,33 @@ def edited_settings(scene) -> tuple[str, ...]:
 
 def tier_summary(scene) -> str:
     """One short sidebar line for the scene's tier, or '' when there is nothing to say."""
-    from ..sim.quality_contract import TIER_RECIPES, tier_summary as summary
+    from ..sim.quality_contract import tier_summary as summary
     from .scene_access import active_domain_settings
 
-    fs = getattr(scene, "fluidsim", None)
-    tier = str(getattr(fs, "quality", "CUSTOM")).upper()
-    if tier not in TIER_RECIPES or active_domain_settings(scene) is None:
+    inputs = _tier_inputs(scene, None)
+    if inputs is None or active_domain_settings(scene) is None:
         return ""
+    tier, sampling, small_steps = inputs
     try:
-        return summary(tier, _domain_size(scene))
+        return summary(tier, _domain_size(scene), scene_scale(scene),
+                       particles_per_voxel=sampling, needs_small_steps=small_steps)
+    except ValueError:
+        return ""
+
+
+def tier_notice(scene) -> str:
+    """A short warning when the scene bent the tier (thin emitter, grid or
+    particle limit), or ''."""
+    from ..sim.quality_contract import tier_notice as notice
+    from .scene_access import active_domain_settings
+
+    inputs = _tier_inputs(scene, None)
+    if inputs is None or active_domain_settings(scene) is None:
+        return ""
+    tier, sampling, _small = inputs
+    try:
+        return notice(tier, _domain_size(scene), scene_scale(scene),
+                      particles_per_voxel=sampling)
     except ValueError:
         return ""
 

@@ -148,6 +148,14 @@ def prepare(window, area, region):
     space.show_region_ui = True
     if CONFIG["camera_view"] and scene.camera is not None:
         space.region_3d.view_perspective = "CAMERA"
+    if CONFIG.get("quality"):
+        # The tier writes its real-world cell size and everything that follows from it.
+        tiers = __import__(module_name + ".blender.quality_tiers", fromlist=["x"])
+        fs.quality = CONFIG["quality"]
+        tiers.apply_tier(scene)
+        status["quality"] = fs.quality
+        status["quality_summary"] = tiers.tier_summary(scene)
+        status["quality_notice"] = tiers.tier_notice(scene)
     scene.frame_set(scene.frame_start)
     fs.live = True
     # Turning Live on initializes the solver; a failure is only recorded in the status text.
