@@ -196,8 +196,7 @@ class FLUIDSIM_OT_install_render_nodes(bpy.types.Operator):
         default=False,
         options={"SKIP_SAVE"},
         description=(
-            "Repoint only FluidSim-owned modifiers to the bundled revision; "
-            "user node groups and user modifiers are never overwritten"
+            "Update FluidSim's own modifiers to the bundled nodes. Your nodes are kept"
         ),
     )
 
@@ -269,7 +268,7 @@ class FLUIDSIM_OT_copy_bake_command(bpy.types.Operator):
 
 
 class FLUIDSIM_OT_toggle_liquid_preview(bpy.types.Operator):
-    """Switch the screen-space Liquid Preview of the published particles on or off in the 3D viewport; display only, the simulation is unaffected"""
+    """Turn the smooth liquid preview in the 3D view on or off. View only"""
 
     bl_idname = "fluidsim.toggle_liquid_preview"
     bl_label = "Toggle Liquid Preview"

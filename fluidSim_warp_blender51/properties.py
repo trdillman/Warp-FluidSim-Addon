@@ -114,14 +114,16 @@ HEIGHT_BACK_MODE_ITEMS = (
 # Two-tier UI disclosure (design D2). These are presentation-only settings:
 # they change which panels and controls the add-on shows, never solver state.
 UI_MODE_ITEMS = (
-    ("BASIC", "Basic", "Sidebar shows only the everyday controls needed to author and run a liquid; Properties still shows everything"),
-    ("ADVANCED", "Advanced", "Sidebar reveals the full set of solver, surfacing, whitewater, and export controls for expert tuning"),
+    ("BASIC", "Basic", "Show the everyday controls"),
+    ("ADVANCED", "Advanced", "Show every control, for fine tuning"),
 )
 QUALITY_ITEMS = (
-    ("DRAFT", "Draft", "Fastest, lowest-fidelity preview for iterating on staging and motion"),
-    ("PREVIEW", "Preview", "Balanced fidelity and speed for day-to-day look development"),
-    ("FINAL", "Final", "Highest fidelity for production renders at the greatest compute cost"),
-    ("CUSTOM", "Custom", "Fidelity is governed by the individual solver settings rather than a quality preset"),
+    # The numbers are what saved files store; keep them when adding tiers.
+    ("DRAFT", "Draft", "Fast blocking. Coarse, quick to play", 0),
+    ("PREVIEW", "Preview", "Live playback with good motion", 1),
+    ("FINAL", "Final", "Render quality. Slower to simulate", 2),
+    ("ULTRA", "Ultra", "Hero shots. Bake it, too slow to play live", 4),
+    ("CUSTOM", "Custom", "Keep your own resolution and solver settings", 3),
 )
 # Basic-tier headline for the 33 per-attribute export toggles (design D2, spec §8).
 # Presentation-only for now: the per-attribute inventory in Advanced remains the
@@ -202,6 +204,26 @@ def _request_rebuild(self, context):
     from .blender.pending_settings import SceneUpdate
 
     _request_scene_update(context, SceneUpdate.REBUILD)
+
+
+def _quality_changed(self, context):
+    """Write the chosen Quality tier into the domain, then ask for a rebuild."""
+    from .blender.quality_tiers import on_quality_changed
+
+    scene = getattr(self, "id_data", None) or getattr(context, "scene", None)
+    if scene is not None:
+        on_quality_changed(scene)
+    _request_rebuild(self, context)
+
+
+def _domain_object_changed(self, context):
+    """A newly assigned domain gets the Quality tier the artist already chose."""
+    from .blender.quality_tiers import on_domain_assigned
+
+    scene = getattr(self, "id_data", None) or getattr(context, "scene", None)
+    if scene is not None:
+        on_domain_assigned(scene)
+    _request_rebuild(self, context)
 
 
 def _request_reset(self, context):
@@ -447,7 +469,7 @@ _PRODUCT_PRESET_ITEMS = []
 PRODUCT_PRESET_NONE = "NONE"
 PRODUCT_PRESET_NONE_NUMBER = 1_000_000
 _PRODUCT_PRESET_PLACEHOLDER = (
-    PRODUCT_PRESET_NONE, "Choose a preset…", "No preset selected; nothing has been applied",
+    PRODUCT_PRESET_NONE, "Choose a liquid…", "No liquid chosen yet",
     "NONE", PRODUCT_PRESET_NONE_NUMBER,
 )
 
@@ -469,8 +491,7 @@ def _product_preset_items(_self, _context):
             (
                 f"{record.source}:{record.preset.id}",
                 record.preset.name,
-                f"{record.preset.description} Cost: {record.preset.performance_cost}. "
-                f"Scale: {record.preset.expected_scale}.",
+                f"{record.preset.description} Cost: {record.preset.performance_cost}.",
                 "NONE",
                 number,
             )
@@ -479,7 +500,7 @@ def _product_preset_items(_self, _context):
     except Exception as exc:  # invalid user data must not break RNA drawing
         items = [
             _PRODUCT_PRESET_PLACEHOLDER,
-            ("BUILTIN:preview_water", "Preview Water", f"Preset scan failed: {exc}", "NONE", 0),
+            ("BUILTIN:preview_water", "Water", f"Preset scan failed: {exc}", "NONE", 0),
         ]
     _PRODUCT_PRESET_ITEMS = items
     return _PRODUCT_PRESET_ITEMS
@@ -503,11 +524,11 @@ def _volume_input_poll(_settings, obj):
 
 COLLIDER_BODY_TYPE_ITEMS = (
     ("STATIC", "Static",
-     "Fully stationary: read once at Initialize, ignores animation, never pushes the liquid by motion, and is never moved by it. Still collides with the liquid and with Dynamic bodies"),
+     "Never moves. Read once at the start"),
     ("ANIMATED", "Animated",
-     "Follows its keyframes and pushes the liquid (and Dynamic bodies) with its motion, but is never moved by them"),
+     "Follows its keyframes and pushes the liquid"),
     ("DYNAMIC", "Dynamic",
-     "A rigid body: the liquid pushes, floats and sinks it. FluidSim solves its motion and writes it as keyframes"),
+     "Moved by the liquid: floats, sinks and tumbles"),
 )
 
 
@@ -527,7 +548,7 @@ def _set_collider_body_type(self, value: int) -> None:
 class FLUIDSIM_PG_object(bpy.types.PropertyGroup):
     role: EnumProperty(
         name="Role",
-        description="Set how this object participates in the simulation: emitting liquid, colliding with it, removing it, applying a force, or sourcing an advanced field",
+        description="What this object does in the simulation",
         items=[
             ("NONE", "None", "Not part of the simulation"),
             ("SOURCE", "Liquid Emitter", "Emit liquid"),
@@ -545,8 +566,7 @@ class FLUIDSIM_PG_object(bpy.types.PropertyGroup):
         name="Shape", items=_items(SourceShapeShape), default="BOX",
         update=_request_sync,
         description=(
-            "Choose the analytic emission shape; changing it replaces the exact local Euclidean distance test, "
-            "with the object's transform applied"
+            "Shape of the emitter"
         ))
     use_mesh_shape: BoolProperty(
         name="Use Mesh", default=False,
@@ -581,7 +601,7 @@ class FLUIDSIM_PG_object(bpy.types.PropertyGroup):
             ("VOLUME_GRID", "Volume Grid", "Import named OpenVDB grids from a Blender Volume"),
         ],
         default="ANALYTIC", update=_request_sync,
-        description="Choose the geometry representation used to emit liquid; changing it replaces the source inputs and membership test")
+        description="What geometry the liquid is emitted from")
     sink_region_kind: EnumProperty(
         name="Removal Region",
         items=[
@@ -591,7 +611,7 @@ class FLUIDSIM_PG_object(bpy.types.PropertyGroup):
             ("VOLUME_GRID", "Volume Grid Mask", "Remove liquid using an imported mask or SDF"),
         ],
         default="ANALYTIC", update=_request_sync,
-        description="Choose the geometry representation used to remove liquid; changing it replaces the sink inputs and membership test")
+        description="What geometry removes liquid")
     point_source_representation: EnumProperty(
         name="Point Representation",
         items=[
@@ -599,49 +619,49 @@ class FLUIDSIM_PG_object(bpy.types.PropertyGroup):
             ("RASTERIZED_REGION", "Rasterized Region", "Rasterize points into source leaves and top up occupancy"),
         ],
         default="DIRECT_APPEND", update=_request_reset,
-        description="Choose whether owned points are appended once or rasterized into a refillable source region; changing it resets source lifecycle state")
+        description="Add the points once, or fill a region around them")
     point_input_object: PointerProperty(
         name="Point Input", type=bpy.types.Object, poll=_point_input_poll,
         update=_request_sync,
-        description="Select the mesh, point cloud, or particle-system object that supplies source points; changing it replaces the emitted point set")
+        description="Object whose points emit liquid")
     point_rasterize_radius: FloatProperty(
         name="Rasterize Radius", default=0.1, min=0.0, subtype="DISTANCE",
         update=_request_sync,
-        description="Set the world-space radius used to turn each input point into a source region; higher values create broader, more connected emission and lower values create tighter regions")
+        description="Size of the region around each point. Bigger joins points up")
     volume_input_object: PointerProperty(
         name="Volume Input", type=bpy.types.Object, poll=_volume_input_poll,
         update=_request_sync,
-        description="Select the Blender Volume object that supplies named OpenVDB grids; changing it replaces the sampled volume data")
+        description="Volume object (OpenVDB) to sample")
     volume_grid_type: EnumProperty(
         name="Volume Region", items=[
             ("FOG", "Fog / Mask", "Use a fog grid above the threshold"),
             ("SDF", "Signed Distance", "Use the inside of an SDF grid"),
         ], default="FOG", update=_request_sync,
-        description="Choose whether volume membership comes from values above a fog threshold or negative signed distances; changing it changes how the selected grid is interpreted")
+        description="Use a fog grid above a threshold, or the inside of a distance grid")
     volume_mask_grid: StringProperty(
         name="Fog / Mask Grid", default="density", update=_request_sync,
-        description="Set the fog or mask grid name to sample; changing it selects different OpenVDB data and an invalid name prevents this volume source from compiling")
+        description="Name of the fog or mask grid to read")
     volume_sdf_grid: StringProperty(
         name="SDF Grid", default="surface", update=_request_sync,
-        description="Set the signed-distance grid name whose negative region is treated as inside; changing it selects different OpenVDB data")
+        description="Name of the distance grid. Negative values count as inside")
     volume_scalar_grid: StringProperty(
         name="Scalar Grid", default="", update=_request_sync,
-        description="Set the scalar OpenVDB grid sampled for a field source; changing the name selects a different payload and an invalid name fails closed")
+        description="Name of the grid to read field values from")
     volume_vector_grid: StringProperty(
         name="Vector Grid", default="", update=_request_sync,
-        description="Set the packed vector OpenVDB grid sampled for velocity; changing the name selects a different vector payload")
+        description="Name of the vector grid to read velocity from")
     volume_vector_x_grid: StringProperty(
         name="Vector X Grid", default="", update=_request_sync,
-        description="Set the OpenVDB grid used for the X velocity component; changing it replaces the sourced X component")
+        description="Grid for the X part of velocity")
     volume_vector_y_grid: StringProperty(
         name="Vector Y Grid", default="", update=_request_sync,
-        description="Set the OpenVDB grid used for the Y velocity component; changing it replaces the sourced Y component")
+        description="Grid for the Y part of velocity")
     volume_vector_z_grid: StringProperty(
         name="Vector Z Grid", default="", update=_request_sync,
-        description="Set the OpenVDB grid used for the Z velocity component; changing it replaces the sourced Z component")
+        description="Grid for the Z part of velocity")
     volume_fog_threshold: FloatProperty(
         name="Fog Threshold", default=0.0, update=_request_sync,
-        description="Set the minimum fog or mask value included in the region; higher values shrink the source to denser areas and lower values include fainter areas")
+        description="Lowest fog value that counts as inside. Higher keeps only dense parts")
     field_operation: EnumProperty(
         name="Target Field", items=[
             ("PRESSURE", "Pressure", "Source pressure before projection"),
@@ -649,29 +669,29 @@ class FLUIDSIM_PG_object(bpy.types.PropertyGroup):
             ("VECTOR", "Vector Velocity", "Source a centered vector field after P2G"),
             ("STAGGERED_VELOCITY", "Staggered Velocity", "Source independent MAC face components"),
         ], default="PRESSURE", update=_request_sync,
-        description="Choose which solver field receives this non-liquid source; field operations write solver data and never emit liquid, and changing the target changes the payload controls and solver phase")
+        description="Which solver field this object writes. It never adds liquid")
     field_region_kind: EnumProperty(
         name="Field Region", items=[
             ("ANALYTIC", "Analytic Region", "Use this object's analytic region"),
             ("VOLUME_GRID", "Volume Grid", "Use named values from a Blender Volume"),
         ], default="ANALYTIC", update=_update_field_region_kind,
-        description="Choose whether the field source uses this object's analytic shape or a Volume grid; changing it replaces the region controls")
+        description="Use this object's shape or a volume grid as the region")
     field_value_source: EnumProperty(
         name="Payload Source", items=[
             ("CONSTANT", "Constant", "Use the constant value below"),
             ("VOLUME_GRID", "Volume Grid", "Sample the named scalar or vector grid"),
         ], default="CONSTANT", update=_update_field_value_source,
-        description="Choose a fixed value or values sampled from a Volume grid; changing it switches which payload controls are used")
+        description="Use a fixed value or read values from a volume grid")
     field_scalar_value: FloatProperty(
         name="Field Value", default=1.0, update=_request_sync,
-        description="Set the constant scalar or pressure payload; higher and lower values source correspondingly larger and smaller field values")
+        description="Value written into the field")
     field_vector_value: FloatVectorProperty(
         name="Field Vector", size=3, default=(0.0, 0.0, 0.0),
         subtype="VELOCITY", update=_request_sync,
-        description="Set the constant vector payload; changing a component changes the sourced velocity magnitude and direction on that axis")
+        description="Vector written into the field")
     field_amount: FloatProperty(
         name="Blend Amount", default=1.0, min=0.0, update=_request_sync,
-        description="Scale the field-source effect; higher values apply more of the payload, zero applies none, and values above one can amplify it")
+        description="How strongly the value is applied. 0 is off")
     geometry_mode: EnumProperty(
         name="Region",
         items=[
@@ -684,7 +704,7 @@ class FLUIDSIM_PG_object(bpy.types.PropertyGroup):
         ],
         default=SourceGeometryMode.ANALYTIC.name,
         update=_update_geometry_mode,
-        description="Choose an exact analytic shape or evaluated mesh triangles for the region; changing it replaces the geometry controls and membership method",
+        description="Exact simple shape, or the object's mesh",
     )
     mesh_object: PointerProperty(
         name="Mesh Object",
@@ -708,7 +728,7 @@ class FLUIDSIM_PG_object(bpy.types.PropertyGroup):
         }),
         default=MeshEvaluationMode.FIRST_SIM_FRAME.name,
         update=_request_reset,
-        description="Choose whether the input geometry is captured once on the first simulated frame or refreshed every simulation frame; refreshing tracks animation but costs more CPU time",
+        description="Read the mesh once, or every frame to follow animation (slower)",
     )
     mesh_surface_thickness: FloatProperty(
         name="Surface Band",
@@ -716,7 +736,7 @@ class FLUIDSIM_PG_object(bpy.types.PropertyGroup):
         min=0.0,
         subtype="DISTANCE",
         update=_request_sync,
-        description="Set triangle-shell half-width in world units; higher values create a thicker emission or removal band, while zero uses the voxel-resolution bound",
+        description="Thickness of the band around the mesh surface. 0 picks one cell",
     )
     sink_region_mode: EnumProperty(
         name="Sink Region",
@@ -730,23 +750,20 @@ class FLUIDSIM_PG_object(bpy.types.PropertyGroup):
         ],
         default=MeshSinkRegionMode.SOLID.name,
         update=_update_sink_region_mode,
-        description="Choose whether a mesh sink removes liquid from its validated interior or only near its triangle surface; changing it changes the removal region",
+        description="Remove liquid inside the mesh, or only near its surface",
     )
     mesh_error: StringProperty(name="Mesh Error", default="")
     source_mode: EnumProperty(
         name="Mode", items=_items(SourceShapeSourceMode), default="PARTICLES",
         update=_request_sync,
         description=(
-            "Compatibility solver representation. PARTICLES emits liquid; "
-            "FIELD creates no liquid and instead applies the Field Operation "
-            "(pressure by default) inside the region"))
+            "Older setting. Particles adds liquid; Field writes a solver field instead"))
     emit_rate: FloatProperty(
-        name="Legacy Target Particles / Voxel", default=8.0, min=0.0,
+        name="Legacy Density", default=8.0, min=0.0,
         max=float(_C.MAX_PARTICLES_PER_VOXEL), soft_max=32.0,
         update=_request_reset,
         description=(
-            "Set target particle occupancy in each source voxel, not volume per second. "
-            "Higher values create denser source liquid at greater capacity cost, while zero emits no particles"))
+            "Older files only: particles per cell for this source"))
     emission_mode: EnumProperty(
         name="Emission",
         items=_items(SourceEmissionMode, {
@@ -758,30 +775,30 @@ class FLUIDSIM_PG_object(bpy.types.PropertyGroup):
         }),
         default=SourceEmissionMode.CONTINUOUS_INFLOW.name,
         update=_request_reset,
-        description="Choose whether this source fills once after initialization or replenishes every substep; changing it resets the source lifecycle")
+        description="Fill once at the start, or keep pouring")
     initial_velocity: FloatVectorProperty(
         name="Initial Velocity", size=3, default=(0.0, 0.0, 0.0), subtype="VELOCITY",
         update=_request_sync,
-        description="Set the velocity assigned to emitted liquid; changing a component changes initial speed and direction on that axis")
+        description="Starting speed and direction of the new liquid")
     use_object_velocity: BoolProperty(
         name="Inherit Object Velocity", default=True,
         update=_request_sync,
-        description="Enable to add velocity from animated object motion to emitted liquid; disable to use only Initial Velocity")
+        description="Add the object's own motion to the new liquid")
     blend_mode: EnumProperty(
         name="Blend", items=_items(BlendMode), default="REPLACE",
         update=_request_sync,
-        description="Choose how source values combine with existing solver values; changing the mode can add, replace, clamp, pull toward, or blend the target")
+        description="How the value combines with what is already there")
     feather: FloatProperty(name="Feather", default=0.0, min=0.0,
                            subtype="DISTANCE", update=_request_sync)
     temperature: FloatProperty(
         name="Temperature", default=0.0, update=_request_sync,
-        description="Set the temperature attribute on emitted particles; higher or lower values change attribute-driven visualization and field operations")
+        description="Temperature value carried by the new particles")
     viscosity: FloatProperty(
         name="Viscosity", default=0.0, min=0.0, update=_request_sync,
-        description="Set the viscosity attribute on emitted particles; higher values make those particles contribute thicker behavior when particle viscosity is enabled")
+        description="Thickness carried by the new particles. Used when viscosity reads from particles")
     density: FloatProperty(
         name="Density Attribute", default=1.0, min=0.0,
-        description="Set the density attribute on emitted particles, not physical liquid mass; higher or lower values affect density-based visualization",
+        description="Density value carried by the new particles, for shading. Not mass",
         update=_request_sync)
     source_color: FloatVectorProperty(
         name="Source Color", size=4, subtype="COLOR",
@@ -790,71 +807,71 @@ class FLUIDSIM_PG_object(bpy.types.PropertyGroup):
         description="Set the persistent color assigned to particles emitted by this source")
     use_lifespan: BoolProperty(
         name="Use Lifespan", default=False, update=_request_sync,
-        description="Enable to remove emitted particles after a randomized lifetime; disable to keep them until another sink or boundary removes them")
+        description="Remove particles after a random lifetime")
     life_min: FloatProperty(
         name="Life Min", default=2.0, min=0.0, update=_request_sync,
-        description="Set the shortest emitted-particle lifetime in seconds; higher values keep every particle alive longer and lower values allow earlier removal")
+        description="Shortest particle lifetime, in seconds")
     life_max: FloatProperty(
         name="Life Max", default=4.0, min=0.0, update=_request_sync,
-        description="Set the longest emitted-particle lifetime in seconds; higher values allow some particles to persist longer and lower values shorten the range")
+        description="Longest particle lifetime, in seconds")
     force_type: EnumProperty(
         name="Force Type", items=_items(SourceShapeForceType), default="OFF",
         update=_request_sync,
-        description="Choose the force pattern applied inside this region; changing it changes how strength and direction are interpreted")
+        description="Kind of push this region applies")
     force_strength: FloatProperty(
         name="Force Strength", default=1.0, update=_request_sync,
-        description="Scale the regional acceleration; larger absolute values produce stronger motion, zero disables the effect, and negative values reverse supported force directions")
+        description="How hard the region pushes. Negative reverses it")
     force_direction: FloatVectorProperty(
         name="Force Direction", size=3, default=(0.0, 0.0, 1.0),
         update=_request_sync,
-        description="Set the directional-force vector or spin axis; changing components changes the force orientation and non-unit length can also scale directional magnitude")
+        description="Direction of the push, or the spin axis")
     # Collider settings.
     collider_friction: FloatProperty(
         name="Friction", default=0.0, min=0.0, max=1.0,
-        description="Set tangential velocity loss at this collider; higher values make liquid stick and slide less, while zero preserves tangential motion",
+        description="How much the liquid sticks to this object. 0 slides freely",
         update=_request_sync)
     collider_restitution: FloatProperty(
         name="Restitution", default=0.0, min=0.0, max=1.0,
-        description="Set bounce at this collider; higher values return more normal velocity after impact, while zero produces no bounce",
+        description="How much liquid bounces off. 0 is no bounce",
         update=_request_sync)
     allow_height_fill: BoolProperty(
         name="Fill Inside", default=False,
         update=_request_reset,
-        description="Let Height Fill spawn liquid inside this mesh. Off (default) keeps the fill out of the mesh and a small margin around it, even if the mesh has holes; turn it on when this collider is a container the liquid should fill")
+        description="Let Height Fill put liquid inside this mesh")
     transfer_velocity: BoolProperty(
         name="Transfer Velocity", default=True,
         update=_request_sync,
-        description="Enable to push liquid with animated collider motion; disable to keep collisions stationary even when the object moves")
+        description="Let this object's motion push the liquid")
     # Body type: Static / Animated (neither flag) / Dynamic. The enum is a view
     # of the two stored flags below.
     collider_body_type: EnumProperty(
         name="Body Type", items=COLLIDER_BODY_TYPE_ITEMS,
         get=_get_collider_body_type, set=_set_collider_body_type,
-        description="Choose how this collider behaves: Static never moves, Animated follows its keyframes and pushes the liquid, Dynamic is moved by the liquid; every type collides with the liquid and with Dynamic bodies")
+        description="Static stays put, Animated follows keys, Dynamic is moved by the liquid")
     collider_static: BoolProperty(
         name="Static", default=False, update=_request_reset,
-        description="Keep this collider fully stationary: it is read once at Initialize and ignores later animation. Part of Body Type; ignored when Dynamic is on")
+        description="Never moves. Read once at the start")
     # Two-way rigid coupling (4.0): the liquid moves a Dynamic collider.
     collider_dynamic: BoolProperty(
         name="Dynamic", default=False, update=_request_reset,
-        description="Enable to let the liquid push, float and sink this collider; FluidSim solves its motion and writes it as keyframes, cleared on Reset. Disable for a collider that only moves as animated")
+        description="Let the liquid push, float and sink this object")
     collider_density: FloatProperty(
         name="Density", default=500.0, min=1.0, soft_max=5000.0,
         unit="NONE", update=_request_sync,
-        description="Set the Dynamic collider's density in kg/m^3; water is 1000, so lower values float higher (cork about 300) and higher values sink")
+        description="Density in kg/m³. Water is 1000; lower floats, higher sinks")
     collider_drag: FloatProperty(
         name="Drag", default=1.0, min=0.0, soft_max=4.0, update=_request_sync,
-        description="Set the quadratic drag coefficient of a Dynamic collider moving through liquid; higher values settle it faster, zero leaves only pressure forces")
+        description="How fast the object slows in liquid")
     collider_initial_velocity: FloatVectorProperty(
         name="Initial Velocity", size=3, default=(0.0, 0.0, 0.0),
         subtype="VELOCITY", unit="VELOCITY", update=_request_reset,
-        description="Set the Dynamic collider's velocity in m/s at the first simulated frame, for example to throw it into the liquid")
+        description="Starting speed of the object, in m/s")
     collider_lock_axes: BoolVectorProperty(
         name="Lock", size=6, default=(False,) * 6, update=_request_sync,
-        description="Lock the Dynamic collider's motion per axis: the first three lock movement along X, Y, Z and the last three lock rotation about X, Y, Z")
+        description="Stop movement or rotation on chosen axes")
     enabled: BoolProperty(
         name="Enabled", default=True, update=_request_sync,
-        description="Enable this object to participate in simulation with its assigned role; disable to ignore it without deleting its settings")
+        description="Include this object in the simulation")
     source_status_severity: StringProperty(name="Source Status Severity", default="")
     source_status_code: StringProperty(name="Source Status Code", default="")
     source_status_message: StringProperty(name="Source Status", default="")
@@ -865,8 +882,7 @@ class FLUIDSIM_PG_object(bpy.types.PropertyGroup):
         default=False,
         update=_request_reset,
         description=(
-            "Enable to inject this object's points whenever the solver initializes or resets, which supports playable seed-based scenes; "
-            "disable to emit only through the normal source lifecycle"
+            "Add this object's points every time the simulation starts"
         ),
     )
 
@@ -917,26 +933,25 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
     # UI disclosure (presentation-only; never touches solver state)
     ui_mode: EnumProperty(
         name="Interface", items=UI_MODE_ITEMS, default="BASIC",
-        description="Choose how much of the 3D View sidebar is shown: Basic hides expert solver internals there, Advanced reveals them. Properties (All Simulation Settings) always shows every setting")
+        description="Basic shows the everyday controls; Advanced shows everything")
     quality: EnumProperty(
         name="Quality", items=QUALITY_ITEMS, default="PREVIEW",
-        update=_request_rebuild,
-        description="Select a fidelity target; Draft/Preview/Final trade speed against accuracy, and Custom defers entirely to the individual solver settings")
+        update=_quality_changed,
+        description="How fine the simulation is. Sized to your domain, so each tier looks the same at any scale")
 
     # Simulation
     live: BoolProperty(
         name="Live Simulation", default=False,
         update=_on_live_changed,
-        description="Enable to step the GPU solver as the timeline plays; disable to stop live stepping while keeping the current state")
+        description="Simulate while the timeline plays")
     max_frame_catchup: IntProperty(
-        name="Maximum Playback Recovery Frames", default=8, min=1, max=120,
+        name="Max Catch-Up Frames", default=8, min=1, max=120,
         description=(
-            "Set the largest forward timeline gap the live solver may recover synchronously. "
-            "Higher values preserve more dropped playback frames but can stall Blender longer; lower values stop sooner and report desynchronization instead of silently running the simulation in slow motion"))
+            "Most skipped frames the simulation will catch up on before it stops"))
     domain_object: PointerProperty(
         name="Domain", type=bpy.types.Object,
-        update=_request_rebuild,
-        description="Select the object whose bounding box defines the simulation domain; changing it rebuilds grid bounds and capacity requirements")
+        update=_domain_object_changed,
+        description="Object whose box is the simulation space")
 
     capacity_show_alternatives: BoolProperty(
         name="Show Capacity Alternatives", default=False,
@@ -949,40 +964,40 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
         items=LIQUID_VIEW_ITEMS,
         default="SURFACE",
         update=_apply_liquid_view_mode,
-        description="Choose liquid outputs for rendering; export tools use their own output selection. Independent of Viewport, which controls what the 3D view shows",
+        description="Which liquid outputs appear in the render",
     )
     show_surface: BoolProperty(
-        name="Render Surface Mesh", default=True, update=_sync_liquid_view_mode,
-        description="Include the generated surface mesh in rendering; Viewport independently controls what the 3D view shows")
+        name="Render Surface", default=True, update=_sync_liquid_view_mode,
+        description="Include the liquid mesh in the render")
     show_particles: BoolProperty(
         name="Render Particles", default=False, update=_sync_liquid_view_mode,
-        description="Include liquid particles in rendering; Viewport independently controls what the 3D view shows")
+        description="Include liquid particles in the render")
     view_surface: BoolProperty(
-        name="Show Surface in Viewport", default=True, update=_view_surface_changed,
-        description="Show the surface mesh in the 3D view when Viewport is set to Outputs; the render icon beside it separately includes it in the render")
+        name="Show Surface", default=True, update=_view_surface_changed,
+        description="Show the liquid mesh in the 3D view")
     view_particles: BoolProperty(
-        name="Show Particles in Viewport", default=False, update=_view_particles_changed,
-        description="Show the liquid particles in the 3D view when Viewport is set to Outputs; the render icon beside it separately includes them in the render")
+        name="Show Particles", default=False, update=_view_particles_changed,
+        description="Show liquid particles in the 3D view")
     view_surface_overridden: BoolProperty(
         name="Surface Eye Set Separately", default=False, options={"HIDDEN"},
-        description="Internal: the surface eye was set apart from its render icon, so render icon changes no longer move it")
+        description="Internal: the surface eye was changed on its own")
     view_particles_overridden: BoolProperty(
         name="Particles Eye Set Separately", default=False, options={"HIDDEN"},
-        description="Internal: the particles eye was set apart from its render icon, so render icon changes no longer move it")
+        description="Internal: the particles eye was changed on its own")
     show_whitewater: BoolProperty(
         name="Show Whitewater", default=True, update=_show_whitewater_changed,
-        description="Enable to show simulated whitewater particles in the 3D view (including Liquid Preview) and in the render; disable to hide them without disabling whitewater simulation")
+        description="Show foam, spray and bubbles in the 3D view and render")
     gpu_particle_preview: BoolProperty(
         name="GPU Particle Preview", default=False, update=_gpu_particle_preview_changed,
         description="Use the GPU texture preview for live liquid particles when available")
     particle_display_fraction: FloatProperty(
         name="Display Fraction", default=1.0, min=0.01, max=1.0,
         update=_request_output_refresh,
-        description="Set the fraction of liquid particles shown in the viewport; higher values show a denser, more representative cloud at greater display cost, while lower values improve responsiveness")
+        description="Share of particles drawn in the 3D view")
     particle_display_scale: FloatProperty(
         name="Display Scale", default=1.0, min=0.05, soft_max=4.0,
         update=_request_output_refresh,
-        description="Scale liquid-particle viewport point radius; higher values look larger and denser, while lower values reveal separation without changing simulation particles")
+        description="Size of particles in the 3D view")
     surface_attribute_mode: EnumProperty(
         name="Surface Attribute",
         items=LIQUID_ATTR_ITEMS,
@@ -1014,23 +1029,23 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
     whitewater_display_scale: FloatProperty(
         name="Whitewater Scale", default=1.0, min=0.05, soft_max=4.0,
         update=_request_output_refresh,
-        description="Scale whitewater viewport point radius; higher values make bubbles and spray look larger, while lower values reveal separation without changing simulation")
+        description="Size of whitewater points in the 3D view")
     whitewater_display_fraction: FloatProperty(
         name="Display Fraction", default=1.0, min=0.01, max=1.0,
         update=_request_output_refresh,
-        description="Set the fraction of whitewater points shown in the viewport; higher values show a denser, more representative cloud at greater display cost, while lower values improve responsiveness")
+        description="Share of whitewater points drawn in the 3D view")
     surface_material: PointerProperty(
         name="Surface Material", type=bpy.types.Material,
         update=_request_output_refresh,
-        description="Select the material assigned to generated liquid surfaces; changing it updates current and future output meshes")
+        description="Material for the liquid mesh")
     particle_material: PointerProperty(
         name="Particle Material", type=bpy.types.Material,
         update=_request_output_refresh,
-        description="Select the material used for liquid-particle display; changing it updates the viewport particle output")
+        description="Material for liquid particles")
     whitewater_material: PointerProperty(
         name="Whitewater Material", type=bpy.types.Material,
         update=_request_output_refresh,
-        description="Select the material used for whitewater display; changing it updates bubble and spray output")
+        description="Material for foam, spray and bubbles")
     foam_material: PointerProperty(
         name="Foam Material", type=bpy.types.Material,
         update=_request_output_refresh,
@@ -1046,7 +1061,7 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
     output_collection_name: StringProperty(
         name="Output Collection", default="FluidSim Output",
         update=_request_output_refresh,
-        description="Set the Blender collection name that owns generated outputs; changing it moves or creates outputs under the new collection")
+        description="Collection that holds the generated objects")
 
     # Guided setup / product presets
     setup_mode: EnumProperty(
@@ -1063,10 +1078,10 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
         description="Choose the selected-object setup transaction",
     )
     product_preset: EnumProperty(
-        name="Preset",
+        name="Liquid",
         items=_product_preset_items,
         default=PRODUCT_PRESET_NONE_NUMBER,
-        description="Apply a validated built-in or user FluidSim preset",
+        description="What the liquid behaves like. Press Apply to use it",
     )
     active_preset_id: StringProperty(
         name="Active Preset",
@@ -1115,40 +1130,40 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
         description="Most recent status or error message reported by the production bake",
     )
     show_overlay: BoolProperty(
-        name="Viewport Overlay", default=True,
+        name="Viewport HUD", default=True,
         update=_request_output_refresh,
-        description="Enable to show FluidSim status and statistics in the viewport; disable to hide the overlay without stopping simulation")
+        description="Show simulation stats in the 3D view")
     liquid_display_mode: EnumProperty(
         name="Viewport", items=(("PREVIEW", "Liquid Preview", "Draw the particles as a smooth liquid"),
                                 ("SURFACE", "Outputs", "Show the surface and/or particles whose eye is on"),
                                 ("OFF", "Off", "Show no liquid in the 3D view; rendering is unaffected")),
         default="SURFACE", update=_on_liquid_display_changed,
-        description="Choose what the 3D view shows for the liquid: a smooth preview, the outputs whose eye is on, or nothing")
+        description="What the 3D view shows: a smooth preview, the outputs, or nothing")
     liquid_preview_enabled: BoolProperty(
         name="Liquid Preview", default=False,
         update=_on_liquid_preview_changed,
-        description="Enable to draw the published particles as a smooth liquid surface in the 3D viewport; disable to remove the preview draw entirely. Display only: the simulation is unaffected")
+        description="Draw particles as a smooth liquid in the 3D view. View only")
     liquid_preview_scale: FloatProperty(
         name="Preview Resolution", default=0.5, min=0.1, max=1.0,
         subtype="FACTOR", update=_redraw_liquid_preview,
-        description="Set the Liquid Preview render resolution as a fraction of the viewport; higher values look sharper but cost more GPU time per redraw")
+        description="Sharpness of the liquid preview. Higher costs more GPU time")
     liquid_preview_radius_multiplier: FloatProperty(
         name="Preview Radius", default=2.0, min=0.25, max=8.0,
         update=_redraw_liquid_preview,
-        description="Scale the particle radius used by Liquid Preview; higher values merge particles into a smoother, fuller surface, lower values show more droplet detail")
+        description="Blob size in the preview. Higher looks smoother and fuller")
     liquid_preview_absorption: FloatVectorProperty(
         name="Absorption Color", subtype="COLOR", size=3,
         default=(0.25, 0.6, 0.75), min=0.0, max=1.0,
         update=_redraw_liquid_preview,
-        description="Set the colour seen through one unit of liquid in Liquid Preview; darker colours make thick regions absorb more light and look deeper")
+        description="Colour seen through deep liquid in the preview")
     liquid_preview_whitewater: BoolProperty(
         name="Preview Whitewater", default=True,
         update=_redraw_liquid_preview,
-        description="Enable to draw published foam, spray and bubbles on top of Liquid Preview when whitewater is shown; disable to show only the liquid body")
+        description="Also draw foam and spray in the preview")
     deck_shown: BoolProperty(
         name="Liquid Deck", default=True,
         update=_deck_shown_changed,
-        description="Enable to show the Liquid Deck bar, palette, wheel and handles in the 3D View; disable to hide them. Simulation results are unaffected")
+        description="Show the Liquid Deck controls in the 3D view")
     deck_stage: EnumProperty(
         name="Deck Stage",
         items=(
@@ -1158,24 +1173,24 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
             ("BAKE", "Bake", "Radial wheel offers bake, cache and export actions"),
         ),
         default="SETUP",
-        description="Choose which six actions the Liquid Deck radial wheel offers; changes only the wheel, not the simulation")
+        description="Choose which actions the radial wheel offers")
     report_path: StringProperty(
         name="Report Path", subtype="FILE_PATH", default="//fluidsim_report.json",
-        description="Set where validation and profiling JSON is written; changing it sends the next report to a different file")
+        description="Where reports are saved")
     benchmark_frames: IntProperty(
         name="Benchmark Frames", default=24, min=4, max=500,
-        description="Set the number of simulation frames measured by a benchmark; higher values improve averaging but take longer, while lower values finish faster with noisier results")
+        description="How many frames a benchmark measures")
     benchmark_baseline: StringProperty(
         name="Baseline", subtype="FILE_PATH", default="//fluidsim_benchmark.json",
-        description="Select the JSON baseline used for performance comparison; changing it changes which recorded timings determine regressions")
+        description="Earlier timings to compare against")
 
     # Cache (optional, supplemental only)
     cache_enabled: BoolProperty(
         name="Enable Cache", default=False,
-        description="Enable to record simulated frames to Cache Path during playback; disable to run without writing cache files")
+        description="Save frames to the cache while playing")
     cache_path: StringProperty(
         name="Cache Path", subtype="DIR_PATH", default="//fluidsim_cache/",
-        description="Set the directory used to write and read frame caches; changing it switches the cache sequence available for recording and playback")
+        description="Folder for cache files")
     cache_compress: BoolProperty(
         name="Compress Cache", default=False,
         description="zlib-compress cache frames (smaller files, much slower "
@@ -1184,21 +1199,21 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
         name="Cache Playback",
         default=False,
         update=_on_cache_playback_changed,
-        description="Enable to read cached frames instead of stepping live simulation during playback; disable to return the timeline to the live solver")
+        description="Play saved cache frames instead of simulating")
     cache_use_custom_range: BoolProperty(
         name="Custom Cache Range",
         default=False,
-        description="Enable to use the custom Start and End frames for cache operations; disable to use the scene frame range")
+        description="Use your own start and end frames for the cache")
     cache_frame_start: IntProperty(
         name="Start",
         default=1,
         min=0,
-        description="Set the first frame included in custom cache operations; higher values skip more early frames and values above End produce an invalid range")
+        description="First cache frame")
     cache_frame_end: IntProperty(
         name="End",
         default=250,
         min=0,
-        description="Set the last frame included in custom cache operations; higher values extend the cache sequence and values below Start produce an invalid range")
+        description="Last cache frame")
 
     # Status mirrors (read-only UI feedback)
     status: StringProperty(
@@ -1212,7 +1227,7 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
         description="Latest measured count of active sparse-grid voxels in the solver")
     stat_liquid_voxels: IntProperty(
         default=0,
-        description="Latest measured count of grid voxels flagged as liquid, including narrow-band interior voxels that hold no particles")
+        description="Grid cells that hold liquid")
     stat_whitewater: IntProperty(
         default=0,
         description="Latest measured count of active whitewater (foam/bubble/spray) particles")
@@ -1236,7 +1251,7 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
         description="Latest measured count of requested whitewater particles actually admitted within capacity")
     stat_whitewater_dropped: IntProperty(
         default=0,
-        description="Latest measured count of requested whitewater particles dropped because capacity was exceeded")
+        description="Whitewater particles skipped because the pool was full")
     stat_whitewater_policy: StringProperty(
         default="FIXED_CAPACITY_DETERMINISTIC_DROPS",
         description="Name of the policy currently governing whitewater admission when capacity is exceeded")
@@ -1260,10 +1275,10 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
         description="Latest measured number of substeps required to satisfy capillary wave stability")
     stat_capillary_clamped: BoolProperty(
         default=False,
-        description="Latest measured indicator that the capillary-required substep count was clamped by Max Substeps")
+        description="Surface tension wanted more substeps than Max Substeps allows")
     stat_substep_limiter: StringProperty(
         default="MINIMUM",
-        description="Name of the constraint (CFL, capillary, or minimum) that selected the most recent substep count")
+        description="What set the last substep count")
     stat_surface_tension_active_voxels: IntProperty(
         default=0,
         description="Latest measured count of voxels with active surface-tension forces")
@@ -1287,10 +1302,10 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
         description="Most recent status or error message reported by surface-tension computation")
     stat_native_solver_message: StringProperty(
         default="",
-        description="Why a pressure or viscosity solve fell back from CUDA graphs to a slower host loop, if it did")
+        description="Why a solve used the slower fallback, if it did")
     stat_learned_guess_message: StringProperty(
         default="",
-        description="Learned pressure guess state: empty while the setting is off, otherwise on, or off with the reason")
+        description="State of the learned pressure guess")
 
 
 # Domain-level settings
@@ -1358,71 +1373,65 @@ class FLUIDSIM_PG_domain(bpy.types.PropertyGroup):
     time_scale: FloatProperty(
         name="Time Scale", default=1.0, min=0.0, soft_max=4.0,
         update=_request_live,
-        description="Scale simulated time per timeline frame; higher values advance liquid faster and may require more substeps, lower values create slow motion, and zero pauses physics")
+        description="Speed of simulated time. Below 1 is slow motion, 0 freezes")
     cfl: FloatProperty(
         name="CFL", default=1.0, min=0.1, soft_max=5.0,
         update=_request_live,
-        description="Set the target Courant number used to size substeps; lower values use smaller, more stable steps at higher cost, while higher values use fewer steps with greater instability risk")
+        description="Step size target. Lower is steadier but slower")
     min_substeps: IntProperty(
         name="Min Substeps", default=1, min=1, max=16,
         update=_request_live,
-        description="Set the minimum solver steps taken per frame even when motion is slow; higher values improve temporal resolution but increase compute time")
+        description="Fewest steps per frame")
     max_substeps: IntProperty(
         name="Max Substeps", default=4, min=1, max=32,
         update=_request_live,
-        description="Cap adaptive solver steps per frame; higher values better satisfy CFL during fast motion but cost more, while lower values can clamp the time step and reduce accuracy")
+        description="Most steps per frame. Fast or thick liquid needs more")
     gravity: FloatVectorProperty(
         name="Gravity", size=3, default=(0.0, 0.0, -9.81), subtype="ACCELERATION",
         update=_request_live,
-        description="Set custom acceleration by axis when Scene Gravity is off; larger component magnitudes pull liquid more strongly in their signed directions")
+        description="Custom gravity, used when Scene Gravity is off")
     use_scene_gravity: BoolProperty(
         name="Use Scene Gravity", default=True, update=_request_live,
         description="Enable to use the scene gravity vector; disable to use the custom Gravity value below")
 
     # Domain / sparse grid
     resolution_divisions: IntProperty(
-        name="Resolution Divisions", default=64, min=8, soft_min=16, soft_max=512,
+        name="Resolution", default=64, min=8, soft_min=16, soft_max=512,
         update=_request_rebuild,
-        description="Set the number of simulation-grid cells along the longest domain axis; higher values capture finer detail but allocate more leaves, particles, VRAM, and compute, while resizing the domain changes the cell size and not the cell count")
+        description="Cells across the longest side of the domain. Higher is finer and slower")
     voxel_size: FloatProperty(
-        name="Voxel Size", default=0.05, min=_MIN_VOXEL_SIZE, precision=4, subtype="DISTANCE",
+        name="Cell Size", default=0.05, min=_MIN_VOXEL_SIZE, precision=4, subtype="DISTANCE",
         get=_get_voxel_size, set=_set_voxel_size,
-        description="Effective simulation-grid cell size in world units, derived as the longest domain axis divided by Resolution Divisions; writing it sets the divisions that give the nearest cell size")
+        description="Size of one cell. Set from Resolution and the domain size")
     leaf_capacity: IntProperty(
         name="Leaf Capacity", default=8192, min=64, max=262144,
         update=_request_rebuild,
-        description="Set the maximum allocated 8x8x8 sparse leaves; higher values allow a larger active liquid region but reserve more VRAM, while lower values save memory and can exhaust capacity sooner")
+        description="Starting room for the liquid region. Grows on its own")
     topology_expand: IntProperty(
         name="Topology Expand", default=1, min=0, max=4,
         update=_request_reset,
-        description="Set sparse-leaf dilation passes around active fluid; higher values allocate a wider safety band and more VRAM, while zero keeps only directly activated topology")
+        description="Extra room kept around the liquid. More is safer but uses more memory")
     open_boundaries: BoolProperty(
         name="Open Boundaries", default=False,
         update=_request_reset,
-        description="Enable to remove particles that leave the domain; disable to clamp them at domain limits instead")
+        description="Remove liquid that leaves the domain instead of keeping it in")
     domain_sdf_walls: BoolProperty(
-        name="Domain Collision Walls", default=True,
+        name="Solid Walls", default=True,
         update=_request_reset,
-        description="Build collision SDF walls around the domain bounds "
-                     "(recommended for closed domains; without this the "
-                     "pressure solve treats sparse-grid padding beyond the "
-                     "domain box as open space)")
+        description="Treat the domain edges as solid walls")
 
     # Particles
     max_particles: IntProperty(
-        name="Initial Particle Reserve", default=2_000_000, min=1024,
+        name="Particle Reserve", default=2_000_000, min=1024,
         max=50_000_000, update=_request_particle_capacity,
         description=(
-            "Set the particle capacity reserved when a solver starts. With Auto Grow enabled, "
-            "the live GPU pool can grow transactionally without rewriting this authored value; "
-            "an active pool never shrinks automatically"
+            "Particle room reserved at the start. Grows when Auto Grow is on"
         ))
     auto_grow_particles: BoolProperty(
-        name="Auto Grow Particle Pool", default=True,
+        name="Auto Grow", default=True,
         update=_request_particle_capacity,
         description=(
-            "Grow GPU particle and bin buffers transactionally when an admitted source needs more capacity; "
-            "the existing solver remains authoritative if the live VRAM guard or allocation refuses growth"
+            "Make more particle room when the liquid needs it"
         ))
     particle_growth_failure_policy: EnumProperty(
         name="If Growth Cannot Proceed",
@@ -1430,74 +1439,74 @@ class FLUIDSIM_PG_domain(bpy.types.PropertyGroup):
             ("DEFER", "Continue and Defer Emission",
              "Keep playback running, leave the source armed, and retry its whole batch later"),
             ("PAUSE", "Pause Live, Preserve Solver",
-             "Turn Live off after the current safe step while preserving the initialized solver and all particles"),
+             "Stop playing but keep the simulation as it is"),
         ),
         default="DEFER", update=_request_particle_capacity,
         description="Choose how a source behaves when guarded particle growth cannot allocate safely")
     particles_per_voxel: IntProperty(
-        name="Liquid Sampling", default=8, min=0, max=_C.MAX_PARTICLES_PER_VOXEL,
+        name="Particles/Cell", default=8, min=0, max=_C.MAX_PARTICLES_PER_VOXEL,
         update=_request_reset,
-        description="Set authoritative liquid rest density and inherited source occupancy; changing it requires Reset, while zero disables inherited liquid emission")
+        description="How many particles fill one cell. Needs a Reset")
     sample_type: EnumProperty(
         name="Transfer", items=_items(ParticleSampleType), default="FLIP",
         update=_request_live,
-        description="Choose the particle/grid velocity-transfer method; PIC is smoother and more dissipative, FLIP preserves motion and can be noisier, and APIC keeps rotation and swirl with little noise at 72 bytes of extra memory per particle; this changes the look of the motion, not the pressure solver")
+        description="How motion moves between particles and grid. FLIP is lively, PIC is calm")
     flip_ratio: FloatProperty(
         name="FLIP Ratio", default=0.97, min=0.0, max=1.0,
         update=_request_live,
-        description="FLIP mode only: blend PIC and FLIP velocity updates; increase toward 1 for more energetic, less dissipative motion, or decrease toward 0 for smoother, more damped motion")
+        description="Higher keeps more splashy motion; lower is calmer and smoother")
     trace_mode: EnumProperty(
         name="Trace", items=_items(TraceMode), default="RK3",
         update=_request_live,
-        description="Choose the trajectory integrator used for particle advection; higher-order modes improve curved-path accuracy but require more velocity samples")
+        description="How carefully particles follow the flow. RK3 is most accurate")
     relax_enabled: BoolProperty(
         name="Relax Particles", default=True, update=_request_live,
-        description="Enable to redistribute particles away from clumps each step; disable to preserve raw advection at lower cost but allow uneven sampling")
+        description="Spread out clumped particles each step")
     relax_strength: FloatProperty(
         name="Relax Strength", default=0.5, min=0.0, max=1.0,
         update=_request_live,
-        description="Scale particle redistribution; higher values separate clumps more aggressively, lower values preserve more original positions, and zero has no relaxation effect")
+        description="How strongly clumps are spread out")
     relax_mode: EnumProperty(
         name="Relax Mode", items=_items(RelaxMode),
         default="LOCAL_VOXEL", update=_request_live,
-        description="Choose whether relaxation compares particles only in their voxel or also in neighboring voxels; neighbor search is smoother but costs more")
+        description="Check only the same cell, or neighbour cells too (smoother, slower)")
     max_speed: FloatProperty(
         name="Max Speed", default=0.0, min=0.0, unit="VELOCITY",
         update=_request_live,
-        description="Set the particle speed limit in meters per second; lower positive values clamp motion more strongly, higher values allow faster motion, and zero disables limiting")
+        description="Speed limit for liquid, in m/s")
     limit_behavior: EnumProperty(
         name="Limit Behavior", items=_items(LimitBehavior), default="MAINTAIN",
         update=_request_live,
-        description="Choose how velocities above Max Speed are handled; changing the mode preserves, scales, or acceleration-limits excess motion")
+        description="What happens to liquid faster than Max Speed")
     limit_percent: FloatProperty(
         name="Limit Percent", default=0.5, min=0.0, max=1.0,
         update=_request_live,
-        description="Set the fraction of speed above Max Speed removed each step; higher values damp excess speed more strongly, while lower values retain more of it")
+        description="How much extra speed is removed. Higher damps more; lower keeps more")
 
     # Global forces
     directional_force: FloatVectorProperty(
         name="Directional Acceleration", size=3, default=(0.0, 0.0, 0.0),
         subtype="ACCELERATION", update=_request_live,
-        description="Set constant acceleration applied to every valid velocity face; larger component magnitudes drive stronger motion in their signed axis directions")
+        description="Constant push applied to all liquid")
     omnidirectional_force_center: FloatVectorProperty(
         name="Center", size=3, default=(0.0, 0.0, 0.0),
         update=_request_live,
-        description="Set the world-space origin of the radial global force; changing a component moves the attraction or repulsion center along that axis")
+        description="Centre point of the push or pull")
     omnidirectional_force_strength: FloatProperty(
         name="Radial Acceleration", default=0.0, update=_request_live,
-        description="Set radial acceleration; larger positive values repel more strongly, larger negative magnitudes attract more strongly, and zero disables the force")
+        description="Push away (positive) or pull in (negative) from the centre")
     omnidirectional_force_radius: FloatProperty(
         name="Radius", default=1.0, min=0.001, subtype="DISTANCE",
         update=_request_live,
-        description="Set the radial force's falloff distance; higher values affect a larger region more gradually, while lower values concentrate the force near its center")
+        description="Reach of the push or pull")
     force_diffusion: FloatProperty(
         name="Velocity Diffusion", default=0.0, min=0.0, max=1.0,
         update=_request_live,
-        description="Blend MAC velocity toward its six-neighbor average; higher values smooth and damp velocity more strongly, while zero leaves velocity unchanged")
+        description="Smooth out the flow. Higher damps motion more")
     dissipation_enabled: BoolProperty(
         name="Dissipate Particle Attribute", default=False,
         update=_request_live,
-        description="Enable to exponentially move the selected particle attribute toward Target over time; disable to leave it unchanged by dissipation")
+        description="Fade a particle value toward a target over time")
     dissipation_attribute: EnumProperty(
         name="Attribute",
         items=[
@@ -1506,334 +1515,314 @@ class FLUIDSIM_PG_domain(bpy.types.PropertyGroup):
             ("density", "Density", "Decay particle density toward the target value"),
         ],
         default="temperature", update=_request_live,
-        description="Choose which particle attribute Rate moves toward Target; changing it leaves the other attributes unaffected")
+        description="Which particle value fades")
     dissipation_rate: FloatProperty(
         name="Rate", default=0.0, min=0.0,
         update=_request_live,
-        description="Set exponential attribute decay per second; higher values approach Target faster, while zero prevents decay")
+        description="How fast it fades")
     dissipation_target: FloatProperty(
         name="Target", default=0.0, update=_request_live,
-        description="Set the value approached by the selected particle attribute; raising or lowering it changes the endpoint, while Rate controls how quickly particles get there")
+        description="Value it fades toward")
     attraction_enabled: BoolProperty(
-        name="Attract to Collision SDF", default=False,
+        name="Stick to Colliders", default=False,
         update=_request_live,
-        description="Enable to accelerate liquid toward colliders and closed domain walls; disable to apply no collision-surface attraction")
+        description="Pull liquid toward colliders and walls")
     attraction_strength: FloatProperty(
         name="Attraction Strength", default=0.0, update=_request_live,
-        description="Set acceleration toward collision surfaces; higher positive values pull liquid toward surfaces more strongly, zero adds no attraction, and negative values repel")
+        description="How strongly liquid is pulled to surfaces")
     attraction_max_distance: FloatProperty(
         name="Attraction Distance", default=1.0, min=0.001,
         subtype="DISTANCE", update=_request_live,
-        description="Set the maximum distance from collision surfaces affected by attraction; higher values pull from farther away, while lower values confine the effect near surfaces")
+        description="How far from a surface the pull reaches")
     count_stiffness: FloatProperty(
         name="Count Stiffness", default=0.0, min=0.0, soft_max=4.0,
         update=_request_live,
-        description="Scale anti-clumping pressure derived from particle counts; higher values separate crowded particles more strongly, while zero disables this correction")
+        description="Push crowded particles apart")
 
     # Pressure
     pressure_solver: EnumProperty(
         name="Solver", items=_items(ProjectNonDivergentSolver), default="PCG",
         update=_request_live,
-        description="Choose the linear solver for incompressibility; PCG usually converges faster, while Jacobi is simpler but often needs more iterations")
+        description="Solver that keeps the liquid from compressing. PCG is usually faster")
     pressure_iterations: IntProperty(
         name="Iterations", default=200, min=1, max=4000,
         update=_request_live,
-        description="Cap pressure-solver iterations; higher values can remove more divergence at greater cost, while lower values finish faster but may leave compressibility")
+        description="Most pressure solver steps. More keeps volume better but costs time")
     pressure_tolerance: FloatProperty(
         name="Tolerance", default=1.0e-5, min=0.0, precision=8,
         update=_request_live,
-        description="Set the pressure residual required for early convergence; lower values demand a more accurate solve and may take longer, while higher values stop sooner")
+        description="Accuracy target for the pressure solve. Lower is more exact")
     # Default is MULTIGRID since 4.0: Jacobi settles a 2 m column about 6% low
     # (tests/solver/test_hydrostatic_column.py). Files saved earlier keep
     # Jacobi; see blender/file_compat.py, migrate_domain_preconditioner.
     pressure_preconditioner: EnumProperty(
         name="Preconditioner",
         items=[
-            ("JACOBI", "Jacobi", "Use the diagonal preconditioner; the cheapest per iteration, but it needs more iterations on large or finely resolved domains"),
-            ("MULTIGRID", "Multigrid", "Use a multigrid V-cycle preconditioner; each iteration costs more but far fewer are needed on large or finely resolved domains"),
+            ("JACOBI", "Jacobi", "Cheapest per step, needs more steps on big domains"),
+            ("MULTIGRID", "Multigrid", "Fewer, costlier steps. Best for big or deep domains"),
         ],
         default="MULTIGRID", update=_request_live,
-        description="Choose the preconditioner for the PCG pressure solver; Multigrid can converge in fewer iterations on large domains, while Jacobi is cheaper per iteration. Used only by the PCG solver")
+        description="Speeds up the pressure solve. Multigrid suits big or deep domains")
     # Off by default: no trained weights ship because the 4.0 ship gate
     # (docs/specs/4.0/SPEC-learned-pressure-guess.md) was not met, so turning
     # it on falls back to a zero guess. Drawn under PCG so every setting is
     # reachable; see docs/RELEASE_4_0_STATUS.md for the measured numbers.
     pressure_learned_guess: BoolProperty(
-        name="Learned Pressure Guess", default=False, update=_request_reset,
-        description="Start each PCG pressure solve from a guess predicted by a small trained network instead of from zero; the solve still runs to the same tolerance, falls back to zero silently when no valid weights file is installed, and changing it resets the solver")
+        name="Learned Guess", default=False, update=_request_reset,
+        description="Start pressure from a learned guess. Often faster. Changing it resets the solver")
     pressure_threshold: FloatProperty(
         name="Threshold", default=0.0, min=0.0, max=1.0,
         update=_request_live,
-        description="Remove solved pressures below this fraction of the frame's pressure range; higher values suppress more small pressure detail, while zero keeps all solved values")
+        description="Drop pressure values below this share of the range")
 
     # Viscosity
     viscosity_enabled: BoolProperty(
-        name="Enable Viscosity", default=False, update=_request_live,
-        description="Enable the implicit viscosity solve to make liquid resist shear; disable it for inviscid motion and lower compute cost")
+        name="Viscosity", default=False, update=_request_live,
+        description="Make the liquid thick, like honey or paint")
     viscosity_solver: EnumProperty(
         name="Solver", items=_items(ViscositySolver), default="PCG",
         update=_request_live,
-        description="Choose the linear solver for viscosity diffusion; PCG usually converges faster, while Jacobi is simpler but often needs more iterations")
+        description="Solver for thickness. PCG is usually faster")
     viscosity_constant: FloatProperty(
-        name="Viscosity", default=0.05, min=0.0, soft_max=100.0,
+        name="Thickness", default=0.05, min=0.0, soft_max=100.0,
         update=_request_live,
-        description="Set constant kinematic viscosity when From Particles is off; higher values produce thicker, slower-spreading liquid, while zero adds no viscous resistance")
+        description="How thick the liquid is (m²/s). 0 is water-thin")
     viscosity_from_particles: BoolProperty(
         name="From Particles", default=False,
         update=_request_live,
-        description="Enable to derive viscosity from each particle attribute; disable to apply the same constant Viscosity value to all liquid")
+        description="Read thickness from each source instead of one value")
     viscosity_iterations: IntProperty(
         name="Iterations", default=_C.DEFAULT_VISCOSITY_ITERATIONS,
         min=1, max=1000,
         update=_request_live,
-        description="Cap viscosity-solver iterations; higher values can converge thick fluids more accurately at greater cost, while lower values finish faster with more residual error")
+        description="Most thickness solver steps")
     viscosity_tolerance: FloatProperty(
         name="Tolerance", default=1.0e-4, min=0.0, precision=8,
         update=_request_live,
-        description="Set the viscosity residual required for early convergence; lower values demand a tighter solve and may take longer, while higher values stop sooner")
+        description="Accuracy target for the thickness solve")
 
     # Surface tension
     surface_tension_enabled: BoolProperty(
-        name="Enable Surface Tension", default=False, update=_request_reset,
-        description="Enable continuum-surface-force capillarity from the liquid SDF; changing allocation state resets the solver")
+        name="Surface Tension", default=False, update=_request_reset,
+        description="Pull the surface tight, forming drops and beads. Needs a Reset")
     surface_tension_coefficient: FloatProperty(
         name="Coefficient", default=0.072, min=0.0, soft_max=1.0,
         precision=5, update=_request_live,
-        description="Set surface-tension coefficient in newtons per metre; water near room temperature is approximately 0.072 N/m, higher values form tighter droplets, and zero applies no force")
+        description="Strength in N/m. Water is about 0.072")
     surface_tension_density: FloatProperty(
         name="Liquid Density", default=1000.0, min=1.0e-6,
         soft_min=1.0, soft_max=5000.0, update=_request_live,
-        description="Set liquid density in kilograms per cubic metre for capillary acceleration and timestep stability; higher density reduces surface-tension acceleration")
+        description="Liquid density in kg/m³ used by surface tension")
     surface_tension_band_voxels: FloatProperty(
         name="Force Band", default=1.5, min=0.5, max=8.0,
         update=_request_live,
-        description="Set the half-width of the compact surface-force band in simulation voxels; wider bands are smoother but spread the force over more cells")
+        description="Width of the surface band the force acts in, in cells")
     surface_tension_safety: FloatProperty(
         name="Timestep Safety", default=0.5, min=0.05, max=1.0,
         update=_request_live,
-        description="Scale the explicit capillary timestep limit; lower values request more conservative substeps and higher values reduce cost with less margin")
+        description="Step size safety. Lower is steadier but slower")
     surface_tension_smoothing_iterations: IntProperty(
         name="Normal Smoothing", default=1, min=0, max=8,
         update=_request_live,
-        description="Set normalized 7-point smoothing passes for SDF normals; more passes reduce curvature noise but soften small capillary features")
+        description="Smooth the surface direction. More is calmer, less detailed")
 
     # Clear dye color mixing
     species_enabled: BoolProperty(
-        name="Enable Color Mixing", default=False, update=_request_reset,
-        description="Mix the existing source colors on the GPU; changing color-channel storage resets the solver")
+        name="Color Mixing", default=False, update=_request_reset,
+        description="Let source colours mix on the GPU. Needs a Reset")
     species_mixing_rate: FloatProperty(
         name="Mixing Strength", default=8.0, min=0.0, soft_max=40.0,
         update=_request_live,
-        description="Control how quickly nearby liquid particle colors approach their local mixture; zero preserves source colors")
+        description="How fast nearby colours blend. 0 keeps them apart")
 
     # Narrow-band particles (Setup stage; solver support lands in a later stop)
     narrow_band_enabled: BoolProperty(
-        name="Narrow-Band Particles", default=False, update=_request_reset,
-        description="Keep particles only near the liquid surface and carry the deep interior on the grid, which needs far fewer particles in deep water; blocked by color mixing, viscosity from particles, scalar field sources and attribute export, and resets the solver")
+        name="Narrow Band", default=False, update=_request_reset,
+        description="Keep particles only near the surface. Much faster for deep water")
     narrow_band_voxels: FloatProperty(
         name="Band Width", default=3.0, min=1.0, soft_min=2.0, soft_max=6.0,
         update=_request_reset,
-        description="Set how many simulation voxels below the liquid surface keep particles; narrower bands save more particles but can make the surface pop below 2 voxels, and above 6 there is little saving")
+        description="Depth below the surface that keeps particles, in cells")
 
     # Surface
     surface_enabled: BoolProperty(
-        name="Generate Surface", default=True,
+        name="Surface", default=True,
         update=_request_surface_refresh,
-        description="Enable to build a marching-cubes mesh from liquid particles; disable to skip surface extraction and its GPU, CPU, and viewport cost")
+        description="Build a liquid mesh")
     particle_radius_scale: FloatProperty(
         name="Particle Radius", default=1.2, min=0.5, soft_max=4.0,
         update=_request_surface_refresh,
-        description="Scale each particle's sphere radius when building the surface SDF; higher values join gaps and create a fuller, thicker surface, while lower values reveal smaller features and can create holes")
+        description="Size of each particle in the mesh. Higher fills gaps")
     surface_splat_radius: IntProperty(
         name="Splat Radius", default=2, min=1, max=16,
         update=_request_surface_refresh,
         description=(
-            "Set the minimum voxel neighborhood stamped by each particle into the surface SDF. "
-            "Higher values widen and smooth particle influence but increase GPU work; lower values are sharper and cheaper. "
-            "Particle size may require a larger effective radius than this minimum"))
+            "Particle reach in cells. Higher fills gaps but costs GPU work; lower keeps detail"))
     surface_resolution_mode: EnumProperty(
         name="Resolution Mode", items=_items(SurfaceResolutionMode),
         default="SIMULATION", update=_request_surface_refresh,
-        description="Choose whether surface resolution follows the simulation grid, a multiplier, or an explicit voxel size; changing it can rebuild the surface grid and alter detail, VRAM, and extraction time")
+        description="Mesh detail: same as the simulation, a multiple of it, or a set size")
     surface_resolution_multiplier: FloatProperty(
         name="Resolution Multiplier", default=2.0, min=0.25, soft_max=4.0, max=8.0,
         update=_request_surface_refresh,
-        description="Scale surface-grid density relative to the simulation grid; higher values use smaller surface voxels for finer detail with more VRAM and extraction cost, while lower values are coarser and cheaper; 2 means half-size voxels")
+        description="Mesh detail compared with the simulation grid. Higher is finer")
     surface_voxel_size: FloatProperty(
         name="Surface Voxel Size", default=0.0, min=0.0, soft_max=1.0,
         precision=5, subtype="DISTANCE", update=_request_surface_refresh,
-        description="Set explicit surface-grid cell size in Custom mode; smaller values produce finer meshes with more VRAM and extraction work, while larger values are coarser and cheaper; zero falls back to simulation voxel size")
+        description="Mesh cell size in Custom mode. Smaller is finer")
     surface_leaf_capacity_scale: FloatProperty(
         name="Leaf Capacity Scale", default=8.0, min=1.0, soft_max=16.0, max=128.0,
         update=_request_surface_refresh,
         description=(
-            "Multiply the simulation leaf budget for a separate render-surface sparse grid. "
-            "Higher values cover more fine-resolution liquid but reserve more VRAM; lower values save memory but may exhaust surface leaves. "
-            "This matters when surface and simulation voxel sizes differ"))
+            "Starting room for fine mesh leaves. Higher covers more; lower saves memory"))
     surface_max_dense_dim: IntProperty(
         name="Max Dense Dim", default=512, min=32, max=2048,
         update=_request_surface_refresh,
         description=(
-            "Cap the marching-cubes dense extraction span on any axis, in surface voxels. "
-            "Higher values allow larger active surfaces but can sharply increase VRAM and extraction time; lower values fail surface extraction sooner when the liquid span exceeds the cap. "
-            "No effect with sparse extraction (Warp 1.18 or newer), which has no span cap; it still applies on Warp 1.17"))
+            "Largest mesh block per axis. Higher allows bigger surfaces; lower saves memory"))
     surface_update_cadence: EnumProperty(
         name="Update Cadence", items=_items(SurfaceUpdateCadence),
         default="FRAME", update=_request_surface_refresh,
-        description="Choose when the expensive render surface rebuilds; more frequent updates track substeps better but cost more, while manual updates are cheapest and can appear stale")
+        description="When the mesh is rebuilt")
     live_surface_publish_cadence: IntProperty(
         name="Live Surface Every", default=1, min=1, max=8,
         update=_request_surface_refresh,
-        description=("Set how often the Blender viewport mesh publishes during live playback; "
-                     "higher values publish less often for better responsiveness, while 1 publishes every frame; physics, cache, and exports still evaluate every frame"))
+        description=("Update the mesh every N frames while playing. 1 is every frame"))
     surface_build_lowres_sdf: BoolProperty(
         name="Keep Sim Surface Field", default=False,
         update=_request_surface_refresh,
-        description="Enable to retain the simulation-resolution SDF alongside a separate render surface; whitewater always rebuilds this solver dependency even when this render-only preference is disabled")
+        description="Also keep the coarse surface field next to a finer mesh")
     surface_filter_type: EnumProperty(
         name="Filter", items=_items(SdfFilterType), default="BOX",
         update=_request_surface_refresh,
-        description="Choose the operation of the Filter pass, which runs first, before Dilate, Erode and Smooth; the same four operations exist as their own passes, so use this one to change their order, for example Erode first and then Dilate")
+        description="Operation of the first clean-up pass")
     surface_filter_iterations: IntProperty(
         name="Filter Iterations", default=0, min=0, max=16,
         update=_request_surface_refresh,
-        description="Set passes of the selected SDF filter; higher values strengthen and widen the effect but cost more, while zero skips this stage")
+        description="Passes of the first clean-up filter. 0 skips it")
     surface_filter_strength: FloatProperty(
         name="Filter Strength", default=0.7, min=0.0, max=1.0,
         update=_request_surface_refresh,
-        description="Blend each general filter pass with the original SDF; higher values apply the selected filter more strongly, while zero leaves the field unchanged")
+        description="Strength of each filter pass")
     surface_dilate_iterations: IntProperty(
         name="Dilate Iterations", default=0, min=0, max=16,
         update=_request_surface_refresh,
-        description="Set dedicated surface-expansion passes; higher values thicken and connect the liquid surface at greater cost, while zero skips dilation")
+        description="Passes that grow the surface. 0 skips")
     surface_dilate_strength: FloatProperty(
         name="Dilate Strength", default=1.0, min=0.0, max=1.0,
         update=_request_surface_refresh,
-        description="Scale each dilation pass; higher values expand the surface more per pass, while zero prevents expansion")
+        description="How much each pass grows the surface")
     surface_erode_iterations: IntProperty(
         name="Erode Iterations", default=0, min=0, max=16,
         update=_request_surface_refresh,
-        description="Set dedicated surface-contraction passes; higher values thin the liquid and remove small features at greater cost, while zero skips erosion")
+        description="Passes that shrink the surface. 0 skips")
     surface_erode_strength: FloatProperty(
         name="Erode Strength", default=1.0, min=0.0, max=1.0,
         update=_request_surface_refresh,
-        description="Scale each erosion pass; higher values contract the surface more per pass, while zero prevents contraction")
+        description="How much each pass shrinks the surface")
     surface_smooth_type: EnumProperty(
         name="Smooth Type", items=SURFACE_SMOOTH_ITEMS,
         default="BOX", update=_request_surface_refresh,
-        description="Choose box averaging or curvature-flow smoothing; changing it alters how details are softened and how strongly volume is preserved")
+        description="Box is quick; Mean Curvature keeps shape better")
     surface_smooth_iterations: IntProperty(
         name="Smooth Iterations", default=1, min=0, max=16,
         update=_request_surface_refresh,
-        description="Set dedicated smoothing passes; higher values remove more small-scale detail and cost more, while zero leaves the post-filter surface unsmoothed")
+        description="Smoothing passes. More is softer, less detailed")
     surface_smooth_strength: FloatProperty(
         name="Smooth Strength", default=0.7, min=0.0, max=1.0,
         update=_request_surface_refresh,
-        description="Blend each smoothing pass with the current SDF; higher values soften the surface more, while zero prevents smoothing")
+        description="Strength of each smoothing pass")
     surface_smooth_preserve_splashes: FloatProperty(
         name="Preserve Splashes", default=0.0, min=0.0, max=1.0,
         update=_request_surface_refresh,
-        description=("Lower the Smooth pass where particles are sparse (splashes, thin sheets, drops) while calm, dense liquid is smoothed as before; "
-                     "higher values keep more splash detail, while zero smooths everywhere equally"))
+        description=("Smooth less where liquid is thin, to keep splashes"))
     surface_detail_enabled: BoolProperty(
         name="Sharp Surfacing", default=False,
         update=_request_surface_refresh,
-        description=("Draw each particle as an ellipsoid shaped by its neighbours instead of a round ball, giving flatter calm water, thin sheets and crisper edges from the same particles; "
-                     "costs one neighbour search per particle and changes only the render surface, never the simulation"))
+        description=("Sharper mesh: flatter calm water, thin sheets, crisp edges"))
     surface_detail_neighbor_radius: FloatProperty(
         name="Neighbour Radius", default=2.0, min=1.0, max=4.0,
         update=_request_surface_refresh,
-        description=("Set how far each particle looks for neighbours to choose its shape, in simulation voxels; "
-                     "higher values give smoother, more stable shapes at more GPU cost, while lower values follow small features but can flicker"))
+        description=("How far each particle looks to shape itself, in cells"))
     surface_detail_max_stretch: FloatProperty(
         name="Max Stretch", default=4.0, min=1.0, max=8.0,
         update=_request_surface_refresh,
-        description=("Cap how much longer an ellipsoid's longest axis may be than its shortest; "
-                     "higher values make thinner sheets and sharper edges but can streak, while 1 keeps round balls"))
+        description=("How thin sheets may get. Higher is sharper but can streak"))
     surface_detail_flatten: FloatProperty(
         name="Flatten", default=0.5, min=0.0, max=1.0,
         update=_request_surface_refresh,
-        description=("Pull each particle toward the centre of its neighbours before drawing it; "
-                     "higher values flatten bumpy calm water more but can slightly shrink thin features, while zero leaves particles in place"))
+        description=("Flatten bumpy calm water"))
     surface_waves_enabled: BoolProperty(
         name="Surface Waves", default=False,
         update=_request_surface_refresh,
-        description=("Add ripples finer than the surface voxels, started where the liquid bends more sharply than its grid can show and carried along by its motion; "
-                     "costs a small wave simulation on the surface each frame and changes only the render surface, never the simulation"))
+        description=("Add fine ripples the grid is too coarse to show"))
     surface_waves_detail: FloatProperty(
         name="Wave Detail", default=0.5, min=0.1, max=1.0,
         update=_request_surface_refresh,
-        description=("Set the spacing of the wave points as a fraction of the surface voxel size; "
-                     "lower values give finer ripples at more GPU cost, while 1 keeps waves at the surface resolution"))
+        description=("Ripple spacing. Lower is finer and costs more"))
     surface_waves_strength: FloatProperty(
         name="Wave Strength", default=1.0, min=0.0, max=10.0,
         update=_request_surface_refresh,
-        description=("Scale how strongly sharp bends start new waves; "
-                     "higher values give choppier water, while zero adds no new waves"))
+        description=("How choppy the ripples are"))
     surface_waves_damping: FloatProperty(
         name="Wave Damping", default=1.5, min=0.0, max=20.0,
         update=_request_surface_refresh,
-        description=("Set how fast waves fade, per second; "
-                     "higher values keep ripples near where they start, while lower values let them travel and linger"))
+        description=("How fast ripples fade"))
     surface_sheet_detail_enabled: BoolProperty(
         name="Sheet Detail", default=False,
         update=_request_surface_refresh,
-        description=("Split the particles in thin sheets and drops into smaller ones that the flow can pull apart, so sheets tear into lace and fragments like a finer simulation; "
-                     "costs extra particles only where the liquid is thin and changes only the render surface, never the simulation. Needs a Surface Resolution finer than the simulation to show"))
+        description=("Let thin sheets tear into lace and drops (experimental)"))
     surface_sheet_detail_split: IntProperty(
         name="Split", default=8, min=2, max=27,
         update=_request_surface_refresh,
-        description=("Set how many small particles replace each particle in a thin sheet; "
-                     "higher values give finer tears and fragments at more GPU cost, while 2 adds the least"))
+        description=("Small particles made from each sheet particle"))
     surface_sheet_detail_thin: FloatProperty(
         name="Thin Below", default=0.35, min=0.05, max=0.9,
         update=_request_surface_refresh,
-        description=("Treat liquid as a thin sheet where it has fewer neighbours than this share of full liquid; "
-                     "higher values add detail to thicker sheets and edges, while lower values keep it to the thinnest sheets and drops"))
+        description=("How thin liquid must be to count as a sheet"))
     surface_sheet_detail_max_age: FloatProperty(
         name="Max Age", default=2.0, min=0.1, max=10.0,
         update=_request_surface_refresh,
-        description=("Remove a small particle after this many seconds; "
-                     "higher values keep long-lived spray and tears, while lower values keep the particle count down"))
+        description=("Lifetime of the small particles, in seconds"))
 
     # Whitewater
     whitewater_enabled: BoolProperty(
-        name="Enable Whitewater", default=False,
+        name="Whitewater", default=False,
         update=_request_whitewater_refresh,
-        description="Enable secondary bubble and spray particles from liquid churn; disable to skip their emission, simulation, memory, and display cost")
+        description="Add foam, spray and bubbles")
     max_whitewater: IntProperty(
         name="Max Whitewater", default=1_000_000, min=1024, max=20_000_000,
         update=_request_rebuild,
-        description="Set the GPU capacity for whitewater particles; higher values allow more bubbles and spray but reserve more VRAM, while lower values cap emission sooner")
+        description="Most whitewater particles")
     ww_churn_decay: FloatProperty(
         name="Churn Decay", default=2.0, min=0.0, update=_request_live,
-        description="Set how quickly stored churn fades per second; higher values shorten emission after motion subsides, while zero preserves churn")
+        description="How fast churn fades after motion calms")
     ww_churn_gain: FloatProperty(
         name="Churn Gain", default=1.0, min=0.0, update=_request_live,
-        description="Scale churn generated by turbulent liquid motion; higher values create stronger whitewater triggers, while zero prevents new churn")
+        description="How much rough motion builds churn")
     ww_churn_threshold: FloatProperty(
         name="Churn Threshold", default=0.5, min=0.0, update=_request_live,
-        description="Set the churn level required for whitewater emission; higher values restrict emission to stronger turbulence, while lower values emit more readily")
+        description="Churn needed before whitewater appears. Higher means less")
     ww_emission_rate: FloatProperty(
         name="Emission Rate", default=2.0, min=0.0, update=_request_live,
-        description="Scale whitewater particles spawned from eligible liquid; higher values produce denser bubbles and spray at greater cost, while zero emits none")
+        description="How much whitewater is made")
     ww_surface_band: FloatProperty(
-        name="Emission Surface Band", default=2.0, min=0.05, soft_max=8.0,
+        name="Surface Band", default=2.0, min=0.05, soft_max=8.0,
         update=_request_live,
-        description="Set the liquid-SDF emission band in voxels; higher values admit candidates farther from the interface")
+        description="How far from the surface whitewater can start, in cells")
     ww_min_speed: FloatProperty(
         name="Min Speed", default=0.5, min=0.0, update=_request_live,
-        description="Set the minimum liquid speed eligible for whitewater emission; higher values restrict emission to faster motion, while lower values include calmer flow")
+        description="Slowest liquid that makes whitewater")
     ww_life_min: FloatProperty(
         name="Life Min", default=1.0, min=0.0, update=_request_live,
-        description="Set the shortest whitewater lifetime in seconds; higher values keep every whitewater particle visible longer and increase occupancy")
+        description="Shortest whitewater lifetime, in seconds")
     ww_life_max: FloatProperty(
         name="Life Max", default=3.0, min=0.0, update=_request_live,
-        description="Set the longest whitewater lifetime in seconds; higher values allow some particles to persist longer and increase occupancy")
+        description="Longest whitewater lifetime, in seconds")
     ww_foam_band: FloatProperty(
         name="Foam Band", default=1.0, min=0.05, soft_max=8.0,
         update=_request_live,
-        description="Set the near-surface foam band in voxels; deeper particles classify as bubbles and sufficiently elevated fast particles classify as spray")
+        description="Depth that counts as foam. Deeper is bubbles, above is spray")
     ww_spray_min_speed: FloatProperty(
         name="Spray Speed", default=0.5, min=0.0, update=_request_live,
         description="Set the minimum speed required to enter spray above the foam band")
@@ -1842,9 +1831,9 @@ class FLUIDSIM_PG_domain(bpy.types.PropertyGroup):
         update=_request_live,
         description="Separate foam/bubble/spray enter and exit thresholds to prevent rapid type flicker")
     ww_foam_advection: FloatProperty(
-        name="Foam Fluid Advection", default=1.0, min=0.0, max=1.0,
+        name="Foam Follows Flow", default=1.0, min=0.0, max=1.0,
         update=_request_live,
-        description="Blend foam velocity toward the surrounding liquid each substep; one follows the liquid fully")
+        description="How closely foam follows the liquid. 1 follows fully")
     ww_foam_preservation: FloatProperty(
         name="Foam Preservation", default=0.0, min=0.0, max=1.0,
         update=_request_live,
@@ -1859,7 +1848,7 @@ class FLUIDSIM_PG_domain(bpy.types.PropertyGroup):
         description="Multiply base lifetime while particles are classified as foam")
     ww_bubble_drag: FloatProperty(
         name="Bubble Drag", default=4.0, min=0.0, update=_request_live,
-        description="Set how quickly bubbles follow surrounding liquid velocity; higher values couple bubbles more strongly, while zero lets them retain their own motion")
+        description="How closely bubbles follow the liquid")
     ww_bubble_buoyancy: FloatProperty(
         name="Bubble Buoyancy", default=1.0, min=0.0, soft_max=4.0,
         update=_request_live,
@@ -1870,7 +1859,7 @@ class FLUIDSIM_PG_domain(bpy.types.PropertyGroup):
         description="Multiply base lifetime while particles are classified as bubbles")
     ww_spray_drag: FloatProperty(
         name="Spray Drag", default=0.2, min=0.0, update=_request_live,
-        description="Set aerodynamic damping on spray velocity; higher values slow spray more quickly, while zero preserves ballistic motion")
+        description="Air drag on spray")
     ww_spray_gravity_scale: FloatProperty(
         name="Spray Gravity", default=1.0, min=0.0, soft_max=4.0,
         update=_request_live,
@@ -1884,36 +1873,36 @@ class FLUIDSIM_PG_domain(bpy.types.PropertyGroup):
     height_enabled: BoolProperty(
         name="Height Fill", default=False,
         update=_request_reset,
-        description="Enable to fill the domain below the configured height when the solver resets; disable to omit this height source")
+        description="Fill the domain with liquid up to a height")
     height_base: FloatProperty(
         name="Base Height", default=0.3, subtype="DISTANCE",
         update=_request_reset,
-        description="Set the world-space base fill level; higher values fill more of the domain vertically, while lower values fill less")
+        description="Fill level (world Z)")
     height_back_mode: EnumProperty(
         name="Back Mode", items=HEIGHT_BACK_MODE_ITEMS, default="FLAT",
         update=_request_reset,
-        description="Choose how the height source closes behind its profile; changing it switches between a flat and an image-profiled back surface")
+        description="Flat back, or shaped by the Height Profile image")
     height_profile_image: PointerProperty(
         name="Height Profile", type=bpy.types.Image, update=_request_reset,
-        description="Select a grayscale image sampled across the domain as a height offset; changing it replaces the fill profile, while an empty image produces no image variation")
+        description="Greyscale image that shapes the fill height")
     height_profile_scale: FloatProperty(
         name="Profile Scale", default=1.0, update=_request_reset,
-        description="Scale grayscale height offsets from the profile image; larger absolute values create taller variation, zero flattens the profile, and negative values invert it")
+        description="How tall the image shapes the fill")
     height_emission_mode: EnumProperty(
         name="Fill Lifecycle", items=_items(SourceEmissionMode),
         default=SourceEmissionMode.INITIAL_FILL.name,
         update=_request_reset,
-        description="Choose whether the height region fills once after initialization or is replenished continuously; changing it resets lifecycle state")
+        description="Fill once, or keep it topped up")
     height_error: StringProperty(
         name="Height Fill Error", default="",
         description="Most recent error reported while filling the height source, if any")
     height_velocity: FloatVectorProperty(
         name="Velocity", size=3, default=(0.0, 0.0, 0.0), subtype="VELOCITY",
         update=_request_reset,
-        description="Set initial velocity for height-fill particles; changing components changes their starting speed and direction")
+        description="Starting speed of the fill liquid")
     height_emit_particles: BoolProperty(
         name="Emit Particles", default=True, update=_request_reset,
-        description="Enable to seed liquid particles in the height region; disable to keep the height configuration without creating particles")
+        description="Add particles in the fill region")
 
     # Production render attributes
     # Inventory changes are reset-tier because color/source/UID channels are
@@ -1923,9 +1912,7 @@ class FLUIDSIM_PG_domain(bpy.types.PropertyGroup):
     export_attributes: BoolProperty(
         name="Export Attributes", default=False, update=_request_reset,
         description=(
-            "Enable to publish and cache the per-point attributes selected in Advanced "
-            "(velocity, age, motion blur and so on); disable for faster playback and "
-            "baking and smaller caches. Whitewater type is always kept"))
+            "Save extra point data (velocity, age, motion blur). Slower"))
     surface_attribute_velocity: BoolProperty(
         name="Velocity", default=True, update=_request_reset,
         description="Publish world-units-per-second liquid velocity on surface vertices")
@@ -2005,11 +1992,11 @@ class FLUIDSIM_PG_domain(bpy.types.PropertyGroup):
     # Diagnostics
     profiling_enabled: BoolProperty(
         name="Enable Profiling", default=False, update=_request_rebuild,
-        description="Enable per-phase solver timing collection for diagnostics; disable to avoid synchronization and measurement overhead")
+        description="Time each solver step")
     profiling_sync: BoolProperty(
         name="Accurate GPU Timing", default=True,
         update=_request_rebuild,
-        description="Enable CUDA synchronization around each phase for accurate timings at higher profiling cost; disable for lower overhead but less precise asynchronous measurements")
+        description="Exact GPU timings, at some extra cost")
 
 
 CLASSES = (

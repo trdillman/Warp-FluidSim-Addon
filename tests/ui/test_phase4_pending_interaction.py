@@ -237,6 +237,260 @@ def test_revert_pending_values_restores_applied_snapshot(monkeypatch):
     assert bridge.pending.pending_presentation(scene)["action"] == "NONE"
 
 
+class _IDScene(dict):
+    """A scene stand-in that also holds ID properties (``scene[key]``)."""
+
+
+def test_revert_restores_the_quality_model_stamp(monkeypatch):
+    """Review finding on PR #109: an old file picks a new tier (which stamps the
+    scene) and then reverts; it must get its legacy Quality multiplier back."""
+    from fluidSim_warp_blender51.blender.quality_tiers import QUALITY_MODEL_KEY
+
+    bridge = _bridge(monkeypatch)
+    scene = _IDScene()
+    scene.__dict__.update(vars(_scene()))
+    _activate(bridge, scene, frame=3)
+    scene[QUALITY_MODEL_KEY] = 2
+    scene.fluidsim.domain_object.fluidsim_domain.voxel_size = 0.025
+    bridge.pending.request_scene_update(scene, bridge.pending.SceneUpdate.REBUILD)
+
+    assert bridge.pending.revert_pending_values(scene) is True
+    assert QUALITY_MODEL_KEY not in scene
+
+    # A run applied on an explicit (4.2) scene keeps its stamp through Revert.
+    scene[QUALITY_MODEL_KEY] = 2
+    _activate(bridge, scene, frame=3)
+    scene.fluidsim.domain_object.fluidsim_domain.voxel_size = 0.05
+    bridge.pending.request_scene_update(scene, bridge.pending.SceneUpdate.REBUILD)
+    assert bridge.pending.revert_pending_values(scene) is True
+    assert scene[QUALITY_MODEL_KEY] == 2
+
+
+def test_switching_to_real_tier_values_stages_a_rebuild(monkeypatch):
+    """Review finding on PR #109: an old scene whose values already match the
+    tier recipe still changes grid when the hidden multiplier goes away."""
+    from fluidSim_warp_blender51.blender.quality_tiers import QUALITY_MODEL_KEY
+
+    bridge = _bridge(monkeypatch)
+    scene = _IDScene()
+    scene.__dict__.update(vars(_scene()))
+    sess, _solver = _activate(bridge, scene, frame=3)
+    assert bridge.pending.refresh_pending_state(scene, sess).pending_action is None
+
+    scene[QUALITY_MODEL_KEY] = 2  # a tier was picked; no stored value moved
+    state = bridge.pending.refresh_pending_state(scene, sess)
+    assert state.pending_action is bridge.pending.SceneUpdate.REBUILD
+    assert "Reinitialize: quality_model" in state.pending_reasons
+
+
+def test_revert_puts_back_every_value_a_tier_wrote(monkeypatch):
+    """Review finding on PR #109: Revert after picking a tier also restores the
+    tier's live and surface values (pressure, substeps, surface detail)."""
+    from fluidSim_warp_blender51.blender import quality_tiers
+    from fluidSim_warp_blender51.blender.quality_tiers import QUALITY_MODEL_KEY
+
+    bridge = _bridge(monkeypatch)
+    scene = _IDScene()
+    scene.__dict__.update(vars(_scene()))
+    scene[QUALITY_MODEL_KEY] = 2
+    domain_obj = scene.fluidsim.domain_object
+    domain_obj.get = lambda key, default=None: domain_obj.__dict__.get("_ids", {}).get(key, default)
+    domain = domain_obj.fluidsim_domain
+    scene.fluidsim.quality = "PREVIEW"
+    quality_tiers.apply_tier(scene)
+    _activate(bridge, scene, frame=3)
+    before = {name: getattr(domain, name) for name in (
+        "pressure_iterations", "max_substeps", "surface_resolution_multiplier",
+        "resolution_divisions")}
+
+    scene.fluidsim.quality = "FINAL"
+    changed = quality_tiers.apply_tier(scene)
+    assert "pressure_iterations" in changed
+    assert "surface_resolution_multiplier" in changed
+    bridge.pending.request_scene_update(scene, bridge.pending.SceneUpdate.REBUILD)
+    updates = []
+    monkeypatch.setattr(bridge.pending, "request_scene_update",
+                        lambda _scene, action: updates.append(action))
+    assert bridge.pending.revert_pending_values(scene) is True
+    after = {name: getattr(domain, name) for name in before}
+    assert after == before
+    # The restored surface values reach the solver too, not only the UI.
+    assert bridge.pending.SceneUpdate.SURFACE in updates
+
+
+def test_revert_puts_back_a_tier_written_to_another_domain(monkeypatch):
+    """Review finding on PR #109: a tier picked after switching to domain B is
+    undone on B in full, not only the fields outside A's run snapshot."""
+    from types import SimpleNamespace
+
+    from fluidSim_warp_blender51.blender import quality_tiers
+    from fluidSim_warp_blender51.blender.quality_tiers import QUALITY_MODEL_KEY
+
+    bridge = _bridge(monkeypatch)
+    scene = _IDScene()
+    scene.__dict__.update(vars(_scene()))
+    scene[QUALITY_MODEL_KEY] = 2
+    first = scene.fluidsim.domain_object
+    first.get = lambda key, default=None: default
+    scene.fluidsim.quality = "PREVIEW"
+    quality_tiers.apply_tier(scene)
+    _activate(bridge, scene, frame=3)
+
+    second = SimpleNamespace(**{k: v for k, v in vars(first).items() if k != "fluidsim_domain"})
+    second.name = "Domain B"
+    second.get = lambda key, default=None: default
+    second.fluidsim_domain = SimpleNamespace(**vars(first.fluidsim_domain))
+    scene.fluidsim.domain_object = second
+    names = ("pressure_iterations", "max_substeps", "resolution_divisions", "max_particles")
+    before = {name: getattr(second.fluidsim_domain, name) for name in names}
+    scene.fluidsim.quality = "FINAL"
+    assert "resolution_divisions" in quality_tiers.apply_tier(scene)
+    bridge.pending.request_scene_update(scene, bridge.pending.SceneUpdate.REBUILD)
+    monkeypatch.setattr(bridge.pending, "request_scene_update", lambda *_args: None)
+
+    bridge.pending.revert_pending_values(scene)
+    assert {name: getattr(second.fluidsim_domain, name) for name in names} == before
+
+
+class _IDDomain:
+    """Domain object stand-in that also holds ID properties."""
+
+    def __init__(self, obj):
+        self.__dict__.update(vars(obj))
+        self._ids = {}
+
+    def get(self, key, default=None):
+        return self._ids.get(key, default)
+
+    def __setitem__(self, key, value):
+        self._ids[key] = value
+
+    def __contains__(self, key):
+        return key in self._ids
+
+    def __delitem__(self, key):
+        del self._ids[key]
+
+
+def _preview_run(monkeypatch, bridge):
+    from fluidSim_warp_blender51.blender import quality_tiers, solver_settings
+    from fluidSim_warp_blender51.sim.quality_contract import TIER_OWNED_SETTINGS
+
+    scene = _IDScene()
+    scene.__dict__.update(vars(_scene()))
+    domain_obj = _IDDomain(scene.fluidsim.domain_object)
+    scene.fluidsim.domain_object = domain_obj
+    scene.fluidsim.quality = "PREVIEW"
+    monkeypatch.setattr(
+        solver_settings, "domain_bounds",
+        lambda _scene: ((-2.0, -2.0, 0.0), (2.0, 2.0, 4.0)))
+    quality_tiers.apply_tier(scene, "PREVIEW")
+    sess, _solver = _activate(bridge, scene, frame=3)
+    domain = domain_obj.fluidsim_domain
+    applied = {name: getattr(domain, name) for name in TIER_OWNED_SETTINGS}
+    return scene, domain, sess, applied, quality_tiers.applied_baseline(scene)
+
+
+def test_revert_after_quality_and_reset_restores_baseline_and_hand_edits(monkeypatch):
+    """Review finding on PR #109: Revert after Final or Reset to Quality Tier
+    restores every tier-written value and the domain baseline used for
+    Edited-by-hand."""
+    from fluidSim_warp_blender51.blender import quality_tiers
+    from fluidSim_warp_blender51.sim.quality_contract import TIER_OWNED_SETTINGS
+
+    bridge = _bridge(monkeypatch)
+    scene, domain, sess, applied, baseline = _preview_run(monkeypatch, bridge)
+
+    scene.fluidsim.quality = "FINAL"
+    quality_tiers.on_quality_changed(scene)
+    bridge.pending.request_scene_update(scene, bridge.pending.SceneUpdate.REBUILD)
+    assert domain.pressure_iterations != applied["pressure_iterations"]
+    assert domain.max_substeps != applied["max_substeps"]
+    assert domain.surface_resolution_multiplier != applied["surface_resolution_multiplier"]
+    updates = []  # the surface refresh after Revert, recorded instead of run
+    monkeypatch.setattr(bridge.pending, "request_scene_update",
+                        lambda _scene, action: updates.append(action))
+    assert bridge.pending.revert_pending_values(scene) is True
+    assert bridge.pending.SceneUpdate.SURFACE in updates
+    assert scene.fluidsim.quality == "PREVIEW"
+    for name in TIER_OWNED_SETTINGS:
+        assert getattr(domain, name) == applied[name], name
+    assert quality_tiers.applied_baseline(scene) == baseline
+    assert quality_tiers.edited_settings(scene) == ()
+
+    domain.pressure_iterations = 250
+    domain.max_substeps = 8
+    domain.surface_resolution_multiplier = 1.25
+    sess, _solver = _activate(bridge, scene, frame=3)
+    applied = {name: getattr(domain, name) for name in TIER_OWNED_SETTINGS}
+    baseline = quality_tiers.applied_baseline(scene)
+    assert set(quality_tiers.edited_settings(scene)) >= {
+        "pressure_iterations", "max_substeps", "surface_resolution_multiplier"}
+
+    domain.leaf_capacity = 128
+    quality_tiers.apply_tier(scene)  # Reset to Quality Tier
+    bridge.pending.refresh_pending_state(scene, sess)
+    assert domain.pressure_iterations != applied["pressure_iterations"]
+    assert bridge.pending.revert_pending_values(scene) is True
+    for name in TIER_OWNED_SETTINGS:
+        assert getattr(domain, name) == applied[name], name
+    assert domain.leaf_capacity == 64
+    assert quality_tiers.applied_baseline(scene) == baseline
+    assert set(quality_tiers.edited_settings(scene)) >= {
+        "pressure_iterations", "max_substeps", "surface_resolution_multiplier"}
+
+
+def test_revert_keeps_a_liquid_substep_floor_in_the_restored_baseline(monkeypatch):
+    """Review finding on PR #109: a Liquid that raises Max Substeps after Final
+    must not look hand-edited when Revert restores the Preview baseline."""
+    from fluidSim_warp_blender51.blender import quality_tiers
+
+    bridge = _bridge(monkeypatch)
+    scene, domain, sess, _applied, _baseline = _preview_run(monkeypatch, bridge)
+    scene.fluidsim.quality = "FINAL"
+    quality_tiers.on_quality_changed(scene)
+    domain.viscosity_enabled = True
+    before = quality_tiers.recipe_for(scene)
+    assert quality_tiers.follow_liquid_substeps(scene, before) is True
+    assert domain.max_substeps >= 12
+    monkeypatch.setattr(bridge.pending, "request_scene_update", lambda *_a, **_k: None)
+
+    assert bridge.pending.revert_pending_values(scene) is True
+    assert scene.fluidsim.quality == "PREVIEW"
+    assert domain.viscosity_enabled is True
+    assert domain.max_substeps >= 12
+    baseline = quality_tiers.applied_baseline(scene)
+    assert baseline["tier"] == "PREVIEW"
+    assert baseline["settings"]["max_substeps"] == domain.max_substeps
+    assert "max_substeps" not in quality_tiers.edited_settings(scene)
+
+
+def test_a_reset_accepts_earlier_tier_writes(monkeypatch):
+    """Review finding on PR #109: after Reset Now applies a tier's values, a
+    later Revert must not bring back the values from before that reset."""
+    from fluidSim_warp_blender51.blender import quality_tiers
+    from fluidSim_warp_blender51.blender.quality_tiers import QUALITY_MODEL_KEY
+
+    bridge = _bridge(monkeypatch)
+    scene = _IDScene()
+    scene.__dict__.update(vars(_scene()))
+    scene[QUALITY_MODEL_KEY] = 2
+    scene.fluidsim.domain_object.get = lambda key, default=None: default
+    domain = scene.fluidsim.domain_object.fluidsim_domain
+    scene.fluidsim.quality = "PREVIEW"
+    quality_tiers.apply_tier(scene)
+    domain.pressure_iterations = 250
+    sess, _solver = _activate(bridge, scene, frame=3)
+
+    quality_tiers.apply_tier(scene)  # Reset to Quality Tier: back to the tier value
+    tier_value = domain.pressure_iterations
+    assert tier_value != 250
+    bridge.pending.capture_applied_state(scene, sess, reset_only=True)  # Reset Now
+    domain.leaf_capacity = 128
+    bridge.pending.revert_pending_values(scene)
+    assert domain.pressure_iterations == tier_value
+
+
 def test_failed_pending_apply_retains_action_and_reason(monkeypatch):
     bridge = _bridge(monkeypatch)
     scene = _scene()
@@ -810,3 +1064,46 @@ def test_debounced_flushes_skip_a_scene_removed_by_undo(monkeypatch):
     state = bridge.pending._interaction_state(scene)
     assert not state.timer_scheduled
     assert not state.capacity_plan_timer_scheduled
+
+
+def test_revert_keeps_a_liquid_substep_floor_a_tier_already_met(monkeypatch):
+    """Review finding on PR #109: when Ultra already gave the cap a viscous
+    liquid needs, Revert must not drop Max Substeps below that floor."""
+    from fluidSim_warp_blender51.blender import quality_tiers
+    from fluidSim_warp_blender51.sim.quality_contract import SMALL_STEP_MAX_SUBSTEPS
+
+    bridge = _bridge(monkeypatch)
+    scene, domain, sess, applied, _baseline = _preview_run(monkeypatch, bridge)
+    assert applied["max_substeps"] < SMALL_STEP_MAX_SUBSTEPS
+    scene.fluidsim.quality = "ULTRA"
+    quality_tiers.on_quality_changed(scene)
+    assert domain.max_substeps >= SMALL_STEP_MAX_SUBSTEPS
+    before = quality_tiers.recipe_for(scene)
+    domain.viscosity_enabled = True  # Honey
+    assert quality_tiers.follow_liquid_substeps(scene, before) is False  # cap already met
+    monkeypatch.setattr(bridge.pending, "request_scene_update", lambda *_a, **_k: None)
+
+    assert bridge.pending.revert_pending_values(scene) is True
+    assert scene.fluidsim.quality == "PREVIEW"
+    assert domain.viscosity_enabled is True
+    assert domain.max_substeps == SMALL_STEP_MAX_SUBSTEPS
+    assert "max_substeps" not in quality_tiers.edited_settings(scene)
+
+
+def test_tier_writes_applied_live_are_not_reverted_later(monkeypatch):
+    """Review finding on PR #109: Reset to Quality Tier that applies at once
+    (nothing pending) must not be undone by a Revert of a later edit."""
+    from fluidSim_warp_blender51.blender import quality_tiers
+
+    bridge = _bridge(monkeypatch)
+    scene, domain, sess, applied, _baseline = _preview_run(monkeypatch, bridge)
+    domain.pressure_iterations = 250
+    bridge.pending.refresh_pending_state(scene, sess)
+
+    quality_tiers.apply_tier(scene)  # Reset to Quality Tier
+    assert domain.pressure_iterations == applied["pressure_iterations"] != 250
+    assert bridge.pending.pending_presentation(scene)["action"] == "NONE"
+    domain.leaf_capacity = 128
+    monkeypatch.setattr(bridge.pending, "request_scene_update", lambda *_a, **_k: None)
+    bridge.pending.revert_pending_values(scene)
+    assert domain.pressure_iterations == applied["pressure_iterations"]

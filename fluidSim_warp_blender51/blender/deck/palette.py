@@ -440,8 +440,7 @@ class FLUIDSIM_OT_command_palette(bpy.types.Operator):
     bl_idname = "fluidsim.command_palette"
     bl_label = "FluidSim Command Palette"
     bl_description = (
-        "Search FluidSim operators, presets, demos and settings; Enter runs an "
-        "operator or edits a number inline. Click outside to close")
+        "Search FluidSim actions, presets, demos and settings")
 
     kinds: bpy.props.StringProperty(
         name="Kinds", description="Show only entries of this kind (preset, demo); empty shows all",

@@ -85,26 +85,29 @@ def test_resolve_demo_blend_paths_find_all_repo_demos():
 
 
 def test_resolve_demo_preview_paths(tmp_path, monkeypatch):
-    """A declared preview resolves when its PNG exists and is None when it does not.
+    """Every demo declares a thumbnail; it resolves only when its PNG exists.
 
-    Preview renders are untracked local leftovers (demos/MANIFEST.md) and the
-    build bundles only the .blend files, so a clean checkout has none; the
-    gallery then falls back to the catalog icon. The lookup is tested against a
-    temporary directory instead of whatever happens to sit in demos/.
+    Thumbnails ship in resources/demo_previews (rendered by
+    tools/demos/render_gallery_thumbnails.py); a PNG next to the demo .blend is
+    the fallback. Until a thumbnail exists the tile shows the catalog icon. The
+    lookup is tested against temporary directories, not whatever is on disk.
     """
-    monkeypatch.setattr(demo_gallery, "DEMO_SEARCH_DIRS", (tmp_path,))
+    shipped, search = tmp_path / "previews", tmp_path / "demos"
+    shipped.mkdir()
+    search.mkdir()
+    monkeypatch.setattr(demo_gallery, "DEMO_PREVIEW_DIR", shipped)
+    monkeypatch.setattr(demo_gallery, "DEMO_SEARCH_DIRS", (search,))
     declared = {key: meta["preview_filename"] for key, meta in DEMO_CATALOG.items()}
-    assert any(declared.values()) and not all(declared.values())
+    assert all(name == f"{key}.png" for key, name in declared.items())
     for key in declared:
         assert resolve_demo_preview_path(key) is None, key
-    for filename in filter(None, declared.values()):
-        (tmp_path / filename).write_bytes(b"")
+    for filename in declared.values():
+        (search / filename).write_bytes(b"")
     for key, filename in declared.items():
-        preview = resolve_demo_preview_path(key)
-        if filename:
-            assert preview == tmp_path / filename, key
-        else:
-            assert preview is None, key
+        assert resolve_demo_preview_path(key) == search / filename, key
+    # A shipped thumbnail wins over a leftover next to the .blend.
+    (shipped / "dam_break.png").write_bytes(b"")
+    assert resolve_demo_preview_path("dam_break") == shipped / "dam_break.png"
     assert resolve_demo_preview_path("not_a_demo") is None
 
 
@@ -243,9 +246,10 @@ def test_load_button_tooltip_describes_the_demo():
     for key, meta in DEMO_CATALOG.items():
         tip = FLUIDSIM_OT_load_demo.description(None, SimpleNamespace(demo_id=key))
         assert meta["description"] in tip
-        assert meta["key_feature"] in tip
-        assert all(tag in tip for tag in meta["tags"])
         assert "new scene" in tip
+        # Short and plain: the description plus one line on what opening does.
+        assert len(tip.splitlines()) == 2
+        assert all(len(line) <= 90 for line in tip.splitlines()), tip
     unknown = FLUIDSIM_OT_load_demo.description(None, SimpleNamespace(demo_id="nope"))
     assert unknown == FLUIDSIM_OT_load_demo.bl_description
 
@@ -258,11 +262,15 @@ class _Recorder:
         self.enabled = True
         self.active = True
         self.scale_y = 1.0
+        self.alignment = "EXPAND"
 
     def _child(self, *args, **kwargs):
         return _Recorder(self.log)
 
-    row = column = box = _child
+    row = column = box = grid_flow = _child
+
+    def template_icon(self, *, icon_value=0, scale=1.0):
+        self.log.append(("thumbnail", icon_value, scale))
 
     def label(self, *, text="", **kwargs):
         self.log.append(("label", text, self.enabled, kwargs))
@@ -275,6 +283,8 @@ class _Recorder:
 
 def _draw_gallery(monkeypatch, available, pcoll=None):
     monkeypatch.setattr(demo_gallery, "available_demo_ids", lambda: tuple(available))
+    # Outside Blender there is no icon table; pretend every built-in icon is id 7.
+    monkeypatch.setattr(demo_gallery, "_builtin_icon_value", lambda name: 7 if name else 0)
     monkeypatch.setattr(demo_gallery, "get_preview_collection", lambda: pcoll)
     layout = _Recorder()
     FLUIDSIM_PT_demo_gallery.draw(SimpleNamespace(layout=layout), SimpleNamespace())
@@ -288,18 +298,39 @@ def test_gallery_draws_one_load_button_per_available_demo(monkeypatch):
     for _, idname, text, props, kwargs in buttons:
         assert idname == "fluidsim.load_demo"
         assert text == DEMO_CATALOG[props.demo_id]["title"]
-        assert kwargs == {"icon": DEMO_CATALOG[props.demo_id]["icon"]}
+        assert kwargs == {}  # the thumbnail above carries the picture
     labels = [entry[1] for entry in log if entry[0] == "label"]
     for meta in DEMO_CATALOG.values():
         assert meta["subtitle"] in labels
+    # Every demo gets a tile picture, and the grid ends with one plain hint.
+    assert sum(1 for entry in log if entry[0] == "thumbnail") == len(DEMO_CATALOG)
+    assert labels[-1] == "Opens in a new scene."
 
 
-def test_gallery_uses_loaded_thumbnails_as_button_icons(monkeypatch):
+def test_gallery_uses_loaded_thumbnails_as_tile_pictures(monkeypatch):
     pcoll = {"crown_splash": SimpleNamespace(icon_id=42)}
     log = _draw_gallery(monkeypatch, DEMO_CATALOG, pcoll=pcoll)
-    icons = {e[3].demo_id: e[4] for e in log if e[0] == "operator"}
-    assert icons["crown_splash"] == {"icon_value": 42}
-    assert icons["dam_break"] == {"icon": DEMO_CATALOG["dam_break"]["icon"]}
+    pictures = [e[1] for e in log if e[0] == "thumbnail"]
+    order = list(DEMO_CATALOG)
+    assert pictures[order.index("crown_splash")] == 42
+    assert pictures[order.index("dam_break")] == 7  # built-in icon fallback
+    assert all(e[2] == demo_gallery.GALLERY_TILE_SCALE for e in log if e[0] == "thumbnail")
+
+
+def test_one_broken_tile_does_not_hide_the_others(monkeypatch):
+    """The reported bug: one bad tile stopped the panel after the first demo."""
+    real_draw_tile = demo_gallery._draw_tile
+
+    def flaky(layout, demo_id, meta, pcoll, available):
+        if demo_id == "crown_splash":
+            raise TypeError("enum \"WATER\" not found")
+        real_draw_tile(layout, demo_id, meta, pcoll, available)
+
+    monkeypatch.setattr(demo_gallery, "_draw_tile", flaky)
+    log = _draw_gallery(monkeypatch, DEMO_CATALOG)
+    offered = [e[3].demo_id for e in log if e[0] == "operator"]
+    assert offered == [d for d in DEMO_CATALOG if d != "crown_splash"]
+    assert any(e[0] == "label" and "cannot show" in e[1] for e in log)
 
 
 def test_gallery_marks_a_missing_demo_file_instead_of_offering_it(monkeypatch):

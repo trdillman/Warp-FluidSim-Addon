@@ -131,7 +131,10 @@ def test_simulate_stage_and_status_strip_show_the_playback_only_text():
     stages = _source("blender/ui_stages.py")
     simulate = stages[stages.index("class FLUIDSIM_STAGE_PT_simulate("):]
     simulate = simulate[:simulate.index("class FLUIDSIM_STAGE_PT_look")]
-    assert "PLAYBACK_ONLY_TEXT" in simulate
+    # The status strip carries the full playback-only text; the stage itself
+    # shows one short plain line and greys out its controls.
+    assert "if _playback_only():" in simulate
+    assert "needs an NVIDIA GPU" in simulate
     panels = _source("panels.py")
     assert "Playback only — CUDA unavailable" in panels
     assert "runtime_ui_state" in panels

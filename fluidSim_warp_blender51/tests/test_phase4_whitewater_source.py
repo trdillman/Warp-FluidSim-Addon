@@ -77,7 +77,7 @@ def test_splash_preset_exposes_typed_output_policy():
         )
     )
     settings = payload["settings"]
-    assert payload["source_version"] == "1.0.250"
+    assert payload["source_version"] == "4.2.0"
     assert settings["whitewater_enabled"] is True
     assert settings["whitewater_output_mode"] == "BOTH"
     for key in (

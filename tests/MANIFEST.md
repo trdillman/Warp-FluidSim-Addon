@@ -123,6 +123,7 @@ Add-on runtime logic that runs without Blender: settings, capacity, scene bridge
 | `test_phase2_review_repairs.py` | Regressions for the Phase 2 review repairs. | CUDA |
 | `test_preset_schema_matches_properties.py` | The preset schema matches the Blender properties it assigns. | - |
 | `test_quality_contract.py` | Pure and caller-parity tests for the authoritative quality resolver. | - |
+| `test_quality_tiers.py` | Quality tiers are sized to the domain, written as real values, and never overlap the liquid presets. | - |
 | `test_registration.py` | One registration table; operators discovered from their modules. | - |
 | `test_readback_stride_and_discovery.py` | Device-side display decimation and lazy Warp discovery contracts. | - |
 | `test_scene_access.py` | Active Domain accessors and scene identity have one owner. | - |
@@ -214,12 +215,14 @@ numeric bound switches, and preference guards on authoring operators.
 | `test_deck_parity.py` | Every Liquid Deck control targets an existing operator or property that a panel also draws. | - |
 | `test_deck_tokens.py` | Liquid Deck colour tokens keep text and controls readable on dark and light themes. | - |
 | `test_file_compat.py` | 2.0 recognizes .blend files saved before FluidSim 1.1 and says so. | - |
+| `test_icon_names.py` | Every icon name the add-on draws exists in Blender 5.2 (`blender_5_2_icons.txt`). | - |
 | `test_operator_panel_behavior.py` | Operator and runtime regressions retained after the Properties UI migration. | CUDA |
 | `test_operator_poll_and_guards.py` | Guard regressions: operator polls, panel draw safety, released solvers, and out-of-domain topology boxes. | - |
 | `test_phase3_source_ui_schema.py` | Phase 3 source-UI schema contract. | - |
+| `test_panel_draw_guard.py` | One failing line in a panel shows an error line instead of hiding the rest. | - |
 | `test_phase4_pending_interaction.py` | Behavioral contracts for Phase-4 pending/reinitialize interaction. | - |
 | `test_simulation_admission.py` | Characterization and ownership contracts for Simulation Admission. | - |
-| `test_ui_tooltip_contract.py` | Static contract for user-facing Blender tooltip metadata. | - |
+| `test_ui_tooltip_contract.py` | Tooltips are short (90 characters, one line) and say what the setting does. | - |
 
 ## `gate/`
 

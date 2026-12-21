@@ -319,3 +319,144 @@ def resolve_source_sampling(
         target_per_voxel=int(round(bounded)),
         diagnostics=tuple(diagnostics),
     )
+
+
+# ---------------------------------------------------------------------------
+# Scene-aware Quality tiers (4.2).
+#
+# A tier is a recipe, not a hidden multiplier: choosing Draft, Preview, Final or
+# Ultra writes ordinary authored settings (resolution, substeps, pressure work,
+# surface detail, particle reserve) that the artist can read and edit. The
+# recipe depends on the domain's size and shape, so the same tier gives the same
+# look on a 10 cm drop and a 10 m beach, and the cost stays in one range.
+#
+# Resolution: ``base`` cells along the longest axis, raised for long or flat
+# domains (whose short axes would otherwise get too few cells) by the factor
+# ``(longest**3 / volume) ** (1/6)``, which is halfway between "same cells
+# across" and "same total cells"; the raise is capped at ``MAX_SHAPE_BOOST``.
+# ---------------------------------------------------------------------------
+
+QUALITY_TIERS = ("DRAFT", "PREVIEW", "FINAL", "ULTRA")
+MAX_SHAPE_BOOST = 1.6
+MAX_TIER_DIVISIONS = 1024
+# Share of the domain the reserve assumes is liquid; the pool grows past it.
+RESERVE_LIQUID_FRACTION = 0.2
+MIN_PARTICLE_RESERVE = 262_144
+MAX_PARTICLE_RESERVE = 16_000_000
+# Viscosity and surface tension need short steps to stay stable, so a tier never
+# caps substeps below this when either is on.
+SMALL_STEP_MAX_SUBSTEPS = 12
+
+
+@dataclass(frozen=True)
+class TierRecipe:
+    label: str
+    base_divisions: int
+    min_substeps: int
+    max_substeps: int
+    pressure_iterations: int
+    trace_mode: str
+    surface_resolution_mode: str
+    surface_resolution_multiplier: float
+    live_surface_publish_cadence: int
+    summary: str
+
+
+TIER_RECIPES: dict[str, TierRecipe] = {
+    "DRAFT": TierRecipe("Draft", 64, 1, 4, 100, "MID_POINT", "SIMULATION", 1.0, 2,
+                        "Fast blocking; coarse shapes"),
+    "PREVIEW": TierRecipe("Preview", 128, 1, 6, 200, "RK3", "SIMULATION", 1.0, 1,
+                          "Live playback; good motion"),
+    "FINAL": TierRecipe("Final", 256, 2, 10, 300, "RK3", "MULTIPLIER", 1.5, 1,
+                        "Render quality; slower"),
+    "ULTRA": TierRecipe("Ultra", 384, 2, 12, 400, "RK3", "MULTIPLIER", 2.0, 1,
+                        "Hero shots; bake only"),
+}
+
+# Every authored setting a tier writes. Liquid presets never write these, so a
+# Quality tier and a Liquid preset can never fight over the same value.
+TIER_OWNED_SETTINGS = frozenset({
+    "resolution_divisions", "voxel_size", "max_particles", "auto_grow_particles",
+    "min_substeps", "max_substeps", "pressure_iterations", "trace_mode",
+    "surface_resolution_mode", "surface_resolution_multiplier",
+    "live_surface_publish_cadence",
+})
+
+
+def shape_boost(domain_size) -> float:
+    """How much a tier raises cells-across for a long or flat domain (1.0 for a cube)."""
+    size = _vec3(domain_size, "domain size")
+    if any(value <= 0.0 for value in size):
+        raise ValueError("domain size must be positive on every axis")
+    longest = max(size)
+    ratio = (size[0] * size[1] * size[2]) / longest ** 3
+    return max(1.0, min(MAX_SHAPE_BOOST, ratio ** (-1.0 / 6.0)))
+
+
+def tier_divisions(tier: str, domain_size) -> int:
+    """Cells along the longest domain axis for ``tier`` on a domain of ``domain_size``."""
+    recipe = TIER_RECIPES[str(tier).upper()]
+    divisions = int(round(recipe.base_divisions * shape_boost(domain_size)))
+    return max(MIN_RESOLUTION_DIVISIONS, min(MAX_TIER_DIVISIONS, divisions))
+
+
+def tier_settings(tier: str, domain_size, *, particles_per_voxel: float = 8.0,
+                  needs_small_steps: bool = False) -> dict[str, Any]:
+    """The authored settings ``tier`` writes for a domain of ``domain_size`` metres.
+
+    ``needs_small_steps`` (viscosity or surface tension on) raises the substep
+    cap to :data:`SMALL_STEP_MAX_SUBSTEPS`. Raises ``KeyError`` for Custom or an
+    unknown tier: Custom writes nothing.
+    """
+    key = str(tier).strip().upper()
+    recipe = TIER_RECIPES[key]
+    size = _vec3(domain_size, "domain size")
+    divisions = tier_divisions(key, size)
+    voxel = max(size) / divisions
+    cells = 1.0
+    for value in size:
+        cells *= max(1, math.ceil(value / voxel))
+    sampling = max(1.0, min(MAX_LIQUID_SAMPLING, float(particles_per_voxel)))
+    reserve = int(cells * sampling * RESERVE_LIQUID_FRACTION)
+    reserve = max(MIN_PARTICLE_RESERVE, min(MAX_PARTICLE_RESERVE, reserve))
+    return {
+        "resolution_divisions": divisions,
+        "max_particles": reserve,
+        "auto_grow_particles": True,
+        "min_substeps": recipe.min_substeps,
+        "max_substeps": (max(recipe.max_substeps, SMALL_STEP_MAX_SUBSTEPS)
+                         if needs_small_steps else recipe.max_substeps),
+        "pressure_iterations": recipe.pressure_iterations,
+        "trace_mode": recipe.trace_mode,
+        "surface_resolution_mode": recipe.surface_resolution_mode,
+        "surface_resolution_multiplier": recipe.surface_resolution_multiplier,
+        "live_surface_publish_cadence": recipe.live_surface_publish_cadence,
+    }
+
+
+def tier_summary(tier: str, domain_size) -> str:
+    """One short line for the sidebar: cells across, cell size and cell count."""
+    key = str(tier).strip().upper()
+    size = _vec3(domain_size, "domain size")
+    divisions = tier_divisions(key, size)
+    voxel = max(size) / divisions
+    cells = 1
+    for value in size:
+        cells *= max(1, math.ceil(value / voxel))
+    return f"{divisions} cells across · {_format_length(voxel)} · {_format_count(cells)} cells"
+
+
+def _format_length(metres: float) -> str:
+    if metres >= 1.0:
+        return f"{metres:.2f} m"
+    if metres >= 0.01:
+        return f"{metres * 100:.1f} cm"
+    return f"{metres * 1000:.1f} mm"
+
+
+def _format_count(count: float) -> str:
+    if count >= 1e6:
+        return f"{count / 1e6:.1f}M"
+    if count >= 1e3:
+        return f"{count / 1e3:.0f}k"
+    return str(int(count))

@@ -43,8 +43,7 @@ class FLUIDSIM_OT_open_scene_properties(bpy.types.Operator):
     bl_idname = "fluidsim.open_scene_properties"
     bl_label = "Open Full Settings"
     bl_description = (
-        "Focus an existing Properties editor on the FluidSim settings: the Physics tab "
-        "when the Fluid Domain is active, otherwise the Scene tab"
+        "Show all FluidSim settings in the Properties editor"
     )
 
     # Automatic picks the tab for the selection; the domain's Physics panel

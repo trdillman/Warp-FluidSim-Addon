@@ -1,5 +1,32 @@
 # Changelog
 
+### Unreleased
+
+- **Demo Gallery is a real gallery.** All ten demos show as a two-column grid
+  of picture tiles with a short subtitle. Before, it stopped after the first
+  demo because one demo asked for an icon Blender does not have. Thumbnails
+  are rendered with `tools/demos/render_gallery_thumbnails.py` into
+  `resources/demo_previews/`; until then each tile shows its icon.
+- **Quality tiers are sized to your domain.** Draft, Preview, Final and the
+  new Ultra write real values (Resolution, Particle Reserve, Substeps,
+  Pressure, Trace, Surface Resolution) sized to the domain's shape, so every
+  demo and domain size looks the same at the same tier. Hand edits show
+  **Edited by hand** with a **Reset** button. Files saved earlier keep the old
+  behaviour until a tier is picked again. A file saved after picking a tier should
+  not be opened in 4.1 or older: they would scale its new values again.
+- **Quality and Liquid are separate.** The eight built-in liquids were renamed
+  (Water, Calm Water, Splashy Water + Foam, Thin Liquid, Thick Liquid, Honey,
+  Small-Scale Water, Blobby) and now set only how the liquid behaves, never
+  its resolution. Saved liquids do the same.
+- **Clearer settings.** Many labels were renamed in plain words (for example
+  Resolution, Cell Size, Particle Reserve, Particles/Cell, Solid Walls,
+  Thickness, Color Mixing, Viewport HUD) and duplicate warnings removed. The
+  Basic / Advanced switch moved to the bottom of Setup.
+- **Short tooltips.** Every setting tooltip is one plain line of at most 90
+  characters; a test keeps it that way.
+- **Sturdier panels.** If one line of a panel fails to draw, the panel shows a
+  short error line and keeps the rest, instead of going blank.
+
 ## 4.1.0 — Static colliders, rigid contact and five new demos
 
 ### Changes

@@ -201,7 +201,14 @@ def scene_quality_fidelity(scene) -> float:
     """
     from ..sim.quality_contract import quality_tier_fidelity
 
+    from .quality_tiers import is_explicit
+
     fs_scene = getattr(scene, "fluidsim", None)
+    # Since 4.2 a chosen tier writes real values (``quality_tiers``), so the
+    # multiplier only survives on scenes saved before that, until a tier is
+    # chosen again.
+    if is_explicit(scene):
+        return 1.0
     # No scene group at all resolves to the neutral tier; a group that lacks
     # ``quality`` is a bug and raises rather than reading as PREVIEW.
     return quality_tier_fidelity(None if fs_scene is None else fs_scene.quality)
