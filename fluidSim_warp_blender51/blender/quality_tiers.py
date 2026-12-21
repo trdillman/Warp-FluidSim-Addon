@@ -118,6 +118,20 @@ def _oriented_extents(obj):
     return tuple(extents), tuple(axes)
 
 
+def _emitting_object(obj, settings):
+    """The object whose geometry emits for this source: a mesh source may
+    point at another mesh (``mesh_object``), as the solver reads it."""
+    from .scene_inputs import legacy_region_kinds
+
+    if int(getattr(settings, "source_ui_schema_version", 0) or 0) >= 3:
+        region = getattr(settings, "source_region_kind", "ANALYTIC")
+    else:
+        region = legacy_region_kinds(settings)[0]
+    if region in {"MESH_SOLID", "MESH_SHELL"}:
+        return getattr(settings, "mesh_object", None) or obj
+    return obj
+
+
 def scene_scale(scene):
     """What a tier reads from the scene: the thinnest emitter, the liquid the
     shot is expected to hold, the fastest launch speed, the frame time, and
@@ -149,7 +163,7 @@ def scene_scale(scene):
             if (settings is None or settings.role != "SOURCE" or not settings.enabled
                     or getattr(obj, "hide_viewport", False)):
                 continue
-            dims, axes = _oriented_extents(obj)
+            dims, axes = _oriented_extents(_emitting_object(obj, settings))
             velocity = tuple(float(v) for v in settings.initial_velocity)
             speed = float(sum(v * v for v in velocity) ** 0.5)
             filling = settings.emission_mode == "INITIAL_FILL"

@@ -482,6 +482,23 @@ def test_a_rotated_thin_emitter_keeps_its_real_thickness(scene):
     assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(0.02)
 
 
+def test_a_mesh_source_is_measured_by_the_mesh_it_points_at(scene):
+    """Codex finding on PR #113: the solver emits from ``mesh_object``, so a
+    1 m owner pointing at a 12 mm sheet is a 12 mm emitter."""
+    scene.render = SimpleNamespace(fps=24, fps_base=1.0)
+    scene.frame_start, scene.frame_end = 1, 24
+    scene.domain.time_scale, scene.domain.cfl = 1.0, 1.0
+    sheet = _box_object("NONE", (0, 0, 0), (0.012, 1.0, 1.0))
+    owner = _box_object("SOURCE", (0, 0, 0), (1.0, 1.0, 1.0))
+    owner.fluidsim.source_ui_schema_version = 5
+    owner.fluidsim.source_region_kind = "MESH_SOLID"
+    owner.fluidsim.mesh_object = sheet
+    scene.objects = (owner,)
+    assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(0.012)
+    owner.fluidsim.source_region_kind = "ANALYTIC"  # a box: the owner itself emits
+    assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(1.0)
+
+
 def test_the_summary_shows_the_resolution_that_will_run(scene):
     """Codex finding on PR #113: a hand-set Resolution changes the cell size shown."""
     quality_tiers.apply_tier(scene)
