@@ -292,3 +292,64 @@ def test_old_saved_liquids_drop_quality_owned_keys(tmp_path):
     quality_only = library.PresetV1.from_dict({
         **payload, "settings": {"resolution_divisions": 64}})
     assert library.without_quality_settings(quality_only) is None
+
+
+def test_a_demo_tuned_by_hand_is_not_shown_as_edited(scene):
+    """Tyler's live run: a freshly built demo read "Edited by hand". The demo
+    builder keeps its tuned values as the tier's starting point on save."""
+    quality_tiers.apply_tier(scene)
+    scene.domain.max_substeps = 16  # the demo's own tuning
+    scene.domain.max_particles = 600_000
+    assert quality_tiers.edited_settings(scene)
+
+    assert quality_tiers.adopt_current_values(scene) is True
+    assert quality_tiers.is_explicit(scene)
+    assert quality_tiers.edited_settings(scene) == ()
+    scene.domain.pressure_iterations = 999  # a real edit still shows
+    assert quality_tiers.edited_settings(scene) == ("pressure_iterations",)
+    quality_tiers.apply_tier(scene)  # Reset still writes the recipe
+    assert scene.domain.max_substeps == quality_tiers.recipe_for(scene)["max_substeps"]
+
+
+def test_adopting_values_leaves_custom_alone(scene):
+    scene.fluidsim.quality = "CUSTOM"
+    assert quality_tiers.adopt_current_values(scene) is False
+    assert not quality_tiers.is_explicit(scene)
+
+
+def test_applying_a_liquid_keeps_a_demos_tuned_substep_cap(scene):
+    """CodeRabbit finding on PR #112: adopted demo values must not become the
+    recipe baseline, or Apply Liquid would pull a tuned cap down to the tier's."""
+    quality_tiers.apply_tier(scene)
+    recipe_cap = scene.domain.max_substeps
+    scene.domain.max_substeps = 16  # the demo's own tuning
+    quality_tiers.adopt_current_values(scene)
+    before = quality_tiers.recipe_for(scene)
+    assert quality_tiers.follow_liquid_substeps(scene, before) is False  # plain Water
+    assert scene.domain.max_substeps == 16
+    assert quality_tiers.applied_baseline(scene)["settings"]["max_substeps"] == recipe_cap
+    assert quality_tiers.edited_settings(scene) == ()
+
+
+def test_adopted_values_only_count_for_their_own_tier(scene):
+    quality_tiers.apply_tier(scene)
+    scene.domain.max_substeps = 16
+    quality_tiers.adopt_current_values(scene)
+    scene.fluidsim.quality = "FINAL"
+    quality_tiers.apply_tier(scene)
+    scene.domain.max_substeps = 16  # a hand edit on Final
+    assert quality_tiers.edited_settings(scene) == ("max_substeps",)
+
+
+def test_reapplying_the_tier_retires_the_demos_own_values(scene):
+    """Codex finding on PR #112: after Reset, re-typing the demo's old value
+    by hand is a real hand edit."""
+    quality_tiers.apply_tier(scene)
+    recipe_cap = scene.domain.max_substeps
+    scene.domain.max_substeps = 16
+    quality_tiers.adopt_current_values(scene)
+    quality_tiers.apply_tier(scene)  # Reset to Preview
+    assert scene.domain.max_substeps == recipe_cap
+    assert quality_tiers.ADOPTED_VALUES_KEY not in scene.domain_obj
+    scene.domain.max_substeps = 16
+    assert quality_tiers.edited_settings(scene) == ("max_substeps",)

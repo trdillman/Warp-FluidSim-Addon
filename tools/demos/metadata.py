@@ -32,6 +32,11 @@ def prepare_scene_for_save(scene, name):
     """Keep the saved demo independent of checkout and observed step timing."""
     scene.render.filepath = f"//{name}_preview.png"
     scene.fluidsim.stat_step_ms = 0.0
+    # Each demo is tuned by hand; those values are its tier's starting point,
+    # so a fresh demo does not read "Edited by hand".
+    from fluidSim_warp_blender51.blender import quality_tiers
+
+    quality_tiers.adopt_current_values(scene)
 
 
 def write_metadata(path, metadata):

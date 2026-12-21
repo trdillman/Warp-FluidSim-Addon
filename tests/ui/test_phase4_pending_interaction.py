@@ -1107,3 +1107,25 @@ def test_tier_writes_applied_live_are_not_reverted_later(monkeypatch):
     monkeypatch.setattr(bridge.pending, "request_scene_update", lambda *_a, **_k: None)
     bridge.pending.revert_pending_values(scene)
     assert domain.pressure_iterations == applied["pressure_iterations"]
+
+
+def test_revert_brings_back_a_demos_own_values_after_reset(monkeypatch):
+    """Codex finding on PR #112: Reset retires the demo's own values, and
+    Revert of that Reset brings them back with the badge still clear."""
+    from fluidSim_warp_blender51.blender import quality_tiers
+
+    bridge = _bridge(monkeypatch)
+    scene, domain, sess, applied, _baseline = _preview_run(monkeypatch, bridge)
+    domain_obj = scene.fluidsim.domain_object
+    domain.resolution_divisions = applied["resolution_divisions"] - 10  # the demo's tuning
+    quality_tiers.adopt_current_values(scene)
+    bridge.pending.capture_applied_state(scene, sess)  # the demo as it opens
+    assert quality_tiers.edited_settings(scene) == ()
+
+    quality_tiers.apply_tier(scene)  # Reset to Preview: a rebuild waits
+    assert quality_tiers.ADOPTED_VALUES_KEY not in domain_obj
+    monkeypatch.setattr(bridge.pending, "request_scene_update", lambda *_a, **_k: None)
+    bridge.pending.revert_pending_values(scene)
+    assert domain.resolution_divisions == applied["resolution_divisions"] - 10
+    assert quality_tiers.ADOPTED_VALUES_KEY in domain_obj
+    assert quality_tiers.edited_settings(scene) == ()

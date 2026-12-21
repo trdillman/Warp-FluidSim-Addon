@@ -23,6 +23,9 @@ LEGACY_QUALITY_MODEL = 1
 # hand edits are judged against what was applied (not a recipe recomputed from
 # values a liquid changed since) and re-selecting a domain keeps its edits.
 TIER_BASELINE_KEY = "fluidsim_tier_baseline"
+# A scene tuned on purpose (a demo): its own values for its tier. Only the
+# Edited-by-hand badge reads it; the baseline above keeps the recipe values.
+ADOPTED_VALUES_KEY = "fluidsim_tier_adopted"
 
 _APPLYING = False
 
@@ -147,6 +150,58 @@ def _store_baseline(scene, tier: str, settings: dict[str, Any]) -> None:
         pass
 
 
+def adopt_current_values(scene) -> bool:
+    """Keep the active domain's current values as its tier's starting point.
+
+    For scenes tuned by hand on purpose, such as the shipped demos: a fresh
+    one is then not shown as edited, and Reset or another tier still writes
+    the recipe. Custom or a missing domain: nothing changes.
+    """
+    from .scene_access import active_domain_settings
+
+    recipe = recipe_for(scene)
+    domain = active_domain_settings(scene)
+    if recipe is None or domain is None:
+        return False
+    import json
+
+    stamp_explicit(scene)
+    owner = _baseline_owner(scene)
+    try:
+        owner[ADOPTED_VALUES_KEY] = json.dumps(
+            {"tier": _scene_tier(scene),
+             "settings": {name: getattr(domain, name) for name in recipe
+                          if hasattr(domain, name)}}, sort_keys=True)
+    except (TypeError, AttributeError):  # read-only or stand-in object
+        return False
+    return True
+
+
+def _adopted_values(scene) -> dict[str, Any]:
+    """The scene's own tuned values for its current tier, or {}."""
+    import json
+
+    owner = _baseline_owner(scene)
+    try:
+        raw = owner.get(ADOPTED_VALUES_KEY) if owner is not None else None
+        data = json.loads(raw) if raw else None
+    except (AttributeError, TypeError, ValueError):
+        return {}
+    if (not isinstance(data, dict) or data.get("tier") != _scene_tier(scene)
+            or not isinstance(data.get("settings"), dict)):
+        return {}
+    return data["settings"]
+
+
+def _same(current, value) -> bool:
+    if isinstance(value, float):
+        try:
+            return abs(float(current) - value) <= 1e-4 * max(1.0, abs(value))
+        except (TypeError, ValueError):
+            return False
+    return current == value
+
+
 def _scene_tier(scene) -> str:
     return str(getattr(getattr(scene, "fluidsim", None), "quality", "CUSTOM")).upper()
 
@@ -197,14 +252,21 @@ def _note_for_revert(scene, prior: dict[str, Any], written: dict[str, Any]) -> N
         return
     try:
         baseline_before = owner.get(TIER_BASELINE_KEY)
+        adopted_before = owner.get(ADOPTED_VALUES_KEY)
     except (AttributeError, TypeError):
-        baseline_before = None
+        baseline_before = adopted_before = None
     try:
         from .pending_settings import note_tier_writes
 
         note_tier_writes(scene, owner, {name: (prior[name], written.get(name))
-                                        for name in prior}, baseline_before)
+                                        for name in prior}, baseline_before, adopted_before)
     except Exception:  # noqa: BLE001 - no bpy / stand-in scene: nothing to revert
+        pass
+    # The tier replaced the scene's own tuning: it no longer excuses those values.
+    try:
+        if adopted_before is not None:
+            del owner[ADOPTED_VALUES_KEY]
+    except (AttributeError, TypeError, KeyError):
         pass
 
 
@@ -282,14 +344,15 @@ def edited_settings(scene) -> tuple[str, ...]:
             return ()
     if reference is None:
         return ()
+    adopted = _adopted_values(scene)
     edited = []
     for name, value in reference.items():
         current = getattr(domain, name, value)
-        if isinstance(value, float):
-            if abs(float(current) - value) > 1e-4 * max(1.0, abs(value)):
-                edited.append(name)
-        elif current != value:
-            edited.append(name)
+        if _same(current, value):
+            continue
+        if name in adopted and _same(current, adopted[name]):
+            continue  # the scene's own tuning, not a hand edit
+        edited.append(name)
     return tuple(edited)
 
 
