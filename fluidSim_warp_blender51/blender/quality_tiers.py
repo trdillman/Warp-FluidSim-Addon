@@ -23,6 +23,9 @@ LEGACY_QUALITY_MODEL = 1
 # hand edits are judged against what was applied (not a recipe recomputed from
 # values a liquid changed since) and re-selecting a domain keeps its edits.
 TIER_BASELINE_KEY = "fluidsim_tier_baseline"
+# A scene tuned on purpose (a demo): its own values for its tier. Only the
+# Edited-by-hand badge reads it; the baseline above keeps the recipe values.
+ADOPTED_VALUES_KEY = "fluidsim_tier_adopted"
 
 _APPLYING = False
 
@@ -160,10 +163,43 @@ def adopt_current_values(scene) -> bool:
     domain = active_domain_settings(scene)
     if recipe is None or domain is None:
         return False
+    import json
+
     stamp_explicit(scene)
-    _store_baseline(scene, _scene_tier(scene),
-                    {name: getattr(domain, name) for name in recipe if hasattr(domain, name)})
+    owner = _baseline_owner(scene)
+    try:
+        owner[ADOPTED_VALUES_KEY] = json.dumps(
+            {"tier": _scene_tier(scene),
+             "settings": {name: getattr(domain, name) for name in recipe
+                          if hasattr(domain, name)}}, sort_keys=True)
+    except (TypeError, AttributeError):  # read-only or stand-in object
+        return False
     return True
+
+
+def _adopted_values(scene) -> dict[str, Any]:
+    """The scene's own tuned values for its current tier, or {}."""
+    import json
+
+    owner = _baseline_owner(scene)
+    try:
+        raw = owner.get(ADOPTED_VALUES_KEY) if owner is not None else None
+        data = json.loads(raw) if raw else None
+    except (AttributeError, TypeError, ValueError):
+        return {}
+    if (not isinstance(data, dict) or data.get("tier") != _scene_tier(scene)
+            or not isinstance(data.get("settings"), dict)):
+        return {}
+    return data["settings"]
+
+
+def _same(current, value) -> bool:
+    if isinstance(value, float):
+        try:
+            return abs(float(current) - value) <= 1e-4 * max(1.0, abs(value))
+        except (TypeError, ValueError):
+            return False
+    return current == value
 
 
 def _scene_tier(scene) -> str:
@@ -301,14 +337,15 @@ def edited_settings(scene) -> tuple[str, ...]:
             return ()
     if reference is None:
         return ()
+    adopted = _adopted_values(scene)
     edited = []
     for name, value in reference.items():
         current = getattr(domain, name, value)
-        if isinstance(value, float):
-            if abs(float(current) - value) > 1e-4 * max(1.0, abs(value)):
-                edited.append(name)
-        elif current != value:
-            edited.append(name)
+        if _same(current, value):
+            continue
+        if name in adopted and _same(current, adopted[name]):
+            continue  # the scene's own tuning, not a hand edit
+        edited.append(name)
     return tuple(edited)
 
 

@@ -315,3 +315,27 @@ def test_adopting_values_leaves_custom_alone(scene):
     scene.fluidsim.quality = "CUSTOM"
     assert quality_tiers.adopt_current_values(scene) is False
     assert not quality_tiers.is_explicit(scene)
+
+
+def test_applying_a_liquid_keeps_a_demos_tuned_substep_cap(scene):
+    """CodeRabbit finding on PR #112: adopted demo values must not become the
+    recipe baseline, or Apply Liquid would pull a tuned cap down to the tier's."""
+    quality_tiers.apply_tier(scene)
+    recipe_cap = scene.domain.max_substeps
+    scene.domain.max_substeps = 16  # the demo's own tuning
+    quality_tiers.adopt_current_values(scene)
+    before = quality_tiers.recipe_for(scene)
+    assert quality_tiers.follow_liquid_substeps(scene, before) is False  # plain Water
+    assert scene.domain.max_substeps == 16
+    assert quality_tiers.applied_baseline(scene)["settings"]["max_substeps"] == recipe_cap
+    assert quality_tiers.edited_settings(scene) == ()
+
+
+def test_adopted_values_only_count_for_their_own_tier(scene):
+    quality_tiers.apply_tier(scene)
+    scene.domain.max_substeps = 16
+    quality_tiers.adopt_current_values(scene)
+    scene.fluidsim.quality = "FINAL"
+    quality_tiers.apply_tier(scene)
+    scene.domain.max_substeps = 16  # a hand edit on Final
+    assert quality_tiers.edited_settings(scene) == ("max_substeps",)
