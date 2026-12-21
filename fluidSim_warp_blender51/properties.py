@@ -964,7 +964,7 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
         items=LIQUID_VIEW_ITEMS,
         default="SURFACE",
         update=_apply_liquid_view_mode,
-        description="Which liquid outputs appear in the render",
+        description="Which liquid outputs appear in the render. Independent of Viewport",
     )
     show_surface: BoolProperty(
         name="Render Surface", default=True, update=_sync_liquid_view_mode,
