@@ -2364,8 +2364,12 @@ def build_milk_pour():
     scene = author_milk_pour()
     log(f"milk_pour: {quality_tiers.tier_summary(scene)}"
         f" {quality_tiers.tier_notice(scene)}".rstrip())
-    scene.fluidsim.live = True
-    scene.frame_set(1)
+    # Saved live, but the author-only build never starts the solver.
+    from fluidSim_warp_blender51.blender import playback
+
+    with playback.suppress_mode_transitions(), playback.suppress_frame_handlers():
+        scene.fluidsim.live = True
+        scene.frame_set(1)
     # Not demos/: check_demo_blends.py fails on any untracked demos/*.blend.
     save_scene_file("milk_pour", REVIEW_DEMOS)
 

@@ -491,14 +491,20 @@ def tier_summary(scene) -> str:
     size = _domain_size(scene)
     # What will run: the authored Resolution, which a hand edit or a demo's
     # own tuning may have moved away from the tier's.
+    domain = active_domain_settings(scene)
     try:
-        divisions = int(active_domain_settings(scene).resolution_divisions)
+        divisions = int(domain.resolution_divisions)
     except (AttributeError, TypeError, ValueError):
         divisions = 0
+    try:
+        bounds = (int(domain.min_substeps), int(domain.max_substeps))
+    except (AttributeError, TypeError, ValueError):
+        bounds = None
     cell = max(size) / divisions if divisions > 0 else None
     try:
         return summary(tier, size, scene_scale(scene), particles_per_voxel=sampling,
-                       needs_small_steps=small_steps, cell_size=cell)
+                       needs_small_steps=small_steps, cell_size=cell,
+                       substep_bounds=bounds)
     except ValueError:
         return ""
 

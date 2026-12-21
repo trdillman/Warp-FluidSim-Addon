@@ -527,3 +527,28 @@ def test_the_summary_shows_the_resolution_that_will_run(scene):
     assert quality_tiers.tier_summary(scene).startswith("2.0 cm cells")
     scene.domain.resolution_divisions = 100  # 4 m long tank: 4 cm cells
     assert quality_tiers.tier_summary(scene).startswith("4.0 cm cells")
+
+
+def test_the_summary_counts_the_authored_substep_limits(scene):
+    """CodeRabbit finding on PR #113: Min = Max = 1 runs one substep a frame."""
+    quality_tiers.apply_tier(scene)
+    planned = qc.plan_tier("PREVIEW", LONG_TANK, quality_tiers.scene_scale(scene))
+    scene.domain.min_substeps = scene.domain.max_substeps = 1
+    one = qc.plan_tier("PREVIEW", LONG_TANK, quality_tiers.scene_scale(scene),
+                       substep_bounds=(1, 1))
+    assert one.frame_ms < planned.frame_ms
+    assert one.frame_ms == pytest.approx(qc.frame_cost_ms(min(one.particles, one.reserve), 1))
+    assert quality_tiers.tier_summary(scene) == qc.tier_summary(
+        "PREVIEW", LONG_TANK, quality_tiers.scene_scale(scene),
+        cell_size=max(LONG_TANK) / scene.domain.resolution_divisions, substep_bounds=(1, 1))
+
+
+def test_a_plan_never_goes_finer_than_the_solvers_smallest_cell():
+    """CodeRabbit finding on PR #113: the solver clamps cells at MIN_VOXEL_SIZE."""
+    scale = qc.SceneScale(thinnest_emitter=1.0e-4)
+    plan = qc.plan_tier("PREVIEW", (0.02, 0.02, 0.02), scale)
+    assert plan.cell_size >= qc.MIN_VOXEL_SIZE - 1e-12
+    assert plan.divisions == 200
+    assert "smallest" in plan.limits
+    notice = qc.tier_notice("PREVIEW", (0.02, 0.02, 0.02), scale)
+    assert notice == "Emitter thinner than the finest cells" and len(notice) <= 38

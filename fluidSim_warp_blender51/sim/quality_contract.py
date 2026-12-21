@@ -432,11 +432,13 @@ class TierPlan:
 
 def plan_tier(tier: str, domain_size, scale: SceneScale | None = None, *,
               particles_per_voxel: float = 8.0, needs_small_steps: bool = False,
-              cell_size: float | None = None) -> TierPlan:
+              cell_size: float | None = None,
+              substep_bounds: tuple[int, int] | None = None) -> TierPlan:
     """Work out ``tier`` for a domain of ``domain_size`` metres and ``scale``.
 
     ``cell_size`` replaces the tier's own size (the authored Resolution, for
-    a cost estimate of what will actually run). Raises ``KeyError`` for
+    a cost estimate of what will actually run), and ``substep_bounds`` the
+    authored (Min, Max) Substeps the frame estimate counts. Raises ``KeyError`` for
     Custom or an unknown tier: Custom writes nothing.
     """
     key = str(tier).strip().upper()
@@ -460,6 +462,11 @@ def plan_tier(tier: str, domain_size, scale: SceneScale | None = None, *,
         cell = longest / MAX_TIER_DIVISIONS
         limits.append("grid")
     divisions = max(MIN_RESOLUTION_DIVISIONS, math.ceil(longest / cell - 1e-9))
+    if longest / divisions < MIN_VOXEL_SIZE:
+        # The solver never runs finer than MIN_VOXEL_SIZE (resolve_quality).
+        divisions = max(MIN_RESOLUTION_DIVISIONS, math.floor(longest / MIN_VOXEL_SIZE))
+        if "emitter" in limits:
+            limits.append("smallest")
     cell = longest / divisions
     box = size[0] * size[1] * size[2]
     volume = scale.liquid_volume
@@ -482,7 +489,12 @@ def plan_tier(tier: str, domain_size, scale: SceneScale | None = None, *,
         cap = max(cap, SMALL_STEP_MAX_SUBSTEPS)
     cap = min(MAX_TIER_SUBSTEPS, cap)
     factor = scale.speed_factor if scale.speed_factor and scale.speed_factor > 0.0 else 1.0
-    frame_ms = frame_cost_ms(min(particles, reserve), min(expected, cap), factor)
+    steps = min(expected, cap)
+    if substep_bounds is not None:
+        # The estimate for what will run: the authored substep limits.
+        low, high = (max(1, int(v)) for v in substep_bounds)
+        steps = max(low, min(expected, max(low, high)))
+    frame_ms = frame_cost_ms(min(particles, reserve), steps, factor)
     return TierPlan(key, cell, divisions, particles, reserve, expected, cap,
                     frame_ms, tuple(limits))
 
@@ -520,10 +532,12 @@ def tier_settings(tier: str, domain_size, *, particles_per_voxel: float = 8.0,
 
 def tier_summary(tier: str, domain_size, scale: SceneScale | None = None, *,
                  particles_per_voxel: float = 8.0, needs_small_steps: bool = False,
-                 cell_size: float | None = None) -> str:
+                 cell_size: float | None = None,
+                 substep_bounds: tuple[int, int] | None = None) -> str:
     """One short sidebar line: the cell size and the expected frame time."""
     plan = plan_tier(tier, domain_size, scale, particles_per_voxel=particles_per_voxel,
-                     needs_small_steps=needs_small_steps, cell_size=cell_size)
+                     needs_small_steps=needs_small_steps, cell_size=cell_size,
+                     substep_bounds=substep_bounds)
     return f"{_format_length(plan.cell_size)} cells · ≈{_format_time(plan.frame_ms)}/frame"
 
 
@@ -536,6 +550,8 @@ def tier_notice(tier: str, domain_size, scale: SceneScale | None = None, *,
         return f"Needs {_format_count(plan.particles)} particles: try coarser"
     if "grid" in plan.limits:
         return "Grid at its limit: try a coarser tier"
+    if "smallest" in plan.limits:
+        return "Emitter thinner than the finest cells"
     if "emitter" in plan.limits:
         return "Finer cells for the thin emitter"
     return ""
