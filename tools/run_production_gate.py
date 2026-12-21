@@ -169,6 +169,14 @@ SOURCE_REPORT_ACCEPTANCE = (
 # tests/gate/test_production_gate_coverage.py requires every script to be run here
 # or listed here, so a new acceptance script cannot silently go unrun.
 MANUAL_BLENDER_PROBES = {
+    "tests/acceptance/blender_effect_authoring_update_acceptance.py": (
+        "Requires a foreground session with the exact installed candidate, a private "
+        "profile and a separate CUDA allocation. Check the candidate archive and "
+        "require passed=true in the JSON report."),
+    "tests/acceptance/blender_m1_workflow.py": (
+        "Requires an isolated foreground play run and a fresh reopen process with "
+        "the same installed archive and certified Warp wheel. Retain both passing "
+        "JSON reports and their Blender Gate lease receipts."),
     "tests/acceptance/blender_saved_preview_acceptance.py": (
         "Requires an installed candidate, exact archive/source identity, a private "
         "profile and separate produce/reopen processes for both render selections; "
