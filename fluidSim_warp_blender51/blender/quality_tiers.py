@@ -185,11 +185,17 @@ def scene_scale(scene):
         settings = getattr(obj, "fluidsim", None)
         try:
             # The same sources the solver gathers: enabled and shown in the viewport.
+            # A legacy field-mode source drives a field and emits no liquid.
             if (settings is None or settings.role != "SOURCE" or not settings.enabled
-                    or getattr(obj, "hide_viewport", False)):
+                    or getattr(obj, "hide_viewport", False)
+                    or getattr(settings, "source_mode", "PARTICLES") == "FIELD"):
                 continue
             source, thickness = _emitting_object(obj, settings)
             dims, axes = _oriented_extents(source)
+            if thickness:
+                # Rasterized points and shell bands reach past the object's own
+                # bounds by half the thickness each side (a single point too).
+                dims = tuple(d + thickness for d in dims)
             velocity = tuple(float(v) for v in settings.initial_velocity)
             speed = float(sum(v * v for v in velocity) ** 0.5)
             filling = settings.emission_mode == "INITIAL_FILL"

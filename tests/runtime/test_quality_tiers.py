@@ -520,6 +520,9 @@ def test_point_and_volume_sources_are_measured_as_the_solver_emits_them(scene):
     owner.fluidsim.point_rasterize_radius = 0.006
     scene.objects = (owner,)
     assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(0.012)
+    # A single rasterized point has no extent of its own: its radius decides.
+    owner.fluidsim.point_input_object = _box_object("NONE", (0, 0, 0), (0, 0, 0))
+    assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(0.012)
     # Directly appended points add particles as they are: no emitter to resolve.
     owner.fluidsim.point_source_representation = "DIRECT_APPEND"
     assert quality_tiers.scene_scale(scene).thinnest_emitter is None
@@ -589,3 +592,15 @@ def test_the_scene_scale_reads_the_gravity_the_solver_uses(scene):
     assert quality_tiers.scene_scale(scene).gravity == (-9.81, 0.0, 0.0)
     scene.domain.use_scene_gravity = True
     assert quality_tiers.scene_scale(scene).gravity == (0.0, 0.0, -3.0)
+
+
+def test_a_legacy_field_source_emits_no_liquid(scene):
+    """Codex finding on PR #113: a field-mode SOURCE drives a field only."""
+    scene.render = SimpleNamespace(fps=24, fps_base=1.0)
+    scene.frame_start, scene.frame_end = 1, 24
+    scene.domain.time_scale, scene.domain.cfl = 1.0, 1.0
+    field = _box_object("SOURCE", (0, 0, 0), (0.001, 1.0, 1.0))
+    field.fluidsim.source_mode = "FIELD"
+    scene.objects = (field,)
+    scale = quality_tiers.scene_scale(scene)
+    assert scale.thinnest_emitter is None and scale.liquid_volume is None
