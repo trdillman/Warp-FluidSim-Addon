@@ -495,6 +495,13 @@ def test_a_mesh_source_is_measured_by_the_mesh_it_points_at(scene):
     owner.fluidsim.mesh_object = sheet
     scene.objects = (owner,)
     assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(0.012)
+    # A shell emits a band either side of the surface: 6 mm each way is 12 mm.
+    owner.fluidsim.mesh_object = _box_object("NONE", (0, 0, 0), (1.0, 1.0, 1.0))
+    owner.fluidsim.source_region_kind = "MESH_SHELL"
+    owner.fluidsim.mesh_surface_thickness = 0.006
+    assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(0.012)
+    owner.fluidsim.mesh_surface_thickness = 0.0  # half a cell: any size meets it
+    assert quality_tiers.scene_scale(scene).thinnest_emitter is None
     owner.fluidsim.source_region_kind = "ANALYTIC"  # a box: the owner itself emits
     assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(1.0)
 

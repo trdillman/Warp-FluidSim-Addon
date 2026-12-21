@@ -120,18 +120,24 @@ def _oriented_extents(obj):
 
 def _emitting_object(obj, settings):
     """``(object, thickness)`` for this source, as the solver reads it: a mesh,
-    point or volume source may point at another object, and a rasterized point
-    source is as thick as its points (twice their radius). Directly appended
-    points have no thickness to keep (None); otherwise the object's own size
-    decides (0.0)."""
+    point or volume source may point at another object, a rasterized point
+    source is as thick as its points (twice their radius) and a mesh shell as
+    its band (twice the Surface Thickness). Directly appended points and an
+    unset band have no thickness to keep (None); otherwise the object's own
+    size decides (0.0)."""
     from .scene_inputs import legacy_region_kinds
 
     if int(getattr(settings, "source_ui_schema_version", 0) or 0) >= 3:
         region = getattr(settings, "source_region_kind", "ANALYTIC")
     else:
         region = legacy_region_kinds(settings)[0]
-    if region in {"MESH_SOLID", "MESH_SHELL"}:
+    if region == "MESH_SOLID":
         return getattr(settings, "mesh_object", None) or obj, 0.0
+    if region == "MESH_SHELL":
+        # A shell emits a band either side of the surface; with no band set
+        # the solver uses half a cell, which any cell size meets.
+        band = float(getattr(settings, "mesh_surface_thickness", 0.0) or 0.0)
+        return getattr(settings, "mesh_object", None) or obj, (2.0 * band if band > 0.0 else None)
     if region == "VOLUME_GRID":
         return getattr(settings, "volume_input_object", None) or obj, 0.0
     if region == "POINTS":
