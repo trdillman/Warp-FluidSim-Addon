@@ -147,6 +147,25 @@ def _store_baseline(scene, tier: str, settings: dict[str, Any]) -> None:
         pass
 
 
+def adopt_current_values(scene) -> bool:
+    """Keep the active domain's current values as its tier's starting point.
+
+    For scenes tuned by hand on purpose, such as the shipped demos: a fresh
+    one is then not shown as edited, and Reset or another tier still writes
+    the recipe. Custom or a missing domain: nothing changes.
+    """
+    from .scene_access import active_domain_settings
+
+    recipe = recipe_for(scene)
+    domain = active_domain_settings(scene)
+    if recipe is None or domain is None:
+        return False
+    stamp_explicit(scene)
+    _store_baseline(scene, _scene_tier(scene),
+                    {name: getattr(domain, name) for name in recipe if hasattr(domain, name)})
+    return True
+
+
 def _scene_tier(scene) -> str:
     return str(getattr(getattr(scene, "fluidsim", None), "quality", "CUSTOM")).upper()
 

@@ -11,7 +11,8 @@
   new Ultra write real values (Resolution, Particle Reserve, Substeps,
   Pressure, Trace, Surface Resolution) sized to the domain's shape, so every
   demo and domain size looks the same at the same tier. Hand edits show
-  **Edited by hand** with a **Reset** button. Files saved earlier keep the old
+  **Edited by hand** with a **Reset** button; a freshly built demo keeps its
+  own tuning as its starting point, so it no longer shows that. Files saved earlier keep the old
   behaviour until a tier is picked again. A file saved after picking a tier should
   not be opened in 4.1 or older: they would scale its new values again.
 - **Quality and Liquid are separate.** The eight built-in liquids were renamed

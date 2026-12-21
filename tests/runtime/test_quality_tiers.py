@@ -292,3 +292,26 @@ def test_old_saved_liquids_drop_quality_owned_keys(tmp_path):
     quality_only = library.PresetV1.from_dict({
         **payload, "settings": {"resolution_divisions": 64}})
     assert library.without_quality_settings(quality_only) is None
+
+
+def test_a_demo_tuned_by_hand_is_not_shown_as_edited(scene):
+    """Tyler's live run: a freshly built demo read "Edited by hand". The demo
+    builder keeps its tuned values as the tier's starting point on save."""
+    quality_tiers.apply_tier(scene)
+    scene.domain.max_substeps = 16  # the demo's own tuning
+    scene.domain.max_particles = 600_000
+    assert quality_tiers.edited_settings(scene)
+
+    assert quality_tiers.adopt_current_values(scene) is True
+    assert quality_tiers.is_explicit(scene)
+    assert quality_tiers.edited_settings(scene) == ()
+    scene.domain.pressure_iterations = 999  # a real edit still shows
+    assert quality_tiers.edited_settings(scene) == ("pressure_iterations",)
+    quality_tiers.apply_tier(scene)  # Reset still writes the recipe
+    assert scene.domain.max_substeps == quality_tiers.recipe_for(scene)["max_substeps"]
+
+
+def test_adopting_values_leaves_custom_alone(scene):
+    scene.fluidsim.quality = "CUSTOM"
+    assert quality_tiers.adopt_current_values(scene) is False
+    assert not quality_tiers.is_explicit(scene)
