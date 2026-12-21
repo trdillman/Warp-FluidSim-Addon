@@ -97,12 +97,181 @@ def _domain_size(scene) -> tuple[float, float, float]:
     from .solver_settings import domain_bounds
 
     lo, hi = domain_bounds(scene)
-    return tuple(max(float(b) - float(a), 1.0e-6) for a, b in zip(lo, hi))
+    return tuple(max(float(b) - float(a), 1.0e-6) for a, b in zip(lo, hi, strict=True))
 
 
-def recipe_for(scene, tier: str | None = None) -> dict[str, Any] | None:
-    """The settings ``tier`` (default: the scene's) would write, or None for Custom."""
-    from ..sim.quality_contract import TIER_RECIPES, tier_settings
+def _oriented_extents(obj):
+    """``obj``'s size along its own axes, in world units, and those axes in
+    world space. A rotated thin emitter keeps its real thickness, which a
+    world-aligned bounding box would lose."""
+    matrix = obj.matrix_world
+    corners = list(obj.bound_box)
+    local = [max(c[i] for c in corners) - min(c[i] for c in corners) for i in range(3)]
+    basis = matrix.to_3x3()
+    axes = []
+    extents = []
+    for i in range(3):
+        column = [basis[row][i] for row in range(3)]
+        length = sum(v * v for v in column) ** 0.5
+        extents.append(local[i] * length)
+        axes.append(tuple(v / length for v in column) if length > 0.0 else (0.0, 0.0, 0.0))
+    return tuple(extents), tuple(axes)
+
+
+def _emitting_object(obj, settings):
+    """``(object, thickness, region)`` for this source, as the solver reads
+    it: a mesh, point or volume source may point at another object, a rasterized point
+    source is as thick as its points (twice their radius) and a mesh shell as
+    its band (twice the Surface Thickness). Directly appended points and an
+    unset band have no thickness to keep (None); otherwise the object's own
+    size decides (0.0). ``region`` is the region kind it emits from."""
+    from .scene_inputs import legacy_region_kinds
+
+    if int(getattr(settings, "source_ui_schema_version", 0) or 0) >= 3:
+        region = getattr(settings, "source_region_kind", "ANALYTIC")
+    else:
+        region = legacy_region_kinds(settings)[0]
+    if region == "MESH_SOLID":
+        return getattr(settings, "mesh_object", None) or obj, 0.0, region
+    if region == "MESH_SHELL":
+        # A shell emits a band either side of the surface; with no band set
+        # the solver uses half a cell, which any cell size meets.
+        band = float(getattr(settings, "mesh_surface_thickness", 0.0) or 0.0)
+        return (getattr(settings, "mesh_object", None) or obj,
+                (2.0 * band if band > 0.0 else None), region)
+    if region == "VOLUME_GRID":
+        return getattr(settings, "volume_input_object", None) or obj, 0.0, region
+    if region == "POINTS":
+        points = getattr(settings, "point_input_object", None) or obj
+        if getattr(settings, "point_source_representation", "DIRECT_APPEND") == "DIRECT_APPEND":
+            return points, None, region
+        return points, 2.0 * float(getattr(settings, "point_rasterize_radius", 0.1)), region
+    return obj, 0.0, "ANALYTIC"
+
+
+def _emits_liquid(scene, settings) -> bool:
+    """False for a shape or mesh source whose Fill Target resolves to zero:
+    the solver skips it (source_execution._prepare_legacy_emission)."""
+    from .scene_inputs import _effective_source_target
+
+    try:
+        return int(_effective_source_target(scene, settings)) > 0
+    except Exception:  # an unreadable target: keep the source, as before
+        return True
+
+
+def _analytic_extents(settings, dims):
+    """The size, on the object's own axes, of the analytic shape the solver
+    emits: a sphere's radius and a cylinder's, cone's or pyramid's base are
+    half the object's largest dimension (scene_inputs.gather_sources)."""
+    shape = getattr(settings, "shape", "BOX")
+    widest = max(dims)
+    if shape == "SPHERE":
+        return (widest, widest, widest)
+    if shape in {"CYLINDER", "CONE", "PYRAMID"}:
+        return (widest, widest, dims[2])
+    return dims
+
+
+def scene_scale(scene):
+    """What a tier reads from the scene: the thinnest emitter, the liquid the
+    shot is expected to hold, the fastest launch speed, the frame time, and
+    how fast this machine's last run was. Unknowns stay None."""
+    from ..sim.quality_contract import SceneScale
+    from .scene_access import active_domain_settings
+
+    try:
+        render = scene.render
+        fps = float(render.fps) / float(render.fps_base or 1.0)
+        frames = max(1, int(scene.frame_end) - int(scene.frame_start) + 1)
+        objects = tuple(scene.objects)
+    except (AttributeError, TypeError, ValueError, ZeroDivisionError):
+        return SceneScale()
+    domain = active_domain_settings(scene)
+    try:
+        time_scale, cfl = float(domain.time_scale), float(domain.cfl)
+    except (AttributeError, TypeError, ValueError):
+        time_scale, cfl = 1.0, 1.0
+    frame_time = time_scale / fps if fps > 0.0 else 1.0 / 24.0
+    try:  # the gravity the solver applies (solver_settings.apply_gravity)
+        if domain.use_scene_gravity and getattr(scene, "use_gravity", False):
+            gravity = tuple(float(v) for v in scene.gravity)
+        else:
+            gravity = tuple(float(v) for v in domain.gravity)
+        if len(gravity) != 3:
+            gravity = None
+    except (AttributeError, TypeError, ValueError):
+        gravity = None
+    duration = frame_time * frames
+    thinnest = None
+    volume = 0.0
+    top_speed = None
+    for obj in objects:
+        settings = getattr(obj, "fluidsim", None)
+        try:
+            # The same sources the solver gathers: enabled and shown in the viewport.
+            # A legacy field-mode source drives a field and emits no liquid.
+            if (settings is None or settings.role != "SOURCE" or not settings.enabled
+                    or getattr(obj, "hide_viewport", False)
+                    or getattr(settings, "source_mode", "PARTICLES") == "FIELD"):
+                continue
+            source, thickness, region = _emitting_object(obj, settings)
+            if region in {"ANALYTIC", "MESH_SOLID", "MESH_SHELL"} and not _emits_liquid(scene, settings):
+                continue
+            dims, axes = _oriented_extents(source)
+            if region == "ANALYTIC":
+                dims = _analytic_extents(settings, dims)
+            if thickness:
+                # Rasterized points and shell bands reach past the object's own
+                # bounds by half the thickness each side (a single point too).
+                dims = tuple(d + thickness for d in dims)
+            velocity = tuple(float(v) for v in settings.initial_velocity)
+            speed = float(sum(v * v for v in velocity) ** 0.5)
+            filling = settings.emission_mode == "INITIAL_FILL"
+        except (AttributeError, TypeError, ValueError, ZeroDivisionError):
+            continue
+        across = dims
+        if not filling and speed > 0.0:
+            # A pour's width is across its flow, not along it.
+            along = max(range(3), key=lambda i: abs(sum(a * v for a, v in zip(axes[i], velocity, strict=True))))
+            across = tuple(d for i, d in enumerate(dims) if i != along)
+        # A launch speed counts even when there is no width (a single point).
+        top_speed = speed if top_speed is None else max(top_speed, speed)
+        widths = sorted(d for d in across if d > 1.0e-6)
+        if not widths:
+            continue
+        if thickness is not None:
+            thin = min(widths[0], thickness) if thickness > 0.0 else widths[0]
+            thinnest = thin if thinnest is None else min(thinnest, thin)
+        if filling:
+            volume += dims[0] * dims[1] * dims[2]
+        else:  # a pour: its opening times how far the liquid travels
+            area = widths[0] * (widths[1] if len(widths) > 1 else widths[0])
+            volume += area * max(speed, 0.5) * duration
+    try:  # the domain's Height source launches liquid too (gather_height_source)
+        if domain.height_enabled:
+            speed = float(sum(float(v) * float(v) for v in domain.height_velocity) ** 0.5)
+            top_speed = speed if top_speed is None else max(top_speed, speed)
+    except (AttributeError, TypeError, ValueError):
+        pass
+    from ..sim.quality_contract import frame_cost_ms
+
+    factor = None
+    fs = getattr(scene, "fluidsim", None)
+    try:
+        step_ms, particles, steps = (float(fs.stat_step_ms), int(fs.stat_particles),
+                                     int(fs.stat_substeps))
+        if step_ms > 0.0 and particles > 0 and steps > 0:
+            factor = step_ms / frame_cost_ms(particles, steps)
+    except (AttributeError, TypeError, ValueError, ZeroDivisionError):
+        pass
+    return SceneScale(thinnest_emitter=thinnest, liquid_volume=volume or None,
+                      top_speed=top_speed, frame_time=frame_time, cfl=cfl,
+                      speed_factor=factor, gravity=gravity)
+
+
+def _tier_inputs(scene, tier: str | None):
+    from ..sim.quality_contract import TIER_RECIPES
     from .scene_access import active_domain_settings
 
     fs = getattr(scene, "fluidsim", None)
@@ -113,8 +282,19 @@ def recipe_for(scene, tier: str | None = None) -> dict[str, Any] | None:
     sampling = float(getattr(domain, "particles_per_voxel", 8) or 8)
     small_steps = bool(getattr(domain, "viscosity_enabled", False)
                        or getattr(domain, "surface_tension_enabled", False))
+    return tier, sampling, small_steps
+
+
+def recipe_for(scene, tier: str | None = None) -> dict[str, Any] | None:
+    """The settings ``tier`` (default: the scene's) would write, or None for Custom."""
+    from ..sim.quality_contract import tier_settings
+
+    inputs = _tier_inputs(scene, tier)
+    if inputs is None:
+        return None
+    tier, sampling, small_steps = inputs
     return tier_settings(tier, _domain_size(scene), particles_per_voxel=sampling,
-                         needs_small_steps=small_steps)
+                         needs_small_steps=small_steps, scale=scene_scale(scene))
 
 
 def _baseline_owner(scene):
@@ -358,15 +538,47 @@ def edited_settings(scene) -> tuple[str, ...]:
 
 def tier_summary(scene) -> str:
     """One short sidebar line for the scene's tier, or '' when there is nothing to say."""
-    from ..sim.quality_contract import TIER_RECIPES, tier_summary as summary
+    from ..sim.quality_contract import tier_summary as summary
     from .scene_access import active_domain_settings
 
-    fs = getattr(scene, "fluidsim", None)
-    tier = str(getattr(fs, "quality", "CUSTOM")).upper()
-    if tier not in TIER_RECIPES or active_domain_settings(scene) is None:
+    inputs = _tier_inputs(scene, None)
+    if inputs is None or active_domain_settings(scene) is None:
         return ""
+    tier, sampling, small_steps = inputs
+    size = _domain_size(scene)
+    # What will run: the authored Resolution, which a hand edit or a demo's
+    # own tuning may have moved away from the tier's.
+    domain = active_domain_settings(scene)
     try:
-        return summary(tier, _domain_size(scene))
+        divisions = int(domain.resolution_divisions)
+    except (AttributeError, TypeError, ValueError):
+        divisions = 0
+    try:
+        bounds = (int(domain.min_substeps), int(domain.max_substeps))
+    except (AttributeError, TypeError, ValueError):
+        bounds = None
+    cell = max(size) / divisions if divisions > 0 else None
+    try:
+        return summary(tier, size, scene_scale(scene), particles_per_voxel=sampling,
+                       needs_small_steps=small_steps, cell_size=cell,
+                       substep_bounds=bounds)
+    except ValueError:
+        return ""
+
+
+def tier_notice(scene) -> str:
+    """A short warning when the scene bent the tier (thin emitter, grid or
+    particle limit), or ''."""
+    from ..sim.quality_contract import tier_notice as notice
+    from .scene_access import active_domain_settings
+
+    inputs = _tier_inputs(scene, None)
+    if inputs is None or active_domain_settings(scene) is None:
+        return ""
+    tier, sampling, _small = inputs
+    try:
+        return notice(tier, _domain_size(scene), scene_scale(scene),
+                      particles_per_voxel=sampling)
     except ValueError:
         return ""
 

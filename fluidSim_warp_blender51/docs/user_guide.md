@@ -122,24 +122,41 @@ the existing domain.
 
 Setup has two separate choices.
 
-**Quality** says how fine the simulation is. Each tier is sized to your domain,
-so the same tier gives the same look on a small tank or a big bay:
+**Quality** says how fine the simulation is. Each tier is one cell size in
+real-world metres (1 Blender unit = 1 m), so the same tier shows the same
+detail on a milk pour and a dam break:
 
-| Tier | Use it for | Cells along the longest side |
+| Tier | Use it for | Cell size |
 |---|---|---|
-| Draft | Fast blocking, plays quickly | about 64 to 100 |
-| Preview | Working live in the viewport (default) | about 128 to 205 |
-| Final | Final look; bake it | about 256 to 410 |
-| Ultra | Hero shots; bake it, too slow to play live | about 384 to 615 |
+| Draft | Fast blocking, plays quickly | 4 cm |
+| Preview | Judging the motion (default) | 2 cm |
+| Final | Final look; bake it | 1 cm |
+| Ultra | Hero shots; bake it, too slow to play live | 5 mm |
 | Custom | Your own resolution and solver settings | your choice |
 
-A long or flat domain gets up to 1.6 times more cells along its long side, so
-its short sides are not starved. Picking a tier writes real values into the
-domain (Resolution, Particle Reserve, Substeps, Pressure Iterations, Trace,
-Surface Resolution and live surface rate), so what the panel shows is what
-runs. Viscosity and Surface Tension also raise Max Substeps to 12. Change any
-of those by hand and Setup says **Edited by hand** with a **Reset to {tier}**
-button. Custom never writes anything.
+Everything else follows from the cell size and your scene:
+
+- **Resolution** is the domain's longest side divided by the cell size, up to
+  1024 cells.
+- **Thin emitters:** the cells get finer until the thinnest Liquid Emitter is
+  at least 2 (Draft), 3 (Preview), 4 (Final) or 6 (Ultra) cells across, so a
+  narrow pour keeps its shape. For a pour, the width is measured across its
+  flow.
+- **Particle Reserve** follows the liquid your emitters will hold over the
+  frame range (fills, plus pours at their speed), with room to spare.
+- **Max Substeps** follows the CFL rule: the fastest expected speed (a fall
+  from the domain's height, or the fastest emitter) times the frame time,
+  divided by the cell size. The solver still picks the count each frame.
+
+Under the dropdown, Setup shows the cell size and the expected time per
+frame. The time comes from this machine's last run when there is one. A big
+domain at a fine tier costs more, and Setup says when it needs a coarser
+tier. Picking a tier writes real values into the domain (Resolution, Particle
+Reserve, Substeps, Pressure Iterations, Trace, Surface Resolution and live
+surface rate), so what the panel shows is what runs. Viscosity and Surface
+Tension also raise Max Substeps to at least 12. Change any of those by hand
+and Setup says **Edited by hand** with a **Reset to {tier}** button. Custom
+never writes anything.
 
 Files saved before this change keep their old behaviour (a hidden multiplier
 on Draft and Final) until you pick a tier again.

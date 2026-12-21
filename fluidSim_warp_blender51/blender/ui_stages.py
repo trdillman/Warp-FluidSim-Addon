@@ -170,6 +170,14 @@ def draw_quality(layout, scene):
             note.active = False
             note.label(text="Older file: pick the tier again to update", icon="INFO")
         return row
+    summary = quality_tiers.tier_summary(scene)
+    if summary:
+        line = layout.row()
+        line.active = False
+        line.label(text=summary, icon="TIME")
+    notice = quality_tiers.tier_notice(scene)
+    if notice:
+        layout.label(text=notice, icon="INFO")
     edited = quality_tiers.edited_settings(scene)
     if edited:
         box = layout.row(align=True)

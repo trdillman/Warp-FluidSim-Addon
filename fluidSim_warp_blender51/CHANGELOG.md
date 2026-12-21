@@ -7,10 +7,15 @@
   demo because one demo asked for an icon Blender does not have. Thumbnails
   are rendered with `tools/demos/render_gallery_thumbnails.py` into
   `resources/demo_previews/`; until then each tile shows its icon.
-- **Quality tiers are sized to your domain.** Draft, Preview, Final and the
-  new Ultra write real values (Resolution, Particle Reserve, Substeps,
-  Pressure, Trace, Surface Resolution) sized to the domain's shape, so every
-  demo and domain size looks the same at the same tier. Hand edits show
+- **Each Quality tier is one real-world cell size.** Draft 4 cm, Preview 2 cm,
+  Final 1 cm and the new Ultra 5 mm, so the same tier shows the same detail
+  on a milk pour and a dam break. The tier writes real values (Resolution,
+  Particle Reserve, Substeps, Pressure, Trace, Surface Resolution): cells get
+  finer so the thinnest emitter stays a few cells wide, the reserve follows
+  the liquid the emitters will hold, and Max Substeps follows the CFL rule for
+  the fastest expected speed. The sidebar shows the cell size and the expected
+  time per frame (from this machine's last run), and warns when a big domain
+  needs a coarser tier. Hand edits show
   **Edited by hand** with a **Reset** button; a freshly built demo keeps its
   own tuning as its starting point, so it no longer shows that. Files saved earlier keep the old
   behaviour until a tier is picked again. A file saved after picking a tier should

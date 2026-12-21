@@ -2274,6 +2274,106 @@ def build_nets_showcase():
                   directory=out_dir, fresh_solver=True)
 
 
+# Milk Pour: a thin stream of milk poured into a glass, about 24 cm across. It
+# has no tuned values: the Quality tier sizes everything from the scene, so it
+# shows the same tier giving the same detail as the 5.6 m Dam Break, with the
+# thin stream holding its shape. Opt-in and outside the gallery and the demo
+# gate; saved to artifacts/review_demos/ without simulating (the live launcher
+# runs it in real time).
+MILK_DOMAIN = ((-0.14, -0.14, 0.0), (0.14, 0.14, 0.36))
+MILK_GLASS_RADIUS = 0.06  # outside; holds about 0.9 L, so the shot ends before it fills
+MILK_GLASS_WALL = 0.01
+MILK_GLASS_HEIGHT = 0.14
+MILK_STREAM_WIDTH = 0.012
+MILK_STREAM_SPEED = 0.6
+MILK_FRAMES = 120
+MILK_COLOR = (0.93, 0.92, 0.88, 1.0)
+
+
+def author_milk_pour(quality="PREVIEW"):
+    import bmesh
+
+    from fluidSim_warp_blender51.blender import colliders as _colliders
+    from fluidSim_warp_blender51.blender import quality_tiers
+
+    scene = fresh_scene()
+    fs = scene.fluidsim
+    lo, hi = MILK_DOMAIN
+    scene.frame_start = 1
+    scene.frame_end = MILK_FRAMES
+    fs.quality = quality
+    make_domain(scene, lo, hi, "Milk Pour Domain")
+    ds = domain_settings(scene)
+    ds.profiling_enabled = False
+    fs.show_particles = True
+    fs.show_surface = True
+    fs.liquid_view_mode = "SURFACE_PARTICLES"
+    fs.particle_display_fraction = 1.0
+    milk = demo_material("Milk", MILK_COLOR, roughness=0.35)
+    fs.surface_material = milk
+    fs.particle_material = milk
+
+    # Glass: an open-topped cylinder grown inward to a 1 cm wall and floor.
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=64, radius=MILK_GLASS_RADIUS, depth=MILK_GLASS_HEIGHT,
+        location=(0.0, 0.0, 0.5 * MILK_GLASS_HEIGHT))
+    glass = bpy.context.active_object
+    glass.name = "Milk Glass"
+    bm = bmesh.new()
+    bm.from_mesh(glass.data)
+    bm.faces.ensure_lookup_table()
+    top_face = max(bm.faces, key=lambda fc: fc.calc_center_median().z)
+    bmesh.ops.delete(bm, geom=[top_face], context="FACES")
+    bm.to_mesh(glass.data)
+    bm.free()
+    glass.data.update()
+    wall = glass.modifiers.new("Glass Wall", type="SOLIDIFY")
+    wall.thickness = MILK_GLASS_WALL
+    wall.offset = -1.0
+    glass.data.materials.append(demo_material(
+        "Milk Glass", (0.8, 0.9, 1.0, 1.0), roughness=0.05, transmission=0.9))
+    glass.display_type = "WIRE"  # the viewport draws glass solid; keep the milk visible
+    _colliders.tag_collider(glass, friction=0.2, restitution=0.0)
+
+    half = 0.5 * MILK_STREAM_WIDTH
+    top = hi[2] - 0.03
+    stream = make_source_box(scene, (-half, -half, top - 0.01), (half, half, top),
+                             "Milk Stream", emit_rate=8.0,
+                             emission_mode="CONTINUOUS_INFLOW")
+    stream.fluidsim.initial_velocity = (0.0, 0.0, -MILK_STREAM_SPEED)
+    stream.hide_render = True
+
+    add_camera_light(scene, (0.0, -0.42, 0.2), (math.radians(80.0), 0.0, 0.0))
+    look_at(scene.camera, (0.0, 0.0, 0.11))
+    add_text_block("Milk Pour", (
+        "Milk Pour (FluidSim 4.2 Quality tiers)\n\n"
+        "A 1.2 cm stream of milk poured into a glass. Nothing here is tuned by\n"
+        "hand: pick a Quality tier and it sets the cell size in real-world\n"
+        "metres, shrinking it so the thin stream keeps its shape. The sidebar\n"
+        "shows the cell size and the expected time per frame.\n"))
+    # The tier saw the domain before the stream existed: size it again now,
+    # once the new objects' world matrices are up to date.
+    bpy.context.view_layer.update()
+    quality_tiers.apply_tier(scene)
+    return scene
+
+
+def build_milk_pour():
+    from fluidSim_warp_blender51.blender import quality_tiers
+
+    scene = author_milk_pour()
+    log(f"milk_pour: {quality_tiers.tier_summary(scene)}"
+        f" {quality_tiers.tier_notice(scene)}".rstrip())
+    # Saved live, but the author-only build never starts the solver.
+    from fluidSim_warp_blender51.blender import playback
+
+    with playback.suppress_mode_transitions(), playback.suppress_frame_handlers():
+        scene.fluidsim.live = True
+        scene.frame_set(1)
+    # Not demos/: check_demo_blends.py fails on any untracked demos/*.blend.
+    save_scene_file("milk_pour", REVIEW_DEMOS)
+
+
 # ---------------------------------------------------------------------------
 
 def main():
@@ -2291,6 +2391,7 @@ def main():
         "tsunami_parthenon": build_tsunami_parthenon,
         "upres_cove": build_upres_cove,
         "nets_showcase": build_nets_showcase,
+        "milk_pour": build_milk_pour,
     }
     targets = list(DEFAULT_SCENES)
     if "--" in sys.argv:
