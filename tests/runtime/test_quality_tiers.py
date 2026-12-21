@@ -633,3 +633,17 @@ def test_a_single_direct_point_still_counts_its_launch_speed(scene):
     scene.objects = (point,)
     scale = quality_tiers.scene_scale(scene)
     assert scale.top_speed == pytest.approx(10.0) and scale.thinnest_emitter is None
+
+
+def test_a_source_with_no_fill_target_emits_no_liquid(scene, monkeypatch):
+    """Codex finding on PR #113: a zero Fill Target source is skipped by the solver."""
+    from fluidSim_warp_blender51.blender import scene_inputs
+
+    scene.render = SimpleNamespace(fps=24, fps_base=1.0)
+    scene.frame_start, scene.frame_end = 1, 24
+    scene.domain.time_scale, scene.domain.cfl = 1.0, 1.0
+    scene.objects = (_box_object("SOURCE", (0, 0, 0), (0.001, 1.0, 1.0)),)
+    monkeypatch.setattr(scene_inputs, "_effective_source_target", lambda s, pg: 0)
+    assert quality_tiers.scene_scale(scene).thinnest_emitter is None
+    monkeypatch.setattr(scene_inputs, "_effective_source_target", lambda s, pg: 8)
+    assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(0.001)

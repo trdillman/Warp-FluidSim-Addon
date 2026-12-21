@@ -119,12 +119,12 @@ def _oriented_extents(obj):
 
 
 def _emitting_object(obj, settings):
-    """``(object, thickness, analytic)`` for this source, as the solver reads
+    """``(object, thickness, region)`` for this source, as the solver reads
     it: a mesh, point or volume source may point at another object, a rasterized point
     source is as thick as its points (twice their radius) and a mesh shell as
     its band (twice the Surface Thickness). Directly appended points and an
     unset band have no thickness to keep (None); otherwise the object's own
-    size decides (0.0). ``analytic`` marks a shape source (sphere, box...)."""
+    size decides (0.0). ``region`` is the region kind it emits from."""
     from .scene_inputs import legacy_region_kinds
 
     if int(getattr(settings, "source_ui_schema_version", 0) or 0) >= 3:
@@ -132,21 +132,32 @@ def _emitting_object(obj, settings):
     else:
         region = legacy_region_kinds(settings)[0]
     if region == "MESH_SOLID":
-        return getattr(settings, "mesh_object", None) or obj, 0.0, False
+        return getattr(settings, "mesh_object", None) or obj, 0.0, region
     if region == "MESH_SHELL":
         # A shell emits a band either side of the surface; with no band set
         # the solver uses half a cell, which any cell size meets.
         band = float(getattr(settings, "mesh_surface_thickness", 0.0) or 0.0)
         return (getattr(settings, "mesh_object", None) or obj,
-                (2.0 * band if band > 0.0 else None), False)
+                (2.0 * band if band > 0.0 else None), region)
     if region == "VOLUME_GRID":
-        return getattr(settings, "volume_input_object", None) or obj, 0.0, False
+        return getattr(settings, "volume_input_object", None) or obj, 0.0, region
     if region == "POINTS":
         points = getattr(settings, "point_input_object", None) or obj
         if getattr(settings, "point_source_representation", "DIRECT_APPEND") == "DIRECT_APPEND":
-            return points, None, False
-        return points, 2.0 * float(getattr(settings, "point_rasterize_radius", 0.1)), False
-    return obj, 0.0, True
+            return points, None, region
+        return points, 2.0 * float(getattr(settings, "point_rasterize_radius", 0.1)), region
+    return obj, 0.0, "ANALYTIC"
+
+
+def _emits_liquid(scene, settings) -> bool:
+    """False for a shape or mesh source whose Fill Target resolves to zero:
+    the solver skips it (source_execution._prepare_legacy_emission)."""
+    from .scene_inputs import _effective_source_target
+
+    try:
+        return int(_effective_source_target(scene, settings)) > 0
+    except Exception:  # an unreadable target: keep the source, as before
+        return True
 
 
 def _analytic_extents(settings, dims):
@@ -204,9 +215,11 @@ def scene_scale(scene):
                     or getattr(obj, "hide_viewport", False)
                     or getattr(settings, "source_mode", "PARTICLES") == "FIELD"):
                 continue
-            source, thickness, analytic = _emitting_object(obj, settings)
+            source, thickness, region = _emitting_object(obj, settings)
+            if region in {"ANALYTIC", "MESH_SOLID", "MESH_SHELL"} and not _emits_liquid(scene, settings):
+                continue
             dims, axes = _oriented_extents(source)
-            if analytic:
+            if region == "ANALYTIC":
                 dims = _analytic_extents(settings, dims)
             if thickness:
                 # Rasterized points and shell bands reach past the object's own
