@@ -709,13 +709,13 @@ def _object_key(obj):
         return id(obj)
 
 
-def note_tier_writes(scene, obj, writes, baseline_before) -> None:
+def note_tier_writes(scene, obj, writes, baseline_before, adopted_before=None) -> None:
     """Record what a Quality tier overwrote on ``obj``, oldest value first.
 
     ``writes`` maps a domain setting to ``(value before, value written)``.
     Nothing is kept before a run has been applied: there is nothing to revert to.
     """
-    from .quality_tiers import TIER_BASELINE_KEY
+    from .quality_tiers import ADOPTED_VALUES_KEY, TIER_BASELINE_KEY
 
     state = _interaction_state(scene)
     if state.applied_reset_signature is None:
@@ -729,6 +729,8 @@ def note_tier_writes(scene, obj, writes, baseline_before) -> None:
             entry[3] = written
     state.tier_writes.setdefault(
         (key, TIER_BASELINE_KEY), [obj, TIER_BASELINE_KEY, baseline_before, None])
+    state.tier_writes.setdefault(
+        (key, ADOPTED_VALUES_KEY), [obj, ADOPTED_VALUES_KEY, adopted_before, None])
     # Writes that left nothing pending were applied live: retire them now.
     refresh_pending_state(scene)
 
@@ -751,7 +753,7 @@ def _restore_tier_writes(state, restored_domain=None) -> frozenset:
     since the tier wrote them are left alone. Returns the names put back.
     """
     restored_key = None if restored_domain is None else _object_key(restored_domain)
-    from .quality_tiers import TIER_BASELINE_KEY
+    from .quality_tiers import ADOPTED_VALUES_KEY, TIER_BASELINE_KEY
 
     restored = set()
     retained = {}
@@ -759,8 +761,9 @@ def _restore_tier_writes(state, restored_domain=None) -> frozenset:
     live_baselines = {}
     for obj, name, before, written in list(state.tier_writes.values()):
         try:
-            if name == TIER_BASELINE_KEY:
-                live_baselines[_object_key(obj)] = obj.get(name)
+            if name in (TIER_BASELINE_KEY, ADOPTED_VALUES_KEY):
+                if name == TIER_BASELINE_KEY:
+                    live_baselines[_object_key(obj)] = obj.get(name)
                 if before is None:
                     if obj.get(name) is not None:
                         del obj[name]

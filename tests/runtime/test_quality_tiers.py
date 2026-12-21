@@ -434,3 +434,17 @@ def test_the_scene_scale_reads_emitters_frame_time_and_measured_cost(scene, monk
 
 def test_a_scene_without_render_settings_falls_back_to_defaults(scene):
     assert quality_tiers.scene_scale(scene) == qc.SceneScale()
+
+
+def test_reapplying_the_tier_retires_the_demos_own_values(scene):
+    """Codex finding on PR #112: after Reset, re-typing the demo's old value
+    by hand is a real hand edit."""
+    quality_tiers.apply_tier(scene)
+    recipe_cap = scene.domain.max_substeps
+    scene.domain.max_substeps = 16
+    quality_tiers.adopt_current_values(scene)
+    quality_tiers.apply_tier(scene)  # Reset to Preview
+    assert scene.domain.max_substeps == recipe_cap
+    assert quality_tiers.ADOPTED_VALUES_KEY not in scene.domain_obj
+    scene.domain.max_substeps = 16
+    assert quality_tiers.edited_settings(scene) == ("max_substeps",)
