@@ -557,5 +557,8 @@ def test_a_plan_never_goes_finer_than_the_solvers_smallest_cell():
     assert plan.cell_size >= qc.MIN_VOXEL_SIZE - 1e-12
     assert plan.divisions == 200
     assert "smallest" in plan.limits
+    # A domain smaller than the minimum divisions of smallest cells.
+    tiny = qc.plan_tier("PREVIEW", (0.0004, 0.0004, 0.0004), scale)
+    assert tiny.cell_size == pytest.approx(qc.MIN_VOXEL_SIZE)
     notice = qc.tier_notice("PREVIEW", (0.02, 0.02, 0.02), scale)
     assert notice == "Emitter thinner than the finest cells" and len(notice) <= 38

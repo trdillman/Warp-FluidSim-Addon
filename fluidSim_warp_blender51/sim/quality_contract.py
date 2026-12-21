@@ -467,7 +467,9 @@ def plan_tier(tier: str, domain_size, scale: SceneScale | None = None, *,
         divisions = max(MIN_RESOLUTION_DIVISIONS, math.floor(longest / MIN_VOXEL_SIZE))
         if "emitter" in limits:
             limits.append("smallest")
-    cell = longest / divisions
+    # A domain under MIN_RESOLUTION_DIVISIONS smallest cells still runs at the
+    # smallest cell, as resolve_quality clamps it.
+    cell = max(longest / divisions, MIN_VOXEL_SIZE)
     box = size[0] * size[1] * size[2]
     volume = scale.liquid_volume
     if volume is None or not math.isfinite(volume) or volume <= 0.0:
