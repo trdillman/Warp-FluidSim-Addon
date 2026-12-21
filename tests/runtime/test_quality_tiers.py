@@ -499,6 +499,28 @@ def test_a_mesh_source_is_measured_by_the_mesh_it_points_at(scene):
     assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(1.0)
 
 
+def test_point_and_volume_sources_are_measured_as_the_solver_emits_them(scene):
+    """Codex finding on PR #113: rasterized points are as thick as their
+    radius allows, not as big as the cloud they spread over."""
+    scene.render = SimpleNamespace(fps=24, fps_base=1.0)
+    scene.frame_start, scene.frame_end = 1, 24
+    scene.domain.time_scale, scene.domain.cfl = 1.0, 1.0
+    owner = _box_object("SOURCE", (0, 0, 0), (1.0, 1.0, 1.0))
+    owner.fluidsim.source_ui_schema_version = 5
+    owner.fluidsim.source_region_kind = "POINTS"
+    owner.fluidsim.point_source_representation = "RASTERIZED_REGION"
+    owner.fluidsim.point_rasterize_radius = 0.006
+    scene.objects = (owner,)
+    assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(0.012)
+    # Directly appended points add particles as they are: no emitter to resolve.
+    owner.fluidsim.point_source_representation = "DIRECT_APPEND"
+    assert quality_tiers.scene_scale(scene).thinnest_emitter is None
+    # A volume source emits from its volume object.
+    owner.fluidsim.source_region_kind = "VOLUME_GRID"
+    owner.fluidsim.volume_input_object = _box_object("NONE", (0, 0, 0), (0.02, 1.0, 1.0))
+    assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(0.02)
+
+
 def test_the_summary_shows_the_resolution_that_will_run(scene):
     """Codex finding on PR #113: a hand-set Resolution changes the cell size shown."""
     quality_tiers.apply_tier(scene)

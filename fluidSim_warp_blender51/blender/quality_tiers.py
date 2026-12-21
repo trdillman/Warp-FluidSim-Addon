@@ -119,8 +119,11 @@ def _oriented_extents(obj):
 
 
 def _emitting_object(obj, settings):
-    """The object whose geometry emits for this source: a mesh source may
-    point at another mesh (``mesh_object``), as the solver reads it."""
+    """``(object, thickness)`` for this source, as the solver reads it: a mesh,
+    point or volume source may point at another object, and a rasterized point
+    source is as thick as its points (twice their radius). Directly appended
+    points have no thickness to keep (None); otherwise the object's own size
+    decides (0.0)."""
     from .scene_inputs import legacy_region_kinds
 
     if int(getattr(settings, "source_ui_schema_version", 0) or 0) >= 3:
@@ -128,8 +131,15 @@ def _emitting_object(obj, settings):
     else:
         region = legacy_region_kinds(settings)[0]
     if region in {"MESH_SOLID", "MESH_SHELL"}:
-        return getattr(settings, "mesh_object", None) or obj
-    return obj
+        return getattr(settings, "mesh_object", None) or obj, 0.0
+    if region == "VOLUME_GRID":
+        return getattr(settings, "volume_input_object", None) or obj, 0.0
+    if region == "POINTS":
+        points = getattr(settings, "point_input_object", None) or obj
+        if getattr(settings, "point_source_representation", "DIRECT_APPEND") == "DIRECT_APPEND":
+            return points, None
+        return points, 2.0 * float(getattr(settings, "point_rasterize_radius", 0.1))
+    return obj, 0.0
 
 
 def scene_scale(scene):
@@ -163,7 +173,8 @@ def scene_scale(scene):
             if (settings is None or settings.role != "SOURCE" or not settings.enabled
                     or getattr(obj, "hide_viewport", False)):
                 continue
-            dims, axes = _oriented_extents(_emitting_object(obj, settings))
+            source, thickness = _emitting_object(obj, settings)
+            dims, axes = _oriented_extents(source)
             velocity = tuple(float(v) for v in settings.initial_velocity)
             speed = float(sum(v * v for v in velocity) ** 0.5)
             filling = settings.emission_mode == "INITIAL_FILL"
@@ -177,7 +188,9 @@ def scene_scale(scene):
         widths = sorted(d for d in across if d > 1.0e-6)
         if not widths:
             continue
-        thinnest = widths[0] if thinnest is None else min(thinnest, widths[0])
+        if thickness is not None:
+            thin = min(widths[0], thickness) if thickness > 0.0 else widths[0]
+            thinnest = thin if thinnest is None else min(thinnest, thin)
         top_speed = speed if top_speed is None else max(top_speed, speed)
         if filling:
             volume += dims[0] * dims[1] * dims[2]
