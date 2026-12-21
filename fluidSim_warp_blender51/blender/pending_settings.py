@@ -639,8 +639,9 @@ def refresh_pending_state(scene, sess=None, *, use_cached=False):
         state.blocked_reason = ""
         _cache_pending_presentation(scene, state)
         return state
-    if (use_cached and state.current_reset_signature is not None
-            and state.current_reinit_signature is not None):
+    cached = (use_cached and state.current_reset_signature is not None
+              and state.current_reinit_signature is not None)
+    if cached:
         reset_now = state.current_reset_signature
         reinit_now = state.current_reinit_signature
     else:
@@ -659,6 +660,11 @@ def refresh_pending_state(scene, sess=None, *, use_cached=False):
         state.pending_action = None
         state.pending_reasons = ()
         state.blocked_reason = ""
+        if not cached:
+            # Nothing waits to be applied, so tier values written since the
+            # run are live already; a later Revert must not bring older ones
+            # back. Only a fresh signature can say so.
+            state.tier_writes.clear()
     _cache_pending_presentation(scene, state)
     return state
 
@@ -723,6 +729,8 @@ def note_tier_writes(scene, obj, writes, baseline_before) -> None:
             entry[3] = written
     state.tier_writes.setdefault(
         (key, TIER_BASELINE_KEY), [obj, TIER_BASELINE_KEY, baseline_before, None])
+    # Writes that left nothing pending were applied live: retire them now.
+    refresh_pending_state(scene)
 
 
 def _same_value(current, written) -> bool:
@@ -773,11 +781,29 @@ def _restore_tier_writes(state, restored_domain=None) -> frozenset:
                 continue
             setattr(group, name, before)
             restored.add(name)
+            if name == "max_substeps":
+                floored = _keep_liquid_substep_floor(group)
+                if floored is not None:
+                    retained.setdefault(_object_key(obj), {})[name] = floored
         except (ReferenceError, AttributeError, TypeError, KeyError):
             continue
     _reconcile_retained_baseline(state, retained, live_baselines)
     state.tier_writes.clear()
     return frozenset(restored)
+
+
+def _keep_liquid_substep_floor(group):
+    """Raise a restored Max Substeps back to what a viscous or surface-tension
+    liquid needs. A tier cap that already met the floor was journalled as a
+    tier write only, so putting it back would drop below the floor. Returns
+    the raised value, or None when the cap was fine."""
+    from ..sim.quality_contract import SMALL_STEP_MAX_SUBSTEPS
+
+    needs_small = bool(group.viscosity_enabled or group.surface_tension_enabled)
+    if not needs_small or group.max_substeps >= SMALL_STEP_MAX_SUBSTEPS:
+        return None
+    group.max_substeps = SMALL_STEP_MAX_SUBSTEPS
+    return group.max_substeps
 
 
 def _reconcile_retained_baseline(state, retained, live_baselines) -> None:

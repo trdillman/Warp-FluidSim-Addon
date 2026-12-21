@@ -1064,3 +1064,46 @@ def test_debounced_flushes_skip_a_scene_removed_by_undo(monkeypatch):
     state = bridge.pending._interaction_state(scene)
     assert not state.timer_scheduled
     assert not state.capacity_plan_timer_scheduled
+
+
+def test_revert_keeps_a_liquid_substep_floor_a_tier_already_met(monkeypatch):
+    """Review finding on PR #109: when Ultra already gave the cap a viscous
+    liquid needs, Revert must not drop Max Substeps below that floor."""
+    from fluidSim_warp_blender51.blender import quality_tiers
+    from fluidSim_warp_blender51.sim.quality_contract import SMALL_STEP_MAX_SUBSTEPS
+
+    bridge = _bridge(monkeypatch)
+    scene, domain, sess, applied, _baseline = _preview_run(monkeypatch, bridge)
+    assert applied["max_substeps"] < SMALL_STEP_MAX_SUBSTEPS
+    scene.fluidsim.quality = "ULTRA"
+    quality_tiers.on_quality_changed(scene)
+    assert domain.max_substeps >= SMALL_STEP_MAX_SUBSTEPS
+    before = quality_tiers.recipe_for(scene)
+    domain.viscosity_enabled = True  # Honey
+    assert quality_tiers.follow_liquid_substeps(scene, before) is False  # cap already met
+    monkeypatch.setattr(bridge.pending, "request_scene_update", lambda *_a, **_k: None)
+
+    assert bridge.pending.revert_pending_values(scene) is True
+    assert scene.fluidsim.quality == "PREVIEW"
+    assert domain.viscosity_enabled is True
+    assert domain.max_substeps == SMALL_STEP_MAX_SUBSTEPS
+    assert "max_substeps" not in quality_tiers.edited_settings(scene)
+
+
+def test_tier_writes_applied_live_are_not_reverted_later(monkeypatch):
+    """Review finding on PR #109: Reset to Quality Tier that applies at once
+    (nothing pending) must not be undone by a Revert of a later edit."""
+    from fluidSim_warp_blender51.blender import quality_tiers
+
+    bridge = _bridge(monkeypatch)
+    scene, domain, sess, applied, _baseline = _preview_run(monkeypatch, bridge)
+    domain.pressure_iterations = 250
+    bridge.pending.refresh_pending_state(scene, sess)
+
+    quality_tiers.apply_tier(scene)  # Reset to Quality Tier
+    assert domain.pressure_iterations == applied["pressure_iterations"] != 250
+    assert bridge.pending.pending_presentation(scene)["action"] == "NONE"
+    domain.leaf_capacity = 128
+    monkeypatch.setattr(bridge.pending, "request_scene_update", lambda *_a, **_k: None)
+    bridge.pending.revert_pending_values(scene)
+    assert domain.pressure_iterations == applied["pressure_iterations"]
