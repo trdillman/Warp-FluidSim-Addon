@@ -9,6 +9,7 @@ gets the same look for its size and the panel shows what will actually run.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -562,3 +563,29 @@ def test_a_plan_never_goes_finer_than_the_solvers_smallest_cell():
     assert tiny.cell_size == pytest.approx(qc.MIN_VOXEL_SIZE)
     notice = qc.tier_notice("PREVIEW", (0.02, 0.02, 0.02), scale)
     assert notice == "Emitter thinner than the finest cells" and len(notice) <= 38
+
+
+def test_free_fall_follows_the_gravity_the_solver_applies():
+    """Codex finding on PR #113: sideways gravity falls along the long side."""
+    flat = (4.0, 1.0, 0.1)
+    down = qc.plan_tier("PREVIEW", flat, qc.SceneScale())
+    sideways = qc.plan_tier("PREVIEW", flat, qc.SceneScale(gravity=(-9.81, 0.0, 0.0)))
+    speed = (2.0 * 9.81 * 4.0) ** 0.5
+    assert sideways.expected_substeps == math.ceil(speed / 24.0 / sideways.cell_size - 1e-9)
+    assert sideways.expected_substeps > down.expected_substeps
+    assert sideways.max_substeps >= sideways.expected_substeps
+    # No gravity: only the emitters' own speed counts.
+    still = qc.plan_tier("PREVIEW", flat, qc.SceneScale(gravity=(0.0, 0.0, 0.0)))
+    assert still.expected_substeps == 1
+
+
+def test_the_scene_scale_reads_the_gravity_the_solver_uses(scene):
+    scene.render = SimpleNamespace(fps=24, fps_base=1.0)
+    scene.frame_start, scene.frame_end = 1, 24
+    scene.domain.time_scale, scene.domain.cfl = 1.0, 1.0
+    scene.objects = ()
+    scene.domain.use_scene_gravity, scene.domain.gravity = False, (-9.81, 0.0, 0.0)
+    scene.use_gravity, scene.gravity = True, (0.0, 0.0, -3.0)
+    assert quality_tiers.scene_scale(scene).gravity == (-9.81, 0.0, 0.0)
+    scene.domain.use_scene_gravity = True
+    assert quality_tiers.scene_scale(scene).gravity == (0.0, 0.0, -3.0)

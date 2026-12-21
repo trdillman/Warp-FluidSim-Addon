@@ -168,6 +168,15 @@ def scene_scale(scene):
     except (AttributeError, TypeError, ValueError):
         time_scale, cfl = 1.0, 1.0
     frame_time = time_scale / fps if fps > 0.0 else 1.0 / 24.0
+    try:  # the gravity the solver applies (solver_settings.apply_gravity)
+        if domain.use_scene_gravity and getattr(scene, "use_gravity", False):
+            gravity = tuple(float(v) for v in scene.gravity)
+        else:
+            gravity = tuple(float(v) for v in domain.gravity)
+        if len(gravity) != 3:
+            gravity = None
+    except (AttributeError, TypeError, ValueError):
+        gravity = None
     duration = frame_time * frames
     thinnest = None
     volume = 0.0
@@ -216,7 +225,7 @@ def scene_scale(scene):
         pass
     return SceneScale(thinnest_emitter=thinnest, liquid_volume=volume or None,
                       top_speed=top_speed, frame_time=frame_time, cfl=cfl,
-                      speed_factor=factor)
+                      speed_factor=factor, gravity=gravity)
 
 
 def _tier_inputs(scene, tier: str | None):

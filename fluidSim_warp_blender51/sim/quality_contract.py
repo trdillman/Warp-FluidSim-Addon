@@ -415,6 +415,7 @@ class SceneScale:
     cfl: float = 1.0
     # This machine's last run against :func:`frame_cost_ms`: 2.0 means twice as slow.
     speed_factor: float | None = None
+    gravity: tuple[float, float, float] | None = None  # m/s^2; None is straight down
 
 
 @dataclass(frozen=True)
@@ -481,7 +482,11 @@ def plan_tier(tier: str, domain_size, scale: SceneScale | None = None, *,
     if wanted > MAX_PARTICLE_RESERVE:
         limits.append("particles")
     reserve = max(MIN_PARTICLE_RESERVE, min(MAX_PARTICLE_RESERVE, wanted))
-    speed = math.sqrt(2.0 * GRAVITY * size[2])  # free fall from the domain's height
+    # Free fall across the domain along gravity (straight down by default).
+    gravity = scale.gravity if scale.gravity is not None else (0.0, 0.0, -GRAVITY)
+    pull = math.sqrt(sum(float(g) * float(g) for g in gravity))
+    fall = sum(abs(float(g)) * s for g, s in zip(gravity, size)) / pull if pull > 0.0 else 0.0
+    speed = math.sqrt(2.0 * pull * fall) if math.isfinite(pull * fall) else 0.0
     if scale.top_speed is not None and math.isfinite(scale.top_speed):
         speed = max(speed, scale.top_speed)
     cfl = scale.cfl if scale.cfl and scale.cfl > 0.0 else 1.0
