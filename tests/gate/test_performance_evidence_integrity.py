@@ -438,7 +438,13 @@ def test_windows_wrapped_trial_stops_owned_child_and_preserves_foreign_process(
         while time.monotonic() < deadline:
             pid = windows_trial_process.observe_executable(child, args[0])
             if pid is not None and ready.exists():
-                assert json.loads(ready.read_text()) == pid
+                try:
+                    recorded_pid = ready.read_text()
+                except PermissionError:
+                    # Windows can briefly deny reads while publishing the ready file.
+                    time.sleep(.01)
+                    continue
+                assert json.loads(recorded_pid) == pid
                 handle = api.OpenProcess(0x100000 | 0x1000 | 1, False, pid)
                 assert handle
                 handles.append(handle)
