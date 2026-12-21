@@ -54,9 +54,9 @@ def _eevee_engine() -> str:
     return "BLENDER_WORKBENCH"
 
 
-def _frame_camera(scene) -> None:
-    """Use the demo camera; add one looking at the domain when the demo has none."""
-    if scene.camera is not None:
+def _frame_camera(scene, demo_id: str) -> None:
+    """Use the demo camera unless the tank blocks the view of the liquid."""
+    if scene.camera is not None and demo_id != "paddle_stir":
         return
     from fluidSim_warp_blender51.blender.solver_settings import domain_bounds
 
@@ -66,7 +66,10 @@ def _frame_camera(scene) -> None:
     data = bpy.data.cameras.new("Gallery Thumbnail Camera")
     cam = bpy.data.objects.new("Gallery Thumbnail Camera", data)
     scene.collection.objects.link(cam)
-    cam.location = (centre[0] + size * 1.1, centre[1] - size * 1.4, centre[2] + size * 0.9)
+    if demo_id == "paddle_stir":
+        cam.location = (centre[0] + size * 0.5, centre[1] - size * 0.6, centre[2] + size * 2.0)
+    else:
+        cam.location = (centre[0] + size * 1.1, centre[1] - size * 1.4, centre[2] + size * 0.9)
     direction = [c - p for c, p in zip(centre, cam.location)]
     from mathutils import Vector
 
@@ -102,7 +105,7 @@ def render_demo(demo_id: str) -> str:
             f"reached frame {reached} of {target}): {scene.fluidsim.status}")
     step_s = time.perf_counter() - began
 
-    _frame_camera(scene)
+    _frame_camera(scene, demo_id)
     render = scene.render
     render.engine = _eevee_engine()
     render.resolution_x = render.resolution_y = SIZE
