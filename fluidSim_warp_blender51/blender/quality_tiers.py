@@ -252,14 +252,21 @@ def _note_for_revert(scene, prior: dict[str, Any], written: dict[str, Any]) -> N
         return
     try:
         baseline_before = owner.get(TIER_BASELINE_KEY)
+        adopted_before = owner.get(ADOPTED_VALUES_KEY)
     except (AttributeError, TypeError):
-        baseline_before = None
+        baseline_before = adopted_before = None
     try:
         from .pending_settings import note_tier_writes
 
         note_tier_writes(scene, owner, {name: (prior[name], written.get(name))
-                                        for name in prior}, baseline_before)
+                                        for name in prior}, baseline_before, adopted_before)
     except Exception:  # noqa: BLE001 - no bpy / stand-in scene: nothing to revert
+        pass
+    # The tier replaced the scene's own tuning: it no longer excuses those values.
+    try:
+        if adopted_before is not None:
+            del owner[ADOPTED_VALUES_KEY]
+    except (AttributeError, TypeError, KeyError):
         pass
 
 

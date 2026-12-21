@@ -339,3 +339,17 @@ def test_adopted_values_only_count_for_their_own_tier(scene):
     quality_tiers.apply_tier(scene)
     scene.domain.max_substeps = 16  # a hand edit on Final
     assert quality_tiers.edited_settings(scene) == ("max_substeps",)
+
+
+def test_reapplying_the_tier_retires_the_demos_own_values(scene):
+    """Codex finding on PR #112: after Reset, re-typing the demo's old value
+    by hand is a real hand edit."""
+    quality_tiers.apply_tier(scene)
+    recipe_cap = scene.domain.max_substeps
+    scene.domain.max_substeps = 16
+    quality_tiers.adopt_current_values(scene)
+    quality_tiers.apply_tier(scene)  # Reset to Preview
+    assert scene.domain.max_substeps == recipe_cap
+    assert quality_tiers.ADOPTED_VALUES_KEY not in scene.domain_obj
+    scene.domain.max_substeps = 16
+    assert quality_tiers.edited_settings(scene) == ("max_substeps",)
