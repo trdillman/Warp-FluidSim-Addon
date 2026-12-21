@@ -647,3 +647,15 @@ def test_a_source_with_no_fill_target_emits_no_liquid(scene, monkeypatch):
     assert quality_tiers.scene_scale(scene).thinnest_emitter is None
     monkeypatch.setattr(scene_inputs, "_effective_source_target", lambda s, pg: 8)
     assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(0.001)
+
+
+def test_a_height_source_launch_speed_sets_the_substeps(scene):
+    """Codex finding on PR #113: the domain's Height source launches liquid too."""
+    scene.render = SimpleNamespace(fps=24, fps_base=1.0)
+    scene.frame_start, scene.frame_end = 1, 24
+    scene.domain.time_scale, scene.domain.cfl = 1.0, 1.0
+    scene.objects = ()
+    scene.domain.height_enabled, scene.domain.height_velocity = True, (10.0, 0.0, 0.0)
+    assert quality_tiers.scene_scale(scene).top_speed == pytest.approx(10.0)
+    scene.domain.height_enabled = False
+    assert quality_tiers.scene_scale(scene).top_speed is None

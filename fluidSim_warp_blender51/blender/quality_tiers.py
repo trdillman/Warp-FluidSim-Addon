@@ -248,6 +248,12 @@ def scene_scale(scene):
         else:  # a pour: its opening times how far the liquid travels
             area = widths[0] * (widths[1] if len(widths) > 1 else widths[0])
             volume += area * max(speed, 0.5) * duration
+    try:  # the domain's Height source launches liquid too (gather_height_source)
+        if domain.height_enabled:
+            speed = float(sum(float(v) * float(v) for v in domain.height_velocity) ** 0.5)
+            top_speed = speed if top_speed is None else max(top_speed, speed)
+    except (AttributeError, TypeError, ValueError):
+        pass
     from ..sim.quality_contract import frame_cost_ms
 
     factor = None
