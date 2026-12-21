@@ -335,8 +335,8 @@ def resolve_source_sampling(
 #   cell, with headroom; without emitters, a fifth of the domain.
 # - Max substeps: from the CFL rule, top speed x frame time / cell size, with
 #   headroom; the solver still picks the actual count each frame.
-# - Cost: particles x substeps x a per-particle-step cost, measured on this
-#   machine when a run has reported it.
+# - Cost: substeps x (a fixed part + a part per particle), scaled by how fast
+#   this machine's last run was against that model.
 # A big scene at a fine tier costs more; the sidebar says so before baking.
 # ---------------------------------------------------------------------------
 
@@ -354,9 +354,18 @@ SMALL_STEP_MAX_SUBSTEPS = 12
 MAX_TIER_SUBSTEPS = 32  # the Max Substeps setting's own limit
 SUBSTEP_HEADROOM = 1.5
 GRAVITY = 9.81
-# Milliseconds per particle per substep. Calibrated on Dam Break (RTX 4080
-# SUPER, Warp 1.19): 256k particles at 3 cm, about 50 ms a frame at 8 steps.
-DEFAULT_COST_PER_PARTICLE_STEP_MS = 50.0 / (256_000 * 8)
+# Cost of one substep: a fixed part (grid passes and launches, which a small
+# scene still pays) plus a part per particle. Fitted to live runs on an RTX
+# 4080 SUPER with Warp 1.19: Dam Break at 2 cm (864k particles, about 12
+# steps, 60-120 ms a frame) and Milk Pour at 4 mm (88k particles, 32 steps,
+# 150-230 ms a frame, sharing the GPU with Dam Break).
+STEP_OVERHEAD_MS = 4.0
+COST_PER_PARTICLE_STEP_MS = 2.5e-6
+
+
+def frame_cost_ms(particles: float, substeps: float, speed_factor: float = 1.0) -> float:
+    """Expected milliseconds for one frame of ``particles`` at ``substeps``."""
+    return speed_factor * substeps * (STEP_OVERHEAD_MS + COST_PER_PARTICLE_STEP_MS * particles)
 
 
 @dataclass(frozen=True)
@@ -404,7 +413,8 @@ class SceneScale:
     top_speed: float | None = None  # fastest launch speed of any emitter, m/s
     frame_time: float = 1.0 / 24.0  # simulated seconds per frame
     cfl: float = 1.0
-    cost_per_particle_step_ms: float | None = None  # measured on this machine
+    # This machine's last run against :func:`frame_cost_ms`: 2.0 means twice as slow.
+    speed_factor: float | None = None
 
 
 @dataclass(frozen=True)
@@ -421,10 +431,13 @@ class TierPlan:
 
 
 def plan_tier(tier: str, domain_size, scale: SceneScale | None = None, *,
-              particles_per_voxel: float = 8.0, needs_small_steps: bool = False) -> TierPlan:
+              particles_per_voxel: float = 8.0, needs_small_steps: bool = False,
+              cell_size: float | None = None) -> TierPlan:
     """Work out ``tier`` for a domain of ``domain_size`` metres and ``scale``.
 
-    Raises ``KeyError`` for Custom or an unknown tier: Custom writes nothing.
+    ``cell_size`` replaces the tier's own size (the authored Resolution, for
+    a cost estimate of what will actually run). Raises ``KeyError`` for
+    Custom or an unknown tier: Custom writes nothing.
     """
     key = str(tier).strip().upper()
     recipe = TIER_RECIPES[key]
@@ -436,12 +449,14 @@ def plan_tier(tier: str, domain_size, scale: SceneScale | None = None, *,
     longest = max(size)
     cell = recipe.cell_size
     thin = scale.thinnest_emitter
-    if thin is not None and math.isfinite(thin) and thin > 0.0:
+    if cell_size is not None and cell_size > 0.0:
+        cell = float(cell_size)
+    elif thin is not None and math.isfinite(thin) and thin > 0.0:
         emitter_cell = thin / recipe.cells_across_emitter
         if emitter_cell < cell:
             cell = emitter_cell
             limits.append("emitter")
-    if longest / cell > MAX_TIER_DIVISIONS:
+    if cell_size is None and longest / cell > MAX_TIER_DIVISIONS:
         cell = longest / MAX_TIER_DIVISIONS
         limits.append("grid")
     divisions = max(MIN_RESOLUTION_DIVISIONS, math.ceil(longest / cell - 1e-9))
@@ -466,8 +481,8 @@ def plan_tier(tier: str, domain_size, scale: SceneScale | None = None, *,
     if needs_small_steps:
         cap = max(cap, SMALL_STEP_MAX_SUBSTEPS)
     cap = min(MAX_TIER_SUBSTEPS, cap)
-    cost = scale.cost_per_particle_step_ms or DEFAULT_COST_PER_PARTICLE_STEP_MS
-    frame_ms = cost * min(particles, reserve) * min(expected, cap)
+    factor = scale.speed_factor if scale.speed_factor and scale.speed_factor > 0.0 else 1.0
+    frame_ms = frame_cost_ms(min(particles, reserve), min(expected, cap), factor)
     return TierPlan(key, cell, divisions, particles, reserve, expected, cap,
                     frame_ms, tuple(limits))
 
@@ -504,10 +519,11 @@ def tier_settings(tier: str, domain_size, *, particles_per_voxel: float = 8.0,
 
 
 def tier_summary(tier: str, domain_size, scale: SceneScale | None = None, *,
-                 particles_per_voxel: float = 8.0, needs_small_steps: bool = False) -> str:
+                 particles_per_voxel: float = 8.0, needs_small_steps: bool = False,
+                 cell_size: float | None = None) -> str:
     """One short sidebar line: the cell size and the expected frame time."""
     plan = plan_tier(tier, domain_size, scale, particles_per_voxel=particles_per_voxel,
-                     needs_small_steps=needs_small_steps)
+                     needs_small_steps=needs_small_steps, cell_size=cell_size)
     return f"{_format_length(plan.cell_size)} cells · ≈{_format_time(plan.frame_ms)}/frame"
 
 

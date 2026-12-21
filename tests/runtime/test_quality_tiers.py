@@ -83,9 +83,17 @@ def test_substeps_follow_the_cfl_rule():
 
 def test_the_frame_time_uses_the_cost_this_machine_measured():
     default = qc.plan_tier("PREVIEW", CUBE)
-    measured = qc.plan_tier("PREVIEW", CUBE, qc.SceneScale(
-        cost_per_particle_step_ms=2 * qc.DEFAULT_COST_PER_PARTICLE_STEP_MS))
+    measured = qc.plan_tier("PREVIEW", CUBE, qc.SceneScale(speed_factor=2.0))
     assert measured.frame_ms == pytest.approx(2 * default.frame_ms)
+
+
+def test_the_cost_model_matches_the_live_runs():
+    """Live on the RTX 4080 SUPER (two windows sharing it): Dam Break at 2 cm
+    took 60-120 ms a frame, Milk Pour at 4 mm 150-230 ms."""
+    assert 60.0 <= qc.frame_cost_ms(864_000, 12) <= 120.0
+    assert 110.0 <= qc.frame_cost_ms(88_000, 32) <= 230.0
+    # A small scene still pays for its steps.
+    assert qc.frame_cost_ms(1_000, 30) > 100.0
 
 
 def test_tier_settings_cover_every_tier_owned_field_and_nothing_else():
@@ -391,26 +399,33 @@ def test_adopted_values_only_count_for_their_own_tier(scene):
     assert quality_tiers.edited_settings(scene) == ("max_substeps",)
 
 
-class _Shift:
-    """A world matrix stand-in that only moves points."""
+class _Matrix:
+    """A world matrix stand-in: a 3x3 rotation and scale (no translation needed)."""
 
-    def __init__(self, offset):
-        self.offset = offset
+    def __init__(self, rows=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))):
+        self.rows = rows
 
-    def __matmul__(self, point):
-        return tuple(p + o for p, o in zip(point, self.offset))
+    def to_3x3(self):
+        return self.rows
 
 
-def _box_object(role, lo, hi, *, mode="INITIAL_FILL", velocity=(0.0, 0.0, 0.0), enabled=True):
+def _rotated_z(degrees):
+    import math
+
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return _Matrix(((c, -s, 0.0), (s, c, 0.0), (0.0, 0.0, 1.0)))
+
+
+def _box_object(role, lo, hi, *, mode="INITIAL_FILL", velocity=(0.0, 0.0, 0.0), enabled=True,
+                matrix=None, hidden=False):
     corners = [(x, y, z) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
     return SimpleNamespace(
-        bound_box=corners, matrix_world=_Shift((0.0, 0.0, 0.0)),
+        bound_box=corners, matrix_world=matrix or _Matrix(), hide_viewport=hidden,
         fluidsim=SimpleNamespace(role=role, enabled=enabled, emission_mode=mode,
                                  initial_velocity=velocity))
 
 
-def test_the_scene_scale_reads_emitters_frame_time_and_measured_cost(scene, monkeypatch):
-    monkeypatch.setattr(quality_tiers, "_vector", tuple)
+def test_the_scene_scale_reads_emitters_frame_time_and_measured_cost(scene):
     scene.render = SimpleNamespace(fps=24, fps_base=1.0)
     scene.frame_start, scene.frame_end = 1, 48
     scene.domain.time_scale, scene.domain.cfl = 1.0, 1.0
@@ -419,6 +434,7 @@ def test_the_scene_scale_reads_emitters_frame_time_and_measured_cost(scene, monk
         _box_object("SOURCE", (0, 0, 1.0), (0.012, 0.012, 1.01),  # a pour, 1.2 cm wide
                     mode="CONTINUOUS_INFLOW", velocity=(0.0, 0.0, -0.6)),
         _box_object("SOURCE", (0, 0, 0), (0.001, 1, 1), enabled=False),  # ignored
+        _box_object("SOURCE", (0, 0, 0), (0.001, 1, 1), hidden=True),  # not gathered either
         _box_object("COLLIDER", (0, 0, 0), (0.001, 1, 1)),  # ignored
     )
     scene.fluidsim.stat_step_ms, scene.fluidsim.stat_particles = 40.0, 100_000
@@ -429,7 +445,7 @@ def test_the_scene_scale_reads_emitters_frame_time_and_measured_cost(scene, monk
     assert scale.frame_time == pytest.approx(1.0 / 24.0)
     pour = 0.012 * 0.012 * 0.6 * 48 / 24.0
     assert scale.liquid_volume == pytest.approx(0.04 + pour)
-    assert scale.cost_per_particle_step_ms == pytest.approx(40.0 / 400_000)
+    assert scale.speed_factor == pytest.approx(40.0 / qc.frame_cost_ms(100_000, 4))
 
 
 def test_a_scene_without_render_settings_falls_back_to_defaults(scene):
@@ -448,3 +464,27 @@ def test_reapplying_the_tier_retires_the_demos_own_values(scene):
     assert quality_tiers.ADOPTED_VALUES_KEY not in scene.domain_obj
     scene.domain.max_substeps = 16
     assert quality_tiers.edited_settings(scene) == ("max_substeps",)
+
+
+def test_a_rotated_thin_emitter_keeps_its_real_thickness(scene):
+    """Codex finding on PR #113: a world-aligned box would call a 12 mm sheet
+    turned 45 degrees 0.7 m thick."""
+    scene.render = SimpleNamespace(fps=24, fps_base=1.0)
+    scene.frame_start, scene.frame_end = 1, 24
+    scene.domain.time_scale, scene.domain.cfl = 1.0, 1.0
+    scene.objects = (_box_object("SOURCE", (0, 0, 0), (0.012, 1.0, 1.0),
+                                 matrix=_rotated_z(45.0)),)
+    assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(0.012)
+    # A rotated pour: its width is measured across the flow (here along local X).
+    scene.objects = (_box_object("SOURCE", (0, 0, 0), (0.5, 0.02, 0.03),
+                                 mode="CONTINUOUS_INFLOW", matrix=_rotated_z(90.0),
+                                 velocity=(0.0, -1.0, 0.0)),)
+    assert quality_tiers.scene_scale(scene).thinnest_emitter == pytest.approx(0.02)
+
+
+def test_the_summary_shows_the_resolution_that_will_run(scene):
+    """Codex finding on PR #113: a hand-set Resolution changes the cell size shown."""
+    quality_tiers.apply_tier(scene)
+    assert quality_tiers.tier_summary(scene).startswith("2.0 cm cells")
+    scene.domain.resolution_divisions = 100  # 4 m long tank: 4 cm cells
+    assert quality_tiers.tier_summary(scene).startswith("4.0 cm cells")

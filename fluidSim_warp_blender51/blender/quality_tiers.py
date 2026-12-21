@@ -100,23 +100,28 @@ def _domain_size(scene) -> tuple[float, float, float]:
     return tuple(max(float(b) - float(a), 1.0e-6) for a, b in zip(lo, hi))
 
 
-def _world_dims(obj) -> tuple[float, float, float]:
-    """World-space size of ``obj``'s bounding box."""
+def _oriented_extents(obj):
+    """``obj``'s size along its own axes, in world units, and those axes in
+    world space. A rotated thin emitter keeps its real thickness, which a
+    world-aligned bounding box would lose."""
     matrix = obj.matrix_world
-    corners = [matrix @ _vector(corner) for corner in obj.bound_box]
-    return tuple(max(c[i] for c in corners) - min(c[i] for c in corners) for i in range(3))
-
-
-def _vector(values):
-    from mathutils import Vector
-
-    return Vector(values)
+    corners = list(obj.bound_box)
+    local = [max(c[i] for c in corners) - min(c[i] for c in corners) for i in range(3)]
+    basis = matrix.to_3x3()
+    axes = []
+    extents = []
+    for i in range(3):
+        column = [basis[row][i] for row in range(3)]
+        length = sum(v * v for v in column) ** 0.5
+        extents.append(local[i] * length)
+        axes.append(tuple(v / length for v in column) if length > 0.0 else (0.0, 0.0, 0.0))
+    return tuple(extents), tuple(axes)
 
 
 def scene_scale(scene):
     """What a tier reads from the scene: the thinnest emitter, the liquid the
     shot is expected to hold, the fastest launch speed, the frame time, and
-    the per-particle cost this machine last measured. Unknowns stay None."""
+    how fast this machine's last run was. Unknowns stay None."""
     from ..sim.quality_contract import SceneScale
     from .scene_access import active_domain_settings
 
@@ -140,17 +145,20 @@ def scene_scale(scene):
     for obj in objects:
         settings = getattr(obj, "fluidsim", None)
         try:
-            if settings is None or settings.role != "SOURCE" or not settings.enabled:
+            # The same sources the solver gathers: enabled and shown in the viewport.
+            if (settings is None or settings.role != "SOURCE" or not settings.enabled
+                    or getattr(obj, "hide_viewport", False)):
                 continue
-            dims = _world_dims(obj)
-            speed = float(sum(v * v for v in settings.initial_velocity) ** 0.5)
+            dims, axes = _oriented_extents(obj)
+            velocity = tuple(float(v) for v in settings.initial_velocity)
+            speed = float(sum(v * v for v in velocity) ** 0.5)
             filling = settings.emission_mode == "INITIAL_FILL"
-        except (AttributeError, TypeError, ValueError):
+        except (AttributeError, TypeError, ValueError, ZeroDivisionError):
             continue
         across = dims
         if not filling and speed > 0.0:
             # A pour's width is across its flow, not along it.
-            along = max(range(3), key=lambda i: abs(settings.initial_velocity[i]))
+            along = max(range(3), key=lambda i: abs(sum(a * v for a, v in zip(axes[i], velocity))))
             across = tuple(d for i, d in enumerate(dims) if i != along)
         widths = sorted(d for d in across if d > 1.0e-6)
         if not widths:
@@ -162,18 +170,20 @@ def scene_scale(scene):
         else:  # a pour: its opening times how far the liquid travels
             area = widths[0] * (widths[1] if len(widths) > 1 else widths[0])
             volume += area * max(speed, 0.5) * duration
-    cost = None
+    from ..sim.quality_contract import frame_cost_ms
+
+    factor = None
     fs = getattr(scene, "fluidsim", None)
     try:
         step_ms, particles, steps = (float(fs.stat_step_ms), int(fs.stat_particles),
                                      int(fs.stat_substeps))
         if step_ms > 0.0 and particles > 0 and steps > 0:
-            cost = step_ms / (particles * steps)
-    except (AttributeError, TypeError, ValueError):
+            factor = step_ms / frame_cost_ms(particles, steps)
+    except (AttributeError, TypeError, ValueError, ZeroDivisionError):
         pass
     return SceneScale(thinnest_emitter=thinnest, liquid_volume=volume or None,
                       top_speed=top_speed, frame_time=frame_time, cfl=cfl,
-                      cost_per_particle_step_ms=cost)
+                      speed_factor=factor)
 
 
 def _tier_inputs(scene, tier: str | None):
@@ -451,9 +461,17 @@ def tier_summary(scene) -> str:
     if inputs is None or active_domain_settings(scene) is None:
         return ""
     tier, sampling, small_steps = inputs
+    size = _domain_size(scene)
+    # What will run: the authored Resolution, which a hand edit or a demo's
+    # own tuning may have moved away from the tier's.
     try:
-        return summary(tier, _domain_size(scene), scene_scale(scene),
-                       particles_per_voxel=sampling, needs_small_steps=small_steps)
+        divisions = int(active_domain_settings(scene).resolution_divisions)
+    except (AttributeError, TypeError, ValueError):
+        divisions = 0
+    cell = max(size) / divisions if divisions > 0 else None
+    try:
+        return summary(tier, size, scene_scale(scene), particles_per_voxel=sampling,
+                       needs_small_steps=small_steps, cell_size=cell)
     except ValueError:
         return ""
 

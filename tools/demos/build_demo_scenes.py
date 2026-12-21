@@ -2280,10 +2280,10 @@ def build_nets_showcase():
 # thin stream holding its shape. Opt-in and outside the gallery and the demo
 # gate; saved to artifacts/review_demos/ without simulating (the live launcher
 # runs it in real time).
-MILK_DOMAIN = ((-0.12, -0.12, 0.0), (0.12, 0.12, 0.36))
-MILK_GLASS_RADIUS = 0.045  # outside
+MILK_DOMAIN = ((-0.14, -0.14, 0.0), (0.14, 0.14, 0.36))
+MILK_GLASS_RADIUS = 0.06  # outside; holds about 0.9 L, so the shot ends before it fills
 MILK_GLASS_WALL = 0.01
-MILK_GLASS_HEIGHT = 0.13
+MILK_GLASS_HEIGHT = 0.14
 MILK_STREAM_WIDTH = 0.012
 MILK_STREAM_SPEED = 0.6
 MILK_FRAMES = 120
