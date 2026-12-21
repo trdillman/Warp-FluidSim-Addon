@@ -431,3 +431,26 @@ def test_enable_while_data_is_restricted_checks_the_open_file_later(monkeypatch)
         filepath="/tmp/old.blend", scenes=("old scene",)), raising=False)
     assert file_compat._mark_open_file_quality() is None
     assert marked == [("old scene",)]
+
+
+def test_enable_with_restricted_data_schedules_the_open_file_check(monkeypatch):
+    """CodeRabbit finding on PR #109: Blender's restricted ``bpy.data`` has no
+    attributes at all, so a defaulted read must not be taken for "no file"."""
+    file_compat = _file_compat(monkeypatch)
+    scheduled = []
+    monkeypatch.setattr(file_compat, "_retry_open_file_quality_check",
+                        lambda: scheduled.append(True))
+    marked = []
+    monkeypatch.setattr(file_compat, "_mark_legacy_quality", marked.append)
+
+    class _RestrictData:  # like bpy_restrict_state._RestrictData
+        pass
+
+    monkeypatch.setattr(file_compat.bpy, "data", _RestrictData(), raising=False)
+    for name in ("migrate_domain_resolution", "migrate_domain_preconditioner",
+                 "migrate_removed_particle_color_mode"):
+        monkeypatch.setattr(file_compat, name, lambda: None)
+    file_compat.register_handlers()
+    file_compat.unregister_handlers()
+    assert scheduled == [True]
+    assert marked == []

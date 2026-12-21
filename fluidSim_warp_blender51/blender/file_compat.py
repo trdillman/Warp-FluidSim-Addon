@@ -525,8 +525,13 @@ def register_handlers():
     ):
         try:
             # The file that is already open; sources migrate it on their own.
-            if getattr(getattr(bpy, "data", None), "filepath", ""):
-                _mark_legacy_quality(getattr(bpy.data, "scenes", ()))
+            data = getattr(bpy, "data", None)
+            if data is not None and not hasattr(data, "filepath"):
+                # Restricted while enabling (Blender's stand-in has no
+                # attributes, so a defaulted read would see no file at all).
+                _retry_open_file_quality_check()
+            elif getattr(data, "filepath", ""):
+                _mark_legacy_quality(getattr(data, "scenes", ()))
             migrate_domain_resolution()
             # Only a file read from disk: a domain made in this session is new.
             if getattr(getattr(bpy, "data", None), "filepath", ""):
