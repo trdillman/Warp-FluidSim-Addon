@@ -276,11 +276,11 @@ def test_plain_liquid_keeps_a_hand_set_cap_even_on_ultra(scene):
     assert scene.domain.max_substeps == 9
 
 
-def test_old_saved_liquids_drop_quality_owned_keys():
+def test_old_saved_liquids_drop_quality_owned_keys(tmp_path):
     from fluidSim_warp_blender51.presets import library
 
     preset = library.PresetV1.from_dict({
-        **library.load_preset("BUILTIN:honey").to_dict(),
+        **library.load_preset("BUILTIN:honey", directory=tmp_path).to_dict(),
         "id": "old_user", "name": "Old",
     })
     payload = preset.to_dict()
