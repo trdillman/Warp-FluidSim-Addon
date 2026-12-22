@@ -48,6 +48,14 @@ from .registry import register, register_fn
 # APIC guards (voxel units; see apic_affine_row).
 APIC_AXIS_EPS = 1.0e-3
 APIC_DET_EPS = 1.0e-12
+_FUSED_KERNEL_MAX_REGISTERS = 128
+
+
+def _fused_kernel(fn):
+    try:
+        return wp.kernel(cuda_max_registers=_FUSED_KERNEL_MAX_REGISTERS)(fn)
+    except TypeError:
+        return wp.kernel(fn)
 
 
 @wp.func
@@ -551,7 +559,7 @@ def k_gather_grid_data_apic(
     ww[tid] = sww
 
 
-@wp.kernel
+@_fused_kernel
 def k_gather_grid_data_fused(
     positions: wp.array(dtype=wp.vec3),
     velocities: wp.array(dtype=wp.vec3),
@@ -680,7 +688,7 @@ def k_gather_grid_data_fused(
         voxel_type[tid] = vt | VOXEL_FLUID | VOXEL_ACTIVE
 
 
-@wp.kernel
+@_fused_kernel
 def k_gather_grid_data_apic_fused(
     positions: wp.array(dtype=wp.vec3),
     velocities: wp.array(dtype=wp.vec3),
@@ -1496,7 +1504,7 @@ def k_advect_particles(
     velocities[tid] = vel
 
 
-@wp.kernel
+@_fused_kernel
 def k_g2p_and_advect(
     positions: wp.array(dtype=wp.vec3),
     velocities: wp.array(dtype=wp.vec3),
@@ -1592,7 +1600,7 @@ def k_g2p_and_advect(
     velocities[tid] = vel
 
 
-@wp.kernel
+@_fused_kernel
 def k_g2p_and_advect_apic(
     positions: wp.array(dtype=wp.vec3),
     velocities: wp.array(dtype=wp.vec3),
