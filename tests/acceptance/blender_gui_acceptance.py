@@ -158,6 +158,40 @@ def _view3d_override():
     return None
 
 
+def _frame_domain_in_view(override):
+    """Frame the simulation domain in the GUI's 3D view before a viewport proof.
+
+    Setup now sizes the domain to the liquid (a 2 m cube gets a ~2.3 m domain),
+    so in the default view the liquid fills only a small part of a large
+    window. Framing the domain makes the offscreen-draw verdict measure whether
+    the liquid draws, not how far the default view happens to be from it.
+    Selection, the active object and the smooth-view preference are restored.
+    """
+    scene = bpy.context.scene
+    domain = getattr(scene.fluidsim, "domain_object", None)
+    if override is None or domain is None:
+        return
+    view_layer = override["window"].view_layer
+    previous_active = view_layer.objects.active
+    previous_selection = [obj for obj in view_layer.objects if obj.select_get()]
+    prefs_view = bpy.context.preferences.view
+    smooth_view = prefs_view.smooth_view
+    try:
+        prefs_view.smooth_view = 0  # jump straight to the framed view
+        for obj in previous_selection:
+            obj.select_set(False)
+        domain.select_set(True)
+        view_layer.objects.active = domain
+        with bpy.context.temp_override(**override):
+            bpy.ops.view3d.view_selected(use_all_regions=False)
+    finally:
+        domain.select_set(False)
+        for obj in previous_selection:
+            obj.select_set(True)
+        view_layer.objects.active = previous_active
+        prefs_view.smooth_view = smooth_view
+
+
 def _panel_override(panel_id):
     panel_cls = getattr(bpy.types, panel_id, None)
     if panel_cls is None or getattr(panel_cls, "bl_space_type", "") != "PROPERTIES":
@@ -841,6 +875,8 @@ def _run_phase(phase, scene):
             sys.path.append(scripts_dir)
         from _offscreen_view3d import check_view3d_offscreen
 
+        _frame_domain_in_view(_view3d_override())
+        bpy.ops.wm.redraw_timer(type="DRAW_WIN_SWAP", iterations=1)
         check("viewport offscreen draw", *check_view3d_offscreen(_view3d_override()))
         if not sys.platform.startswith("linux"):
             try:
