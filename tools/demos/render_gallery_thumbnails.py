@@ -19,6 +19,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+from tempfile import TemporaryDirectory
 
 import bpy
 
@@ -77,6 +78,24 @@ def _frame_camera(scene, demo_id: str) -> None:
     scene.camera = cam
 
 
+def _publish_thumbnail(render, path: str) -> None:
+    # Render next to the destination so a failed render leaves the old image intact
+    # and publishing the new file is an atomic rename.
+    with TemporaryDirectory(dir=os.path.dirname(path)) as staging:
+        staged = os.path.join(staging, os.path.basename(path))
+        render.filepath = staged
+        try:
+            outcome = bpy.ops.render.render(write_still=True)
+        finally:
+            render.filepath = path
+        if "FINISHED" not in outcome or not os.path.isfile(staged):
+            raise RuntimeError(f"thumbnail render did not write an image: {outcome}")
+        with open(staged, "rb") as image:
+            if image.read(8) != b"\x89PNG\r\n\x1a\n" or not image.read(1):
+                raise RuntimeError("thumbnail render did not write a PNG")
+        os.replace(staged, path)
+
+
 def render_demo(demo_id: str) -> str:
     bpy.ops.wm.read_homefile(use_empty=True)
     enable_repo_addon(REPO, default_set=False, persistent=False)
@@ -118,9 +137,10 @@ def render_demo(demo_id: str) -> str:
         eevee.taa_render_samples = 16
     os.makedirs(OUT_DIR, exist_ok=True)
     path = os.path.join(OUT_DIR, f"{demo_id}.png")
-    render.filepath = path
-    bpy.ops.render.render(write_still=True)
-    scene.fluidsim.live = False
+    try:
+        _publish_thumbnail(render, path)
+    finally:
+        scene.fluidsim.live = False
     print(f"GALLERY-THUMBNAIL {demo_id} frame={target} sim_s={step_s:.1f} -> {path}")
     return path
 

@@ -353,22 +353,21 @@ def _wizard_cell_size(domain_fs, preset) -> float:
     return float(domain_fs.voxel_size)
 
 
-def _tier_cell_size(scene, selected, gravity, depsgraph) -> float | None:
+def _tier_cell_size(scene, selected, gravity, depsgraph, *, initialize=False) -> float | None:
     """Cell size the scene's Quality tier gives a domain around ``selected``.
 
     Sized from the selection alone, never from the domain being replaced: a
     first guess comes from the unpadded selection, the box is padded with that
-    guess, and the tier's size is taken from the padded box. None for Custom,
-    where the wizard keeps the preset's or the domain's own size.
+    guess, and the tier's size is taken from the padded box. Custom and legacy
+    scenes keep the preset's or the domain's own size.
     """
     from ..sim.quality_contract import TIER_RECIPES, tier_divisions
 
+    from .quality_tiers import is_explicit, scene_scale
+
     tier = str(getattr(scene.fluidsim, "quality", "CUSTOM")).upper()
-    if tier not in TIER_RECIPES:
+    if tier not in TIER_RECIPES or (not initialize and not is_explicit(scene)):
         return None
-
-    from .quality_tiers import scene_scale
-
     scale = scene_scale(scene)
 
     def cell(lo, hi):
@@ -817,7 +816,8 @@ def _setup_selected_transaction(context, mode: str, preset_id: str = "") -> Setu
         # Quick setups (and any setup on a scene without a domain) size the domain
         # from the preset's gravity and voxel size. Those are domain-owned, so the
         # domain object has to exist before the preset can be written to it.
-        fit_domain = apply_preset or active_domain_object(scene) is None
+        previous_domain = active_domain_object(scene)
+        fit_domain = apply_preset or previous_domain is None
         domain = None
         if fit_domain:
             domain, domain_created = _ensure_domain(helpers, owner_id)
@@ -872,7 +872,10 @@ def _setup_selected_transaction(context, mode: str, preset_id: str = "") -> Setu
             )
             depsgraph = context.evaluated_depsgraph_get()
             wizard_voxel = _wizard_cell_size(domain_fs, preset)
-            tier_voxel = _tier_cell_size(scene, selected, gravity, depsgraph)
+            tier_voxel = _tier_cell_size(
+                scene, selected, gravity, depsgraph,
+                initialize=domain_created and previous_domain is None,
+            )
             if tier_voxel is not None:
                 wizard_voxel = tier_voxel
             bounds = compute_domain_bounds(
@@ -884,8 +887,8 @@ def _setup_selected_transaction(context, mode: str, preset_id: str = "") -> Setu
             _fit_domain_keeping_voxel(
                 context, scene, domain, domain_fs, bounds, wizard_voxel)
             # The scene's Quality tier sizes resolution, substeps and the
-            # particle reserve for the fitted domain (Custom keeps them).
-            if str(getattr(scene.fluidsim, "quality", "CUSTOM")) != "CUSTOM":
+            # particle reserve for the fitted domain once explicitly selected.
+            if tier_voxel is not None:
                 quality_tiers.apply_tier(scene)
             if mode == "QUICK_CONTAINER":
                 minimum, maximum = bounds
