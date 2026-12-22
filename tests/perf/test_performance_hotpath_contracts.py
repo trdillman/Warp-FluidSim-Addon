@@ -534,3 +534,48 @@ def test_pressure_index_contains_only_fluid_non_collision_voxels(cuda_device):
     assert grid.finalize_topology() == 0
     assert solver._build_pressure_index(
         wp.array(types, dtype=wp.int32, device=device)) == 0
+
+
+def test_compaction_skip_guard_requires_closed_no_kill_configuration():
+    """Compaction skip fast-path must disable whenever any kill mechanism is active."""
+    from fluidSim_warp_blender51.sim.enums import SourceShapeType
+    from fluidSim_warp_blender51.sim.sourcing import SourceBatch
+
+    class _Effects:
+        def __init__(self, active=False):
+            self._active = active
+
+        def has_any(self):
+            return self._active
+
+    base = lambda **kw: SimpleNamespace(
+        settings=SimpleNamespace(open_boundaries=kw.get("open_boundaries", False)),
+        narrow_band=kw.get("narrow_band", None),
+        effects=_Effects(kw.get("effects", False)),
+        _has_sink_sources=kw.get("sinks", False),
+        _has_finite_lifespan=kw.get("lifespan", False),
+    )
+
+    assert FluidSolver._can_skip_compaction(base()) is True
+    assert FluidSolver._can_skip_compaction(base(open_boundaries=True)) is False
+    assert FluidSolver._can_skip_compaction(base(narrow_band=object())) is False
+    assert FluidSolver._can_skip_compaction(base(effects=True)) is False
+    assert FluidSolver._can_skip_compaction(base(sinks=True)) is False
+    assert FluidSolver._can_skip_compaction(base(lifespan=True)) is False
+
+    sink_desc = SourceShapeDesc(stype=SourceShapeType.SINK)
+    life_desc = SourceShapeDesc(use_lifespan=True, life_min=1.0, life_max=2.0)
+    plain_desc = SourceShapeDesc()
+    assert FluidSolver._batch_has_sinks(SourceBatch((plain_desc,), ())) is False
+    assert FluidSolver._batch_has_sinks(SourceBatch((sink_desc,), ())) is True
+    assert FluidSolver._batch_has_finite_lifespan(SourceBatch((plain_desc,), ())) is False
+    assert FluidSolver._batch_has_finite_lifespan(SourceBatch((life_desc,), ())) is True
+
+
+def test_fused_p2g_and_g2p_kernels_wired_in_solver():
+    p2g_src = inspect.getsource(FluidSolver._p2g)
+    g2p_src = inspect.getsource(FluidSolver._g2p_advect)
+    assert "k_gather_grid_data_fused" in p2g_src
+    assert "k_gather_grid_data_apic_fused" in p2g_src
+    assert "k_g2p_and_advect" in g2p_src
+    assert "k_g2p_and_advect_apic" in g2p_src

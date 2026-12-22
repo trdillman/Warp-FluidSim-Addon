@@ -286,6 +286,53 @@ def sample_mac_velocity(
 
 
 @wp.func
+def sample_mac_component_pair(
+    data_a: wp.array(dtype=float),
+    data_b: wp.array(dtype=float),
+    weight: wp.array(dtype=float),
+    leaf_table: wp.array(dtype=wp.int32),
+    voxels_dim: wp.vec3i,
+    leaves_dim: wp.vec3i,
+    vp: wp.vec3,
+    axis: wp.int32,
+) -> wp.vec2:
+    """Sample two staggered velocity fields sharing the same weights & leaf lookups.
+
+    Bit-identical to calling ``sample_mac_component`` twice with the same
+    ``weight``, while halving sparse leaf-table lookups and weight reads.
+    """
+    off = wp.vec3(0.5, 0.5, 0.5)
+    if axis == 0:
+        off = wp.vec3(0.0, 0.5, 0.5)
+    elif axis == 1:
+        off = wp.vec3(0.5, 0.0, 0.5)
+    else:
+        off = wp.vec3(0.5, 0.5, 0.0)
+    q = vp - off
+    base = voxel_floor(q)
+    f = q - wp.vec3(float(base[0]), float(base[1]), float(base[2]))
+    acc_a = float(0.0)
+    acc_b = float(0.0)
+    wsum = float(0.0)
+    for dz in range(2):
+        for dy in range(2):
+            for dx in range(2):
+                ijk = wp.vec3i(base[0] + dx, base[1] + dy, base[2] + dz)
+                flat = voxel_flat_index(leaf_table, voxels_dim, leaves_dim, ijk)
+                wx = wp.where(dx == 1, f[0], 1.0 - f[0])
+                wy = wp.where(dy == 1, f[1], 1.0 - f[1])
+                wz = wp.where(dz == 1, f[2], 1.0 - f[2])
+                w = wx * wy * wz
+                if flat >= 0 and weight[flat] > 0.0:
+                    acc_a += w * data_a[flat]
+                    acc_b += w * data_b[flat]
+                    wsum += w
+    if wsum > 1.0e-8:
+        return wp.vec2(acc_a / wsum, acc_b / wsum)
+    return wp.vec2(0.0, 0.0)
+
+
+@wp.func
 def is_collision_voxel(vt: wp.int32) -> wp.bool:
     return (vt & VOXEL_COLLISION) != 0
 

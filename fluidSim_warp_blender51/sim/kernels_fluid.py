@@ -31,6 +31,7 @@ from .constants import (
 from .fields import (
     leaf_linear_index,
     leaf_coord_of_voxel,
+    sample_mac_component_pair,
     sample_mac_velocity,
     sample_scalar_trilinear,
     sample_vec3_trilinear,
@@ -551,6 +552,283 @@ def k_gather_grid_data_apic(
 
 
 @wp.kernel
+def k_gather_grid_data_fused(
+    positions: wp.array(dtype=wp.vec3),
+    velocities: wp.array(dtype=wp.vec3),
+    leaf_table: wp.array(dtype=wp.int32),
+    leaf_coords: wp.array(dtype=wp.vec3i),
+    num_leaves: wp.array(dtype=wp.int32),
+    voxels_dim: wp.vec3i,
+    leaves_dim: wp.vec3i,
+    origin: wp.vec3,
+    voxel_size: float,
+    voxel_counts: wp.array(dtype=wp.int32),
+    bin_starts: wp.array(dtype=wp.int32),
+    bin_indices: wp.array(dtype=wp.int32),
+    save_vel: wp.int32,
+    u: wp.array(dtype=float),
+    v: wp.array(dtype=float),
+    w: wp.array(dtype=float),
+    wu: wp.array(dtype=float),
+    wv: wp.array(dtype=float),
+    ww: wp.array(dtype=float),
+    vel_saved_u: wp.array(dtype=float),
+    vel_saved_v: wp.array(dtype=float),
+    vel_saved_w: wp.array(dtype=float),
+    voxel_type: wp.array(dtype=wp.int32),
+):
+    """Fused deterministic P2G + MAC normalization + optional vel_saved + fluid mask.
+
+    Bit-identical to running k_gather_grid_data -> k_normalize_mac ->
+    k_particle_to_grid_active (-> k_copy3_float when save_vel != 0), while
+    pruning unreachable neighbor axes (nx==1 for u, ny==1 for v, nz==1 for w,
+    and (1,1,1) entirely) and avoiding intermediate global-memory round-trips.
+    """
+    tid = wp.tid()
+    if tid >= num_leaves[0] * LEAF_VOLUME:
+        return
+    ijk = voxel_coord_of_flat(leaf_coords, tid)
+    su = float(0.0)
+    sv = float(0.0)
+    sw = float(0.0)
+    swu = float(0.0)
+    swv = float(0.0)
+    sww = float(0.0)
+    for nz in range(-1, 2):
+        for ny in range(-1, 2):
+            for nx in range(-1, 2):
+                if nx == 1 and ny == 1 and nz == 1:
+                    continue
+                nflat = voxel_flat_index(
+                    leaf_table, voxels_dim, leaves_dim,
+                    wp.vec3i(ijk[0] + nx, ijk[1] + ny, ijk[2] + nz),
+                )
+                if nflat >= 0:
+                    cnt = voxel_counts[nflat]
+                    if cnt > 0:
+                        start = bin_starts[nflat]
+                        for s in range(cnt):
+                            p = bin_indices[start + s]
+                            vp = world_to_voxel(positions[p], origin, voxel_size)
+                            vel = velocities[p]
+                            if nx <= 0:
+                                q = vp - wp.vec3(0.0, 0.5, 0.5)
+                                base = voxel_floor(q)
+                                dx = ijk[0] - base[0]
+                                dy = ijk[1] - base[1]
+                                dz = ijk[2] - base[2]
+                                ok = dx >= 0 and dx <= 1 and dy >= 0 and dy <= 1
+                                if ok and dz >= 0 and dz <= 1:
+                                    f = q - wp.vec3(
+                                        float(base[0]), float(base[1]), float(base[2]))
+                                    wx = wp.where(dx == 1, f[0], 1.0 - f[0])
+                                    wy = wp.where(dy == 1, f[1], 1.0 - f[1])
+                                    wz = wp.where(dz == 1, f[2], 1.0 - f[2])
+                                    wgt = wx * wy * wz
+                                    su += wgt * vel[0]
+                                    swu += wgt
+                            if ny <= 0:
+                                q = vp - wp.vec3(0.5, 0.0, 0.5)
+                                base = voxel_floor(q)
+                                dx = ijk[0] - base[0]
+                                dy = ijk[1] - base[1]
+                                dz = ijk[2] - base[2]
+                                ok = dx >= 0 and dx <= 1 and dy >= 0 and dy <= 1
+                                if ok and dz >= 0 and dz <= 1:
+                                    f = q - wp.vec3(
+                                        float(base[0]), float(base[1]), float(base[2]))
+                                    wx = wp.where(dx == 1, f[0], 1.0 - f[0])
+                                    wy = wp.where(dy == 1, f[1], 1.0 - f[1])
+                                    wz = wp.where(dz == 1, f[2], 1.0 - f[2])
+                                    wgt = wx * wy * wz
+                                    sv += wgt * vel[1]
+                                    swv += wgt
+                            if nz <= 0:
+                                q = vp - wp.vec3(0.5, 0.5, 0.0)
+                                base = voxel_floor(q)
+                                dx = ijk[0] - base[0]
+                                dy = ijk[1] - base[1]
+                                dz = ijk[2] - base[2]
+                                ok = dx >= 0 and dx <= 1 and dy >= 0 and dy <= 1
+                                if ok and dz >= 0 and dz <= 1:
+                                    f = q - wp.vec3(
+                                        float(base[0]), float(base[1]), float(base[2]))
+                                    wx = wp.where(dx == 1, f[0], 1.0 - f[0])
+                                    wy = wp.where(dy == 1, f[1], 1.0 - f[1])
+                                    wz = wp.where(dz == 1, f[2], 1.0 - f[2])
+                                    wgt = wx * wy * wz
+                                    sw += wgt * vel[2]
+                                    sww += wgt
+    if swu > 1.0e-8:
+        su = su / swu
+    if swv > 1.0e-8:
+        sv = sv / swv
+    if sww > 1.0e-8:
+        sw = sw / sww
+    u[tid] = su
+    v[tid] = sv
+    w[tid] = sw
+    wu[tid] = swu
+    wv[tid] = swv
+    ww[tid] = sww
+    if save_vel != 0:
+        vel_saved_u[tid] = su
+        vel_saved_v[tid] = sv
+        vel_saved_w[tid] = sw
+    vt = voxel_type[tid]
+    if voxel_counts[tid] > 0 and (vt & VOXEL_COLLISION) == 0:
+        voxel_type[tid] = vt | VOXEL_FLUID | VOXEL_ACTIVE
+
+
+@wp.kernel
+def k_gather_grid_data_apic_fused(
+    positions: wp.array(dtype=wp.vec3),
+    velocities: wp.array(dtype=wp.vec3),
+    affine: wp.array(dtype=wp.mat33),
+    sample_type: wp.int32,
+    leaf_table: wp.array(dtype=wp.int32),
+    leaf_coords: wp.array(dtype=wp.vec3i),
+    num_leaves: wp.array(dtype=wp.int32),
+    voxels_dim: wp.vec3i,
+    leaves_dim: wp.vec3i,
+    origin: wp.vec3,
+    voxel_size: float,
+    voxel_counts: wp.array(dtype=wp.int32),
+    bin_starts: wp.array(dtype=wp.int32),
+    bin_indices: wp.array(dtype=wp.int32),
+    save_vel: wp.int32,
+    u: wp.array(dtype=float),
+    v: wp.array(dtype=float),
+    w: wp.array(dtype=float),
+    wu: wp.array(dtype=float),
+    wv: wp.array(dtype=float),
+    ww: wp.array(dtype=float),
+    vel_saved_u: wp.array(dtype=float),
+    vel_saved_v: wp.array(dtype=float),
+    vel_saved_w: wp.array(dtype=float),
+    voxel_type: wp.array(dtype=wp.int32),
+):
+    """Fused deterministic APIC P2G + MAC normalization + optional vel_saved + fluid mask."""
+    apic = sample_type == 2
+    tid = wp.tid()
+    if tid >= num_leaves[0] * LEAF_VOLUME:
+        return
+    ijk = voxel_coord_of_flat(leaf_coords, tid)
+    su = float(0.0)
+    sv = float(0.0)
+    sw = float(0.0)
+    swu = float(0.0)
+    swv = float(0.0)
+    sww = float(0.0)
+    for nz in range(-1, 2):
+        for ny in range(-1, 2):
+            for nx in range(-1, 2):
+                if nx == 1 and ny == 1 and nz == 1:
+                    continue
+                nflat = voxel_flat_index(
+                    leaf_table, voxels_dim, leaves_dim,
+                    wp.vec3i(ijk[0] + nx, ijk[1] + ny, ijk[2] + nz),
+                )
+                if nflat >= 0:
+                    cnt = voxel_counts[nflat]
+                    if cnt > 0:
+                        start = bin_starts[nflat]
+                        for s in range(cnt):
+                            p = bin_indices[start + s]
+                            vp = world_to_voxel(positions[p], origin, voxel_size)
+                            vel = velocities[p]
+                            cmat = affine[wp.where(apic, p, 0)]
+                            if nx <= 0:
+                                q = vp - wp.vec3(0.0, 0.5, 0.5)
+                                base = voxel_floor(q)
+                                dx = ijk[0] - base[0]
+                                dy = ijk[1] - base[1]
+                                dz = ijk[2] - base[2]
+                                ok = dx >= 0 and dx <= 1 and dy >= 0 and dy <= 1
+                                if ok and dz >= 0 and dz <= 1:
+                                    f = q - wp.vec3(
+                                        float(base[0]), float(base[1]), float(base[2]))
+                                    wx = wp.where(dx == 1, f[0], 1.0 - f[0])
+                                    wy = wp.where(dy == 1, f[1], 1.0 - f[1])
+                                    wz = wp.where(dz == 1, f[2], 1.0 - f[2])
+                                    wgt = wx * wy * wz
+                                    cu = wp.where(
+                                        apic,
+                                        vel[0] + apic_velocity_delta(
+                                            cmat, 0, float(dx) - f[0],
+                                            float(dy) - f[1], float(dz) - f[2],
+                                            voxel_size),
+                                        vel[0])
+                                    su += wgt * cu
+                                    swu += wgt
+                            if ny <= 0:
+                                q = vp - wp.vec3(0.5, 0.0, 0.5)
+                                base = voxel_floor(q)
+                                dx = ijk[0] - base[0]
+                                dy = ijk[1] - base[1]
+                                dz = ijk[2] - base[2]
+                                ok = dx >= 0 and dx <= 1 and dy >= 0 and dy <= 1
+                                if ok and dz >= 0 and dz <= 1:
+                                    f = q - wp.vec3(
+                                        float(base[0]), float(base[1]), float(base[2]))
+                                    wx = wp.where(dx == 1, f[0], 1.0 - f[0])
+                                    wy = wp.where(dy == 1, f[1], 1.0 - f[1])
+                                    wz = wp.where(dz == 1, f[2], 1.0 - f[2])
+                                    wgt = wx * wy * wz
+                                    cv = wp.where(
+                                        apic,
+                                        vel[1] + apic_velocity_delta(
+                                            cmat, 1, float(dx) - f[0],
+                                            float(dy) - f[1], float(dz) - f[2],
+                                            voxel_size),
+                                        vel[1])
+                                    sv += wgt * cv
+                                    swv += wgt
+                            if nz <= 0:
+                                q = vp - wp.vec3(0.5, 0.5, 0.0)
+                                base = voxel_floor(q)
+                                dx = ijk[0] - base[0]
+                                dy = ijk[1] - base[1]
+                                dz = ijk[2] - base[2]
+                                ok = dx >= 0 and dx <= 1 and dy >= 0 and dy <= 1
+                                if ok and dz >= 0 and dz <= 1:
+                                    f = q - wp.vec3(
+                                        float(base[0]), float(base[1]), float(base[2]))
+                                    wx = wp.where(dx == 1, f[0], 1.0 - f[0])
+                                    wy = wp.where(dy == 1, f[1], 1.0 - f[1])
+                                    wz = wp.where(dz == 1, f[2], 1.0 - f[2])
+                                    wgt = wx * wy * wz
+                                    cw = wp.where(
+                                        apic,
+                                        vel[2] + apic_velocity_delta(
+                                            cmat, 2, float(dx) - f[0],
+                                            float(dy) - f[1], float(dz) - f[2],
+                                            voxel_size),
+                                        vel[2])
+                                    sw += wgt * cw
+                                    sww += wgt
+    if swu > 1.0e-8:
+        su = su / swu
+    if swv > 1.0e-8:
+        sv = sv / swv
+    if sww > 1.0e-8:
+        sw = sw / sww
+    u[tid] = su
+    v[tid] = sv
+    w[tid] = sw
+    wu[tid] = swu
+    wv[tid] = swv
+    ww[tid] = sww
+    if save_vel != 0:
+        vel_saved_u[tid] = su
+        vel_saved_v[tid] = sv
+        vel_saved_w[tid] = sw
+    vt = voxel_type[tid]
+    if voxel_counts[tid] > 0 and (vt & VOXEL_COLLISION) == 0:
+        voxel_type[tid] = vt | VOXEL_FLUID | VOXEL_ACTIVE
+
+
+@wp.kernel
 def k_normalize_mac(
     u: wp.array(dtype=float),
     v: wp.array(dtype=float),
@@ -792,13 +1070,15 @@ def k_staggered_field_to_particle(
     if tid >= count[0]:
         return
     vp = world_to_voxel(positions[tid], origin, voxel_size)
-    v_new = sample_mac_velocity(u, v, w, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, vp)
     if sample_type == 0:
-        velocities[tid] = v_new
+        velocities[tid] = sample_mac_velocity(
+            u, v, w, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, vp)
     else:
-        v_old_s = sample_mac_velocity(
-            u_old, v_old, w_old, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, vp
-        )
+        px = sample_mac_component_pair(u, u_old, wu, leaf_table, voxels_dim, leaves_dim, vp, 0)
+        py = sample_mac_component_pair(v, v_old, wv, leaf_table, voxels_dim, leaves_dim, vp, 1)
+        pz = sample_mac_component_pair(w, w_old, ww, leaf_table, voxels_dim, leaves_dim, vp, 2)
+        v_new = wp.vec3(px[0], py[0], pz[0])
+        v_old_s = wp.vec3(px[1], py[1], pz[1])
         v_flip = velocities[tid] + (v_new - v_old_s)
         velocities[tid] = flip_ratio * v_flip + (1.0 - flip_ratio) * v_new
 
@@ -835,12 +1115,13 @@ def k_staggered_field_to_particle_apic(
     if tid >= count[0]:
         return
     vp = world_to_voxel(positions[tid], origin, voxel_size)
-    v_new = sample_mac_velocity(u, v, w, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, vp)
     if sample_type == 0:
-        velocities[tid] = v_new
+        velocities[tid] = sample_mac_velocity(
+            u, v, w, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, vp)
     elif sample_type == 2:
         # APIC: the PIC value plus the local affine matrix (world units).
-        velocities[tid] = v_new
+        velocities[tid] = sample_mac_velocity(
+            u, v, w, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, vp)
         r0 = apic_affine_row(
             u, wu, leaf_table, voxels_dim, leaves_dim, vp, 0, voxel_size)
         r1 = apic_affine_row(
@@ -850,9 +1131,11 @@ def k_staggered_field_to_particle_apic(
         affine[tid] = wp.mat33(
             r0[0], r0[1], r0[2], r1[0], r1[1], r1[2], r2[0], r2[1], r2[2])
     else:
-        v_old_s = sample_mac_velocity(
-            u_old, v_old, w_old, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, vp
-        )
+        px = sample_mac_component_pair(u, u_old, wu, leaf_table, voxels_dim, leaves_dim, vp, 0)
+        py = sample_mac_component_pair(v, v_old, wv, leaf_table, voxels_dim, leaves_dim, vp, 1)
+        pz = sample_mac_component_pair(w, w_old, ww, leaf_table, voxels_dim, leaves_dim, vp, 2)
+        v_new = wp.vec3(px[0], py[0], pz[0])
+        v_old_s = wp.vec3(px[1], py[1], pz[1])
         v_flip = velocities[tid] + (v_new - v_old_s)
         velocities[tid] = flip_ratio * v_flip + (1.0 - flip_ratio) * v_new
 
@@ -911,6 +1194,40 @@ def trace_position(
     p2 = p0 + v2 * (0.75 * dt)
     v3 = _grid_vel(u, v, w, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, origin, voxel_size, p2)
     return p0 + (v1 * (2.0 / 9.0) + v2 * (3.0 / 9.0) + v3 * (4.0 / 9.0)) * dt
+
+
+@wp.func
+def trace_position_with_v0(
+    p0: wp.vec3,
+    vel_p: wp.vec3,
+    v0: wp.vec3,
+    dt: float,
+    trace_mode: wp.int32,
+    u: wp.array(dtype=float), v: wp.array(dtype=float), w: wp.array(dtype=float),
+    wu: wp.array(dtype=float), wv: wp.array(dtype=float), ww: wp.array(dtype=float),
+    leaf_table: wp.array(dtype=wp.int32),
+    voxels_dim: wp.vec3i, leaves_dim: wp.vec3i,
+    origin: wp.vec3, voxel_size: float,
+) -> wp.vec3:
+    """TraceMode advection reusing the already-sampled grid velocity v0 at p0."""
+    if trace_mode == 0:  # None: particle velocity only
+        return p0 + vel_p * dt
+    if trace_mode == 1:  # SingleSample
+        return p0 + v0 * dt
+    if trace_mode == 2:  # MidPoint
+        pm = p0 + v0 * (0.5 * dt)
+        v2 = _grid_vel(u, v, w, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, origin, voxel_size, pm)
+        return p0 + v2 * dt
+    if trace_mode == 3:  # ModifiedMidPoint: blend particle & midpoint grid velocity
+        pm = p0 + vel_p * (0.5 * dt)
+        v2 = _grid_vel(u, v, w, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, origin, voxel_size, pm)
+        return p0 + (0.5 * (vel_p + v2)) * dt
+    # RK3 (Ralston)
+    p1 = p0 + v0 * (0.5 * dt)
+    v2 = _grid_vel(u, v, w, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, origin, voxel_size, p1)
+    p2 = p0 + v2 * (0.75 * dt)
+    v3 = _grid_vel(u, v, w, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, origin, voxel_size, p2)
+    return p0 + (v0 * (2.0 / 9.0) + v2 * (3.0 / 9.0) + v3 * (4.0 / 9.0)) * dt
 
 
 @wp.func
@@ -1041,7 +1358,6 @@ def resolve_collision_segment(
 ):
     """Resolve the first outside-to-inside crossing and retain clearance."""
     vp0 = world_to_voxel(p0, origin, voxel_size)
-    vp1 = world_to_voxel(p1, origin, voxel_size)
     phi0 = sample_scalar_trilinear(
         collision_sdf, leaf_table, voxels_dim, leaves_dim, vp0, 1.0e9)
     hit = p0
@@ -1054,19 +1370,20 @@ def resolve_collision_segment(
     sample_count = wp.int32(wp.ceil(segment_length / (0.5 * voxel_size)))
     sample_count = wp.max(1, wp.min(sample_count, 16))
     for sample_index in range(1, 17):
-        if sample_index <= sample_count and not hit_found:
-            t = float(sample_index) / float(sample_count)
-            sample = p0 + (p1 - p0) * t
-            sample_phi = sample_scalar_trilinear(
-                collision_sdf, leaf_table, voxels_dim, leaves_dim,
-                world_to_voxel(sample, origin, voxel_size), 1.0e9)
-            if sample_phi < 0.0:
-                inside = sample
-                inside_t = t
-                hit_found = True
-            else:
-                outside = sample
-                outside_t = t
+        if sample_index > sample_count or hit_found:
+            break
+        t = float(sample_index) / float(sample_count)
+        sample = p0 + (p1 - p0) * t
+        sample_phi = sample_scalar_trilinear(
+            collision_sdf, leaf_table, voxels_dim, leaves_dim,
+            world_to_voxel(sample, origin, voxel_size), 1.0e9)
+        if sample_phi < 0.0:
+            inside = sample
+            inside_t = t
+            hit_found = True
+        else:
+            outside = sample
+            outside_t = t
     if not hit_found:
         return p1, vel
     if phi0 >= 0.0:
@@ -1145,6 +1462,206 @@ def k_advect_particles(
         leaf_table, voxels_dim, leaves_dim, origin, voxel_size, dt,
     )
     # domain boundary
+    margin = 1.0e-4
+    for a in range(3):
+        lo = domain_min[a] + margin
+        hi = domain_max[a] - margin
+        if p1[a] < lo:
+            if open_boundaries != 0:
+                alive[tid] = 0
+            else:
+                if a == 0:
+                    p1 = wp.vec3(lo, p1[1], p1[2])
+                    vel = wp.vec3(wp.max(vel[0], 0.0), vel[1], vel[2])
+                elif a == 1:
+                    p1 = wp.vec3(p1[0], lo, p1[2])
+                    vel = wp.vec3(vel[0], wp.max(vel[1], 0.0), vel[2])
+                else:
+                    p1 = wp.vec3(p1[0], p1[1], lo)
+                    vel = wp.vec3(vel[0], vel[1], wp.max(vel[2], 0.0))
+        if p1[a] > hi:
+            if open_boundaries != 0:
+                alive[tid] = 0
+            else:
+                if a == 0:
+                    p1 = wp.vec3(hi, p1[1], p1[2])
+                    vel = wp.vec3(wp.min(vel[0], 0.0), vel[1], vel[2])
+                elif a == 1:
+                    p1 = wp.vec3(p1[0], hi, p1[2])
+                    vel = wp.vec3(vel[0], wp.min(vel[1], 0.0), vel[2])
+                else:
+                    p1 = wp.vec3(p1[0], p1[1], hi)
+                    vel = wp.vec3(vel[0], vel[1], wp.min(vel[2], 0.0))
+    positions[tid] = p1
+    velocities[tid] = vel
+
+
+@wp.kernel
+def k_g2p_and_advect(
+    positions: wp.array(dtype=wp.vec3),
+    velocities: wp.array(dtype=wp.vec3),
+    count: wp.array(dtype=wp.int32),
+    u: wp.array(dtype=float), v: wp.array(dtype=float), w: wp.array(dtype=float),
+    wu: wp.array(dtype=float), wv: wp.array(dtype=float), ww: wp.array(dtype=float),
+    u_old: wp.array(dtype=float), v_old: wp.array(dtype=float), w_old: wp.array(dtype=float),
+    collision_sdf: wp.array(dtype=float),
+    collision_vel: wp.array(dtype=wp.vec3),
+    collision_friction: wp.array(dtype=float),
+    collision_restitution: wp.array(dtype=float),
+    leaf_table: wp.array(dtype=wp.int32),
+    voxels_dim: wp.vec3i,
+    leaves_dim: wp.vec3i,
+    origin: wp.vec3,
+    voxel_size: float,
+    sample_type: wp.int32,
+    flip_ratio: float,
+    dt: float,
+    trace_mode: wp.int32,
+    domain_min: wp.vec3,
+    domain_max: wp.vec3,
+    open_boundaries: wp.int32,
+    alive: wp.array(dtype=wp.int32),
+):
+    """Fused PIC/FLIP G2P velocity transfer + advection + collision + domain bounds.
+
+    Bit-identical to k_staggered_field_to_particle -> k_advect_particles while
+    sharing leaf-table lookups between u/u_old and reusing v_new as v0 in
+    trace_position_with_v0.
+    """
+    tid = wp.tid()
+    if tid >= count[0]:
+        return
+    p0 = positions[tid]
+    vp = world_to_voxel(p0, origin, voxel_size)
+    if sample_type == 0:
+        v_new = sample_mac_velocity(
+            u, v, w, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, vp)
+        vel = v_new
+    else:
+        px = sample_mac_component_pair(u, u_old, wu, leaf_table, voxels_dim, leaves_dim, vp, 0)
+        py = sample_mac_component_pair(v, v_old, wv, leaf_table, voxels_dim, leaves_dim, vp, 1)
+        pz = sample_mac_component_pair(w, w_old, ww, leaf_table, voxels_dim, leaves_dim, vp, 2)
+        v_new = wp.vec3(px[0], py[0], pz[0])
+        v_old_s = wp.vec3(px[1], py[1], pz[1])
+        v_flip = velocities[tid] + (v_new - v_old_s)
+        vel = flip_ratio * v_flip + (1.0 - flip_ratio) * v_new
+    if alive[tid] == 0:
+        velocities[tid] = vel
+        return
+    p1 = trace_position_with_v0(
+        p0, vel, v_new, dt, trace_mode,
+        u, v, w, wu, wv, ww,
+        leaf_table, voxels_dim, leaves_dim, origin, voxel_size,
+    )
+    p1, vel = resolve_collision_segment(
+        p0, p1, vel, collision_sdf, collision_vel,
+        collision_friction, collision_restitution,
+        leaf_table, voxels_dim, leaves_dim, origin, voxel_size, dt,
+    )
+    margin = 1.0e-4
+    for a in range(3):
+        lo = domain_min[a] + margin
+        hi = domain_max[a] - margin
+        if p1[a] < lo:
+            if open_boundaries != 0:
+                alive[tid] = 0
+            else:
+                if a == 0:
+                    p1 = wp.vec3(lo, p1[1], p1[2])
+                    vel = wp.vec3(wp.max(vel[0], 0.0), vel[1], vel[2])
+                elif a == 1:
+                    p1 = wp.vec3(p1[0], lo, p1[2])
+                    vel = wp.vec3(vel[0], wp.max(vel[1], 0.0), vel[2])
+                else:
+                    p1 = wp.vec3(p1[0], p1[1], lo)
+                    vel = wp.vec3(vel[0], vel[1], wp.max(vel[2], 0.0))
+        if p1[a] > hi:
+            if open_boundaries != 0:
+                alive[tid] = 0
+            else:
+                if a == 0:
+                    p1 = wp.vec3(hi, p1[1], p1[2])
+                    vel = wp.vec3(wp.min(vel[0], 0.0), vel[1], vel[2])
+                elif a == 1:
+                    p1 = wp.vec3(p1[0], hi, p1[2])
+                    vel = wp.vec3(vel[0], wp.min(vel[1], 0.0), vel[2])
+                else:
+                    p1 = wp.vec3(p1[0], p1[1], hi)
+                    vel = wp.vec3(vel[0], vel[1], wp.min(vel[2], 0.0))
+    positions[tid] = p1
+    velocities[tid] = vel
+
+
+@wp.kernel
+def k_g2p_and_advect_apic(
+    positions: wp.array(dtype=wp.vec3),
+    velocities: wp.array(dtype=wp.vec3),
+    affine: wp.array(dtype=wp.mat33),
+    count: wp.array(dtype=wp.int32),
+    u: wp.array(dtype=float), v: wp.array(dtype=float), w: wp.array(dtype=float),
+    wu: wp.array(dtype=float), wv: wp.array(dtype=float), ww: wp.array(dtype=float),
+    u_old: wp.array(dtype=float), v_old: wp.array(dtype=float), w_old: wp.array(dtype=float),
+    collision_sdf: wp.array(dtype=float),
+    collision_vel: wp.array(dtype=wp.vec3),
+    collision_friction: wp.array(dtype=float),
+    collision_restitution: wp.array(dtype=float),
+    leaf_table: wp.array(dtype=wp.int32),
+    voxels_dim: wp.vec3i,
+    leaves_dim: wp.vec3i,
+    origin: wp.vec3,
+    voxel_size: float,
+    sample_type: wp.int32,
+    flip_ratio: float,
+    dt: float,
+    trace_mode: wp.int32,
+    domain_min: wp.vec3,
+    domain_max: wp.vec3,
+    open_boundaries: wp.int32,
+    alive: wp.array(dtype=wp.int32),
+):
+    """Fused APIC/PIC/FLIP G2P velocity transfer + advection + collision + domain bounds."""
+    tid = wp.tid()
+    if tid >= count[0]:
+        return
+    p0 = positions[tid]
+    vp = world_to_voxel(p0, origin, voxel_size)
+    if sample_type == 0:
+        v_new = sample_mac_velocity(
+            u, v, w, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, vp)
+        vel = v_new
+    elif sample_type == 2:
+        v_new = sample_mac_velocity(
+            u, v, w, wu, wv, ww, leaf_table, voxels_dim, leaves_dim, vp)
+        vel = v_new
+        r0 = apic_affine_row(
+            u, wu, leaf_table, voxels_dim, leaves_dim, vp, 0, voxel_size)
+        r1 = apic_affine_row(
+            v, wv, leaf_table, voxels_dim, leaves_dim, vp, 1, voxel_size)
+        r2 = apic_affine_row(
+            w, ww, leaf_table, voxels_dim, leaves_dim, vp, 2, voxel_size)
+        affine[tid] = wp.mat33(
+            r0[0], r0[1], r0[2], r1[0], r1[1], r1[2], r2[0], r2[1], r2[2])
+    else:
+        px = sample_mac_component_pair(u, u_old, wu, leaf_table, voxels_dim, leaves_dim, vp, 0)
+        py = sample_mac_component_pair(v, v_old, wv, leaf_table, voxels_dim, leaves_dim, vp, 1)
+        pz = sample_mac_component_pair(w, w_old, ww, leaf_table, voxels_dim, leaves_dim, vp, 2)
+        v_new = wp.vec3(px[0], py[0], pz[0])
+        v_old_s = wp.vec3(px[1], py[1], pz[1])
+        v_flip = velocities[tid] + (v_new - v_old_s)
+        vel = flip_ratio * v_flip + (1.0 - flip_ratio) * v_new
+    if alive[tid] == 0:
+        velocities[tid] = vel
+        return
+    p1 = trace_position_with_v0(
+        p0, vel, v_new, dt, trace_mode,
+        u, v, w, wu, wv, ww,
+        leaf_table, voxels_dim, leaves_dim, origin, voxel_size,
+    )
+    p1, vel = resolve_collision_segment(
+        p0, p1, vel, collision_sdf, collision_vel,
+        collision_friction, collision_restitution,
+        leaf_table, voxels_dim, leaves_dim, origin, voxel_size, dt,
+    )
     margin = 1.0e-4
     for a in range(3):
         lo = domain_min[a] + margin

@@ -92,11 +92,15 @@ from .kernels_fluid import (
     ForceFieldProxy,
     k_gather_grid_data,
     k_gather_grid_data_apic,
+    k_gather_grid_data_fused,
+    k_gather_grid_data_apic_fused,
     k_normalize_mac,
     k_particle_to_count,
     k_particle_to_grid_active,
     k_staggered_field_to_particle,
     k_staggered_field_to_particle_apic,
+    k_g2p_and_advect,
+    k_g2p_and_advect_apic,
     k_apply_collider_material_to_grid,
     k_advect_particles,
     k_forces_gravity,
@@ -756,6 +760,8 @@ class FluidSolver:
         self.sim_time = 0.0
         self.stats = FrameStats()
         self._whitewater_emit_seed = 12345
+        self._has_finite_lifespan = False
+        self._has_sink_sources = False
         # Active-work launch bound for per-voxel kernels, refreshed after
         # every topology rebuild. Kernels guard on the device-side count, so
         # any dim >= the active voxel count is safe; dispatching only the
@@ -796,8 +802,48 @@ class FluidSolver:
         together, so neither representation can be dropped by a later call.
         """
         from .sourcing import SourceBatch
-        self.sourcing.set_source_batch(SourceBatch(
-            tuple(legacy_descriptors), tuple(native_plans)))
+        batch = SourceBatch(tuple(legacy_descriptors), tuple(native_plans))
+        self.sourcing.set_source_batch(batch)
+        self._has_sink_sources = self._batch_has_sinks(batch)
+        if self._batch_has_finite_lifespan(batch):
+            self._has_finite_lifespan = True
+
+    @staticmethod
+    def _batch_has_sinks(batch) -> bool:
+        for desc in batch.legacy_descriptors:
+            if int(getattr(desc, "stype", 0)) == int(SourceShapeType.SINK):
+                return True
+        for plan in batch.native_plans:
+            stype = getattr(plan, "stype", None)
+            if stype is not None and int(stype) == int(SourceShapeType.SINK):
+                return True
+            if str(getattr(plan, "role", "")).upper() == "SINK":
+                return True
+            if bool(getattr(plan, "is_sink", False)):
+                return True
+        return False
+
+    @staticmethod
+    def _batch_has_finite_lifespan(batch) -> bool:
+        for desc in batch.legacy_descriptors:
+            if bool(getattr(desc, "use_lifespan", False)) or float(getattr(desc, "life", 0.0)) > 0.0:
+                return True
+        for plan in batch.native_plans:
+            if (bool(getattr(plan, "use_lifespan", False))
+                    or float(getattr(plan, "life", 0.0)) > 0.0
+                    or float(getattr(plan, "lifespan", 0.0)) > 0.0):
+                return True
+        return False
+
+    def _can_skip_compaction(self) -> bool:
+        """True when no active mechanism can mark any particle dead."""
+        return (
+            not self.settings.open_boundaries
+            and self.narrow_band is None
+            and not self.effects.has_any()
+            and not self._has_sink_sources
+            and not self._has_finite_lifespan
+        )
 
     def set_colliders(self, colliders):
         # The meshes are the scene's cached collider meshes; hand back any we
@@ -1191,6 +1237,7 @@ class FluidSolver:
         self.assert_checkpoint_invariants()
 
     def _rebuild_transient_state_after_restore(self):
+        self._has_finite_lifespan = True
         """Clear/rebuild every intentionally omitted scratch subsystem."""
         self.bins.zero()
         self.voxel_counts.zero()
@@ -1637,7 +1684,7 @@ class FluidSolver:
     def _source(self, dt):
         return self.sourcing.apply(dt)
 
-    def _p2g(self):
+    def _p2g(self, save_velocities: bool = False):
         g = self.grid
         p = self.particles
         # Gather, not scatter: one thread per active voxel pulls its own
@@ -1646,14 +1693,16 @@ class FluidSolver:
         # their float wp.atomic_add sums in thread-arrival order and makes the
         # whole bake irreproducible; see k_gather_grid_data.
         nv = self._nvox
-        # PIC/FLIP keep the original kernel untouched (bit-identical); APIC has
-        # its own variant so no APIC arithmetic can reach the shared path.
+        # Fused P2G + MAC normalization + fluid-mask marking (+ optional
+        # vel_saved copy when narrow_band is inactive) is bit-identical to
+        # running k_gather_grid_data -> k_normalize_mac ->
+        # k_particle_to_grid_active (-> k_copy3_float).
         if self._apic_active():
-            gather_kernel = k_gather_grid_data_apic
+            gather_kernel = k_gather_grid_data_apic_fused
             head = [p.position, p.velocity, p.affine_for_kernels(),
                     int(self.settings.sample_type)]
         else:
-            gather_kernel = k_gather_grid_data
+            gather_kernel = k_gather_grid_data_fused
             head = [p.position, p.velocity]
         fast_launch(
             gather_kernel, dim=nv,
@@ -1662,23 +1711,12 @@ class FluidSolver:
                     g.voxels_dim, g.leaves_dim,
                     g.origin, g.voxel_size,
                     self.voxel_counts.data, self.bins.starts,
-                    self.bins.indices],
+                    self.bins.indices, 1 if save_velocities else 0],
             outputs=[self.vel.u, self.vel.v, self.vel.w,
-                     self.vel.wu, self.vel.wv, self.vel.ww],
+                     self.vel.wu, self.vel.wv, self.vel.ww,
+                     self.vel_saved_u, self.vel_saved_v, self.vel_saved_w,
+                     self.voxel_type.data],
             device=self.device,
-        )
-        fast_launch(
-            k_normalize_mac, dim=self._nvox,
-            inputs=[self.vel.u, self.vel.v, self.vel.w,
-                    self.vel.wu, self.vel.wv, self.vel.ww,
-                    g.num_leaves],
-            device=self.device,
-        )
-        # Particle/phase accumulators -> voxel activity (fluid mask).
-        fast_launch(
-            k_particle_to_grid_active, dim=self._nvox,
-            inputs=[self.voxel_counts.data, g.num_leaves],
-            outputs=[self.voxel_type.data], device=self.device,
         )
         # Splat viscosity attribute when requested.
         st = self.settings
@@ -1991,22 +2029,42 @@ class FluidSolver:
         g = self.grid
         s = self.settings
         p = self.particles
-        self._g2p_transfer()
         self.mark_liquid_state_changed()
-
-        fast_launch(
-            k_advect_particles, dim=self._np_dim(),
-            inputs=[p.position, p.velocity, p.count,
-                    self.vel.u, self.vel.v, self.vel.w,
-                    self.vel.wu, self.vel.wv, self.vel.ww,
-                    self.collision_sdf.data, self.collision_vel,
-                    self.collision_friction, self.collision_restitution,
-                    g.leaf_table, g.voxels_dim, g.leaves_dim,
-                    g.origin, g.voxel_size, dt, int(s.trace_mode),
-                    wp.vec3(*s.domain_min), wp.vec3(*s.domain_max),
-                    1 if s.open_boundaries else 0],
-            outputs=[p.alive], device=self.device,
-        )
+        apic = self._apic_active()
+        if apic:
+            fast_launch(
+                k_g2p_and_advect_apic, dim=self._np_dim(),
+                inputs=[p.position, p.velocity, p.affine_for_kernels(), p.count,
+                        self.vel.u, self.vel.v, self.vel.w,
+                        self.vel.wu, self.vel.wv, self.vel.ww,
+                        self.vel_saved_u, self.vel_saved_v, self.vel_saved_w,
+                        self.collision_sdf.data, self.collision_vel,
+                        self.collision_friction, self.collision_restitution,
+                        g.leaf_table, g.voxels_dim, g.leaves_dim,
+                        g.origin, g.voxel_size,
+                        int(s.sample_type), s.flip_ratio,
+                        dt, int(s.trace_mode),
+                        wp.vec3(*s.domain_min), wp.vec3(*s.domain_max),
+                        1 if s.open_boundaries else 0],
+                outputs=[p.alive], device=self.device,
+            )
+        else:
+            fast_launch(
+                k_g2p_and_advect, dim=self._np_dim(),
+                inputs=[p.position, p.velocity, p.count,
+                        self.vel.u, self.vel.v, self.vel.w,
+                        self.vel.wu, self.vel.wv, self.vel.ww,
+                        self.vel_saved_u, self.vel_saved_v, self.vel_saved_w,
+                        self.collision_sdf.data, self.collision_vel,
+                        self.collision_friction, self.collision_restitution,
+                        g.leaf_table, g.voxels_dim, g.leaves_dim,
+                        g.origin, g.voxel_size,
+                        int(s.sample_type), s.flip_ratio,
+                        dt, int(s.trace_mode),
+                        wp.vec3(*s.domain_min), wp.vec3(*s.domain_max),
+                        1 if s.open_boundaries else 0],
+                outputs=[p.alive], device=self.device,
+            )
 
     def _new_color_mixing(self):
         if not bool(getattr(self.settings, "species_enabled", False)):
@@ -2032,6 +2090,8 @@ class FluidSolver:
         np_dim = self._np_dim()
         fast_launch(k_particle_age, dim=np_dim,
                   inputs=[p.attr("age"), p.count, dt], device=self.device)
+        if self._can_skip_compaction():
+            return
         fast_launch(k_particle_lifespan, dim=np_dim,
                   inputs=[p.attr("age"), p.attr("life"), p.count, 1],
                   outputs=[p.alive], device=self.device)
@@ -2468,10 +2528,10 @@ class FluidSolver:
                 FrameFeaturePhase.BEFORE_SOURCING, self, time_ctx)
             self._run_sourcing_phase(dt)
             with self._phase("p2g"):
-                self._p2g()
+                self._p2g(save_velocities=(self.narrow_band is None))
             if self.narrow_band is not None:
                 self.narrow_band.prepare_grid(dt)
-            self._save_velocities()
+                self._save_velocities()
             self.features.run(
                 FrameFeaturePhase.AFTER_PARTICLE_TRANSFER, self, time_ctx)
             with self._phase("forces"):
@@ -2613,6 +2673,8 @@ class FluidSolver:
         per-particle ``velocities``; supplying both is rejected. Uses
         fluidSimSourceParticles.
         """
+        if use_lifespan or float(life) > 0.0:
+            self._has_finite_lifespan = True
         return self.sourcing.inject_particles(
             positions,
             velocity=velocity,
@@ -2631,6 +2693,8 @@ class FluidSolver:
                                       density=1.0, color=(0.1, 0.45, 1.0, 1.0),
                                       source_id=0, life=0.0, use_lifespan=False):
         """Return the legacy lossy total count; prefer :meth:`inject_particles`."""
+        if use_lifespan or float(life) > 0.0:
+            self._has_finite_lifespan = True
         return self.sourcing.inject_particles_legacy_total(
             positions,
             velocity=velocity,
