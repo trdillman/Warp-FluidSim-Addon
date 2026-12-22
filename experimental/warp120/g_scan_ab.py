@@ -15,12 +15,12 @@ def run(ctx):
 
     def reusing(in_array, out_array, inclusive=True, temp_storage=None):
         if temp_storage is None:
-            if buffers["temp"] is None:
-                size = wp.utils.array_scan_temp_storage_size(8_000_000, wp.int32, device)
-                buffers["temp"] = wp.empty(int(size), dtype=wp.uint8, device=device)
+            size = wp.utils.array_scan_temp_storage_size(int(in_array.size), in_array.dtype, device)
+            if buffers["temp"] is None or buffers["temp"].size < size:
+                buffers["temp"] = wp.empty(max(int(size), 1), dtype=wp.uint8, device=device)
                 result["temp_bytes"] = int(size)
             temp_storage = buffers["temp"]
-        buffers["calls"] += 1
+            buffers["calls"] += 1
         return original(in_array, out_array, inclusive, temp_storage=temp_storage)
 
     ctx["start"]()
@@ -32,9 +32,12 @@ def run(ctx):
             wp.utils.array_scan = reusing if mode == "on" else original
             try:
                 ctx["start"]()
+                before = buffers["calls"]
                 frame_ms, final = ctx["play"]()
             finally:
                 wp.utils.array_scan = original
+            if mode == "on":
+                row["patched_calls"] = buffers["calls"] - before
             row[mode] = sum(frame_ms) / len(frame_ms)
             row[f"{mode}_hash"] = final["hash"]
         rows.append(row)
