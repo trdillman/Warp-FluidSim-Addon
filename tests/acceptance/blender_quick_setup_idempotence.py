@@ -11,7 +11,11 @@ if str(ROOT) not in sys.path:
 
 import fluidSim_warp_blender51 as addon  # noqa: E402
 from fluidSim_warp_blender51.blender import setup_wizard  # noqa: E402
-from fluidSim_warp_blender51.blender.quality_tiers import QUALITY_MODEL_KEY  # noqa: E402
+from fluidSim_warp_blender51.blender.quality_tiers import (  # noqa: E402
+    EXPLICIT_QUALITY_MODEL,
+    LEGACY_QUALITY_MODEL,
+    QUALITY_MODEL_KEY,
+)
 from fluidSim_warp_blender51.blender.scene_bridge import session  # noqa: E402
 
 
@@ -207,10 +211,10 @@ def main():
     assert snapshot(scene) == first
     assert len(tuple(obj for obj in scene.objects if obj.get("fluidsim_kind") == "OUTPUT")) == 6
 
-    assert scene.get(QUALITY_MODEL_KEY) is not None, "first setup did not initialize Quality"
-    del scene[QUALITY_MODEL_KEY]  # model a scene saved before explicit Quality
+    assert scene.get(QUALITY_MODEL_KEY) == EXPLICIT_QUALITY_MODEL, "first setup did not initialize Quality"
+    scene[QUALITY_MODEL_KEY] = LEGACY_QUALITY_MODEL  # marker normally set as an older file opens
     assert bpy.ops.fluidsim.setup_scene(start_preview=False) == {"FINISHED"}
-    assert scene.get(QUALITY_MODEL_KEY) is None, "Guided Setup converted a legacy domain"
+    assert scene.get(QUALITY_MODEL_KEY) == LEGACY_QUALITY_MODEL, "Guided Setup converted a legacy domain"
 
     addon.unregister()
     print("QUICK-SETUP-IDEMPOTENCE-PASS")

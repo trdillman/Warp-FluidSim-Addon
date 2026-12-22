@@ -208,7 +208,7 @@ def test_preset_cell_size_does_not_depend_on_the_pre_fit_domain(placeholder):
     assert no_preset == pytest.approx(domain_fs.voxel_size)
 
 
-def test_guided_setup_only_initializes_quality_for_the_first_domain(monkeypatch):
+def test_guided_setup_keeps_legacy_quality_behavior(monkeypatch):
     from fluidSim_warp_blender51.blender import quality_tiers, setup_wizard
     from fluidSim_warp_blender51.sim.quality_contract import SceneScale
 
@@ -220,7 +220,8 @@ def test_guided_setup_only_initializes_quality_for_the_first_domain(monkeypatch)
     monkeypatch.setattr(setup_wizard, "compute_domain_bounds", lambda *args, **kwargs: bounds)
 
     assert setup_wizard._tier_cell_size(scene, [], None, None) is None
-    assert setup_wizard._tier_cell_size(scene, [], None, None, initialize=True) == pytest.approx(0.02)
+    monkeypatch.setattr(quality_tiers, "is_explicit", lambda scene: True)
+    assert setup_wizard._tier_cell_size(scene, [], None, None) == pytest.approx(0.02)
 
 
 def test_setup_rollback_journal_unwinds_once_in_reverse_order():

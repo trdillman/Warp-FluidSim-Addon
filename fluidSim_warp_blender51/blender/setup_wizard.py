@@ -353,7 +353,7 @@ def _wizard_cell_size(domain_fs, preset) -> float:
     return float(domain_fs.voxel_size)
 
 
-def _tier_cell_size(scene, selected, gravity, depsgraph, *, initialize=False) -> float | None:
+def _tier_cell_size(scene, selected, gravity, depsgraph) -> float | None:
     """Cell size the scene's Quality tier gives a domain around ``selected``.
 
     Sized from the selection alone, never from the domain being replaced: a
@@ -366,7 +366,7 @@ def _tier_cell_size(scene, selected, gravity, depsgraph, *, initialize=False) ->
     from .quality_tiers import is_explicit, scene_scale
 
     tier = str(getattr(scene.fluidsim, "quality", "CUSTOM")).upper()
-    if tier not in TIER_RECIPES or (not initialize and not is_explicit(scene)):
+    if tier not in TIER_RECIPES or not is_explicit(scene):
         return None
     scale = scene_scale(scene)
 
@@ -816,8 +816,7 @@ def _setup_selected_transaction(context, mode: str, preset_id: str = "") -> Setu
         # Quick setups (and any setup on a scene without a domain) size the domain
         # from the preset's gravity and voxel size. Those are domain-owned, so the
         # domain object has to exist before the preset can be written to it.
-        previous_domain = active_domain_object(scene)
-        fit_domain = apply_preset or previous_domain is None
+        fit_domain = apply_preset or active_domain_object(scene) is None
         domain = None
         if fit_domain:
             domain, domain_created = _ensure_domain(helpers, owner_id)
@@ -872,10 +871,7 @@ def _setup_selected_transaction(context, mode: str, preset_id: str = "") -> Setu
             )
             depsgraph = context.evaluated_depsgraph_get()
             wizard_voxel = _wizard_cell_size(domain_fs, preset)
-            tier_voxel = _tier_cell_size(
-                scene, selected, gravity, depsgraph,
-                initialize=domain_created and previous_domain is None,
-            )
+            tier_voxel = _tier_cell_size(scene, selected, gravity, depsgraph)
             if tier_voxel is not None:
                 wizard_voxel = tier_voxel
             bounds = compute_domain_bounds(
