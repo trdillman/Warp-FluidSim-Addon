@@ -1,9 +1,19 @@
 from pathlib import Path
+import runpy
+import sys
 from types import SimpleNamespace
 
 import pytest
 
-from tools.demos import render_gallery_thumbnails as thumbnails
+
+@pytest.fixture
+def thumbnail_publisher(monkeypatch):
+    bpy = SimpleNamespace(ops=SimpleNamespace(render=SimpleNamespace()))
+    script = Path(__file__).resolve().parents[2] / "tools/demos/render_gallery_thumbnails.py"
+    with monkeypatch.context() as modules:
+        modules.setitem(sys.modules, "bpy", bpy)
+        publisher = runpy.run_path(str(script))["_publish_thumbnail"]
+    return publisher, bpy.ops.render
 
 
 @pytest.mark.parametrize("outcome, payload", [
@@ -12,7 +22,7 @@ from tools.demos import render_gallery_thumbnails as thumbnails
     ({"FINISHED"}, b""),
     ({"FINISHED"}, b"invalid"),
 ])
-def test_failed_render_preserves_existing_thumbnail(tmp_path, monkeypatch, outcome, payload):
+def test_failed_render_preserves_existing_thumbnail(tmp_path, thumbnail_publisher, outcome, payload):
     destination = tmp_path / "demo.png"
     destination.write_bytes(b"previous image")
     render = SimpleNamespace(filepath=str(destination))
@@ -23,12 +33,11 @@ def test_failed_render_preserves_existing_thumbnail(tmp_path, monkeypatch, outco
             Path(render.filepath).write_bytes(payload)
         return outcome
 
-    monkeypatch.setattr(thumbnails, "bpy", SimpleNamespace(
-        ops=SimpleNamespace(render=SimpleNamespace(render=render_still)),
-    ))
+    publish, render_operator = thumbnail_publisher
+    render_operator.render = render_still
 
     with pytest.raises(RuntimeError, match="thumbnail render did not write"):
-        thumbnails._publish_thumbnail(render, str(destination))
+        publish(render, str(destination))
 
     assert destination.read_bytes() == b"previous image"
     assert render.filepath == str(destination)
