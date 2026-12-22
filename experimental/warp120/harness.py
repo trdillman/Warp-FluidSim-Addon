@@ -38,7 +38,9 @@ require(Path(CFG["warp_site"]).resolve() in Path(wp.__file__).resolve().parents,
         "Warp was imported outside the selected runtime")
 wp.config.kernel_cache_dir = CFG["cache"]
 if CFG.get("wide") is not None:
+    require(hasattr(wp.config, "enable_wide_array_access"), "wide array setting unavailable")
     wp.config.enable_wide_array_access = bool(CFG["wide"])
+    require(wp.config.enable_wide_array_access == CFG["wide"], "wide setting mismatch")
 wp.init()
 DEVICE = "cuda:0"
 require(wp.get_device(DEVICE).is_cuda, "CUDA device unavailable")
@@ -69,6 +71,8 @@ def start():
     fs.live = True
     if session().solver is None:
         raise RuntimeError("live solver did not initialise: " + str(fs.status))
+    require(wp.get_device(session().solver.device) == wp.get_device(DEVICE),
+            "live solver is not on the benchmark CUDA device")
 
 
 def digest():
@@ -91,6 +95,7 @@ def play(on_frame=None):
         scene.frame_set(frame)
         solver = session().solver
         require(solver is not None and fs.live, "solver stopped during playback")
+        require(wp.get_device(solver.device) == wp.get_device(DEVICE), "solver device changed")
         solver.surface_mesh()
         wp.synchronize_device(DEVICE)
         frame_ms.append((time.perf_counter() - begin) * 1000)
