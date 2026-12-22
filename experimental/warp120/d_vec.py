@@ -5,6 +5,8 @@ Run by harness.py (mode "hook"); cfg["wide"] sets wp.config.enable_wide_array_ac
 import statistics
 import time
 
+from validation import require, positive
+
 
 def run(ctx):
     wp, result, device = ctx["wp"], ctx["result"], ctx["device"]
@@ -57,6 +59,7 @@ def run(ctx):
                 fn()
             wp.synchronize_device(device)
             samples.append((time.perf_counter() - begin) * 1000 / 20)
+        require(all(positive(x) for x in samples), "invalid vector timings")
         return statistics.median(samples)
 
     rows = []
@@ -67,6 +70,9 @@ def run(ctx):
         for order, index_np in orders.items():
             index = wp.array(index_np.astype("int32"), dtype=wp.int32, device=device)
             row = {"n": n, "order": order}
+            expected = np.zeros(n, dtype="float32")
+            for k in range(16):
+                expected += np.linalg.norm(data - data[index_np[(np.arange(n) + k * 7) % n]], axis=1)
             for width, dtype, gather, neighbours in (
                     (3, wp.vec3, gather3, neighbours3), (4, wp.vec4, gather4, neighbours4)):
                 padded = np.zeros((n, width), "float32")
@@ -74,10 +80,19 @@ def run(ctx):
                 src = wp.array(padded, dtype=dtype, device=device)
                 dst = wp.zeros(n, dtype=dtype, device=device)
                 out = wp.zeros(n, dtype=float, device=device)
+                dst.fill_(dtype(float("nan")))
+                out.fill_(float("nan"))
+                wp.launch(gather, dim=n, inputs=[src, index, dst], device=device)
+                wp.launch(neighbours, dim=n, inputs=[src, index, out], device=device)
+                wp.synchronize_device(device)
+                require(np.array_equal(dst.numpy(), padded[index_np]), "incorrect gather output")
+                require(np.allclose(out.numpy(), expected, rtol=2e-6, atol=2e-6),
+                        "incorrect neighbour output")
                 row[f"gather_vec{width}_ms"] = measure(
                     lambda: wp.launch(gather, dim=n, inputs=[src, index, dst], device=device))
                 row[f"neighbours_vec{width}_ms"] = measure(
                     lambda: wp.launch(neighbours, dim=n, inputs=[src, index, out], device=device))
+            row["verified"] = True
             rows.append(row)
             print("D-ROW", {k: (round(v, 4) if isinstance(v, float) else v)
                             for k, v in row.items()}, flush=True)
