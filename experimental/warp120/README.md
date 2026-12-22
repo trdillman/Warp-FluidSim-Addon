@@ -30,8 +30,11 @@ Use a fresh LABEL/SUFFIX for every campaign; existing labels are reserved to
 avoid overwriting evidence. Only exclusive, local, sampled clean leases are
 accepted. A missing report, nonzero Blender exit, stale or mismatched receipt,
 wrong Warp import, invalid timing, non-advancing solver, empty output, or
-missing required probe work aborts the campaign with a nonzero exit. Keep the
-JSON, lease receipt and log together. The child's `ok` alone is not a verdict.
+missing required probe work aborts the campaign with a nonzero exit. Stage and
+Krylov measurements also reject a solver replacement during instance
+instrumentation. The Krylov variants use the add-on's configured iteration
+budget. Keep the JSON, lease receipt and log together. The child's `ok` alone
+is not a verdict.
 Optional graph capability errors are recorded as errors, never as successful
 graph timings. No result is a production release qualification.
 

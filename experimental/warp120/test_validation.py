@@ -2,7 +2,7 @@
 import copy
 import unittest
 
-from validation import validate_receipts, validate_playback, validate_result
+from validation import validate_instrumented_solver, validate_receipts, validate_playback, validate_result
 
 
 class EvidenceTests(unittest.TestCase):
@@ -16,6 +16,13 @@ class EvidenceTests(unittest.TestCase):
 
     def test_clean(self):
         validate_receipts(self.cfg, 0, self.child, self.lease)
+
+    def test_instrumented_run_rejects_a_replaced_solver(self):
+        solver = object()
+        validate_instrumented_solver(solver, solver)
+        validate_instrumented_solver(None, solver)
+        with self.assertRaisesRegex(RuntimeError, "solver was replaced"):
+            validate_instrumented_solver(solver, object())
 
     def test_false_positive_receipts(self):
         for side, key, value in (

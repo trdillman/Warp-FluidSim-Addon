@@ -11,6 +11,11 @@ def positive(value):
     return type(value) in (int, float) and math.isfinite(value) and value > 0
 
 
+def validate_instrumented_solver(expected, actual):
+    require(expected is None or actual is expected,
+            "solver was replaced during instance-instrumented playback")
+
+
 def validate_receipts(cfg, code, child, lease):
     require(code == 0, f"Blender gate exit {code}")
     require(isinstance(child, dict) and isinstance(lease, dict), "missing/malformed receipt")

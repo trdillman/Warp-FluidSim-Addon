@@ -199,7 +199,7 @@ def run(ctx):
                     begin = time.perf_counter()
                     precond = LinearOperator((n, n), wp.float32, wp.get_device(device), fn)
                     action = KrylovSolve(operator, method="cg", M=precond, tol=0.0, atol=atol,
-                                         maxiter=max(max_iterations, 1000))
+                                         maxiter=max_iterations)
                     action.solve(b, out, diagnostics=False)
                     sync()
                     entry["prepare_and_first_solve_ms"] = (time.perf_counter() - begin) * 1000
@@ -269,7 +269,7 @@ def run(ctx):
                 action = KrylovSolve(
                     LinearOperator(shape, wp.float32, wp.get_device(device), matvec_c),
                     method="cg", M=LinearOperator(shape, wp.float32, wp.get_device(device), mg_c),
-                    tol=0.0, atol=atol, maxiter=max(max_iterations, 1000))
+                    tol=0.0, atol=atol, maxiter=max_iterations)
                 action.solve(b_c, out, diagnostics=False)
                 sync()
                 entry["extra_bytes"] = int(wp.get_mempool_used_mem_current(device) - before)
@@ -355,5 +355,6 @@ def run(ctx):
         return original(voxel_type, max_iterations, tolerance, *args, **kwargs)
 
     ps.solve_pcg = hooked
-    _, final = ctx["play"](lambda frame: current.__setitem__("frame", frame))
+    _, final = ctx["play"](lambda frame: current.__setitem__("frame", frame),
+                           instrumented_solver=solver)
     result["final"] = final

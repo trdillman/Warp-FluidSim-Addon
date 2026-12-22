@@ -22,7 +22,7 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from validation import require, validate_playback, validate_result
+from validation import require, validate_instrumented_solver, validate_playback, validate_result
 
 CFG = json.loads(sys.argv[sys.argv.index("--") + 1])
 REPO = Path(CFG["repo"])
@@ -81,7 +81,7 @@ def digest():
     return hashlib.sha256(positions.tobytes()).hexdigest()
 
 
-def play(on_frame=None):
+def play(on_frame=None, *, instrumented_solver=None):
     frame_ms = []
     solver = session().solver
     initial_frame = int(solver.frame)
@@ -95,6 +95,7 @@ def play(on_frame=None):
         scene.frame_set(frame)
         solver = session().solver
         require(solver is not None and fs.live, "solver stopped during playback")
+        validate_instrumented_solver(instrumented_solver, solver)
         require(wp.get_device(solver.device) == wp.get_device(DEVICE), "solver device changed")
         solver.surface_mesh()
         wp.synchronize_device(DEVICE)
@@ -158,6 +159,7 @@ class Stages:
 
     def install(self):
         solver = session().solver
+        self.solver = solver
         for name in self.SOLVER:
             self.wrap(solver, name)
         self.wrap(solver.pressure_solver, "solve_pcg", "pressure.solve_pcg")
@@ -204,7 +206,7 @@ def mode_stages():
         stages = Stages()
         stages.install()
         try:
-            synced_ms, final_synced = play()
+            synced_ms, final_synced = play(instrumented_solver=stages.solver)
         finally:
             stages.remove()
         n = len(synced_ms)
