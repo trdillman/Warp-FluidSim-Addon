@@ -9,6 +9,8 @@ import statistics
 import sys
 import time
 
+from validation import require, positive
+
 
 def run(ctx):
     wp, result, device = ctx["wp"], ctx["result"], ctx["device"]
@@ -80,17 +82,24 @@ def run(ctx):
         try:
             with wp.ScopedCapture(device=device) as capture:
                 solve()
+            solve()
+            sync()
             eager = out.numpy().tobytes()
             for _ in range(3):
                 wp.capture_launch(capture.graph)
             solutions, times = [], []
             for _ in range(reps):
+                out.fill_(float("nan"))
                 times.append(timed(lambda: wp.capture_launch(capture.graph)))
                 solutions.append(out.numpy().tobytes())
             entry["graph_replay_ms"] = statistics.median(times)
             entry["graph_replay_range"] = (min(times), max(times))
             entry["graph_replay_repeatable"] = len(set(solutions)) == 1
+            require(all(x == eager for x in solutions), "graph replay differs from fresh eager solve")
+            entry["graph_replay_verified"] = True
         except Exception as exc:  # noqa: BLE001
+            for key in ("graph_replay_ms", "graph_replay_range", "graph_replay_repeatable", "graph_replay_verified"):
+                entry.pop(key, None)
             entry["graph_replay_error"] = f"{type(exc).__name__}: {exc}"[:300]
 
     def timed(fn):
@@ -98,13 +107,16 @@ def run(ctx):
         begin = time.perf_counter()
         fn()
         sync()
-        return (time.perf_counter() - begin) * 1000
+        elapsed = (time.perf_counter() - begin) * 1000
+        require(positive(elapsed), "invalid pressure timing")
+        return elapsed
 
     def experiment(ps, original, voxel_type, max_iterations, tolerance, frame):
         original(voxel_type, max_iterations, tolerance)  # prepares index, commands, graphs
         n = ps._dim()
         count = ps.last_pressure_count if hasattr(ps, "last_pressure_count") else None
         count = int(ps._pressure_count.numpy()[0])
+        require(0 < count <= n, "invalid pressure unknown count")
         work_n = min(n, 1 << (count - 1).bit_length())
         kind = ps._pcg_kind()
         scale = pressure.MG_TOLERANCE_SCALE if kind == pressure.PRECONDITIONER_MULTIGRID else 1.0
@@ -194,6 +206,7 @@ def run(ctx):
                     entry["extra_bytes"] = int(wp.get_mempool_used_mem_current(device) - before)
 
                     def solve(action=action, out=out):
+                        out.zero_()
                         action.solve(b, out, diagnostics=False)
 
                     for _ in range(3):
@@ -262,6 +275,7 @@ def run(ctx):
                 entry["extra_bytes"] = int(wp.get_mempool_used_mem_current(device) - before)
 
                 def solve_c():
+                    out.zero_()
                     action.solve(b_c, out, diagnostics=False)
 
                 for _ in range(3):
@@ -286,6 +300,7 @@ def run(ctx):
                 # unknown list, gather the right-hand side, zero and write the full pressure
                 # field, and read iteration count and residual back to the host.
                 with wp.ScopedCapture(device=device) as capture:
+                    out.zero_()
                     status = action.solve(b_c, out, diagnostics=False)
                 full_out = wp.zeros(n, dtype=float, device=device)
 
@@ -312,7 +327,9 @@ def run(ctx):
                 entry["addon_alternated_ms"] = statistics.median(ab["addon"])
                 entry["addon_alternated_range"] = (min(ab["addon"]), max(ab["addon"]))
                 entry["integrated_iterations"] = int(iterations.ravel()[0])
-                entry["integrated_residual_l2"] = float(abs(residual_sq.ravel()[0]) ** 0.5)
+                entry["integrated_reported_residual_l2"] = float(abs(residual_sq.ravel()[0]) ** 0.5)
+                entry["integrated_residual_l2"] = true_residual(full_out)
+                require(entry["integrated_residual_l2"] <= atol, "integrated solve exceeds tolerance")
                 entry["integrated_diff_vs_addon"] = float(
                     abs(full_out.numpy() - reference).max())
             except Exception as exc:  # noqa: BLE001
