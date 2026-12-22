@@ -88,7 +88,7 @@ def test_user_guide_declares_certified_support_matrix():
         "Cache v1 (1.0.x) is refused",
     ):
         assert text in guide
-    assert "| Operating systems | Windows x64 and Linux x64 |" in guide
+    assert "| Operating systems | Windows x64. Linux x64 builds exist but are not sold or supported |" in guide
     version = ".".join(map(str, _assigned_value(ROOT / "version.py", "VERSION")))
     assert f"| FluidSim | {version} |" in guide
     assert f"FluidSim Warp {version} is" in guide

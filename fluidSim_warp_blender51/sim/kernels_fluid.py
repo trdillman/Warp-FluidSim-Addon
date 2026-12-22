@@ -6,10 +6,18 @@ No bpy imports allowed here.
 
 from __future__ import annotations
 
+import sys
+
 import warp as wp
 from .fastlaunch import launch as fast_launch
 
-wp.set_module_options({"enable_backward": False})
+# Warp 1.19's PTX loaded other modules but rejected this liquid kernel image
+# on Windows with a cold cache. Compile this module for the actual GPU there.
+# Warp falls back to PTX when the compiler cannot target the device directly.
+wp.set_module_options({
+    "enable_backward": False,
+    "cuda_output": "cubin" if sys.platform == "win32" else None,
+})
 
 from .constants import (
     DEFAULT_RELAX_BIN_SAMPLE_LIMIT,

@@ -416,13 +416,20 @@ def foreign_warp_block_reason() -> str | None:
             _default_install_target(create=False)
         except RuntimeError as exc:
             return str(exc)
-    loaded = _importable_warp_file()
-    if loaded is not None and not any(_is_relative_to(loaded, owned) for owned in owned_list):
-        return (
-            f"Warp is already loaded from {loaded}, which FluidSim does not own. "
-            "Remove that copy, then press Install Warp. FluidSim will not change it."
-        )
-    return None
+    return _foreign_import_block_reason(owned_list)
+
+
+def _foreign_import_block_reason(owned: list[Path]) -> str | None:
+    origin = _importable_warp_file()
+    if origin is None or any(_is_relative_to(origin, target) for target in owned):
+        return None
+    loaded_file = getattr(sys.modules.get("warp"), "__file__", None)
+    state = "already loaded" if loaded_file and Path(loaded_file).resolve() == origin else "available to import"
+    return (
+        f"Warp is {state} from {origin}, which FluidSim does not own. "
+        "Use a separate Blender profile without this Warp. If the Blender installation "
+        "provides Warp itself, use a clean Blender installation. FluidSim will not change this copy."
+    )
 
 
 def owned_install_status() -> str | None:
@@ -764,17 +771,9 @@ def install_warp(
                         "FluidSim requires its own extension directory."
                     ),
                 )
-        loaded = _importable_warp_file()
-        if loaded is not None and not any(
-            _is_relative_to(loaded, cand) for cand in _owned_candidates()
-        ):
-            return InstallResult(
-                success=False,
-                message=(
-                    f"Warp is already loaded from {loaded}, which FluidSim does not own. "
-                    "Remove that copy, then press Install Warp. FluidSim will not change it."
-                ),
-            )
+        blocked = _foreign_import_block_reason(_owned_candidates())
+        if blocked:
+            return InstallResult(success=False, message=blocked)
 
         report("Installing Warp...")
         try:

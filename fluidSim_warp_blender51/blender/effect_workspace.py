@@ -172,6 +172,22 @@ def _generate_kernel_boilerplate(kernel, item) -> str:
 # Operators
 # ---------------------------------------------------------------------------
 
+class _AuthoringOperator:
+    """Keep operator search and Python dispatch behind the same opt-in as the panel."""
+
+    @classmethod
+    def poll(cls, context):
+        from ..preferences import effect_authoring_enabled
+
+        return effect_authoring_enabled(context)
+
+    def _require_authoring(self, context):
+        if self.poll(context):
+            return True
+        self.report({"WARNING"}, "Enable Custom Effect Authoring in add-on preferences first")
+        return False
+
+
 class FLUIDSIM_OT_effect_open_text_editor(bpy.types.Operator):
     bl_idname = "fluidsim.effect_open_text_editor"
     bl_label = "Open in Text Editor"
@@ -281,7 +297,7 @@ class FLUIDSIM_OT_effect_show_generated_source(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class FLUIDSIM_OT_effect_session_trust(bpy.types.Operator):
+class FLUIDSIM_OT_effect_session_trust(_AuthoringOperator, bpy.types.Operator):
     """Trust this effect's edits for the rest of this session (developer)."""
 
     bl_idname = "fluidsim.effect_session_trust"
@@ -295,6 +311,8 @@ class FLUIDSIM_OT_effect_session_trust(bpy.types.Operator):
     )
 
     def invoke(self, context, event):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         if not self.enable:
             return self.execute(context)
         self.acknowledged = False
@@ -310,6 +328,8 @@ class FLUIDSIM_OT_effect_session_trust(bpy.types.Operator):
         layout.prop(self, "acknowledged")
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         item, _kernel = _active(context.scene)
         if item is None:
             return {"CANCELLED"}
@@ -325,7 +345,7 @@ class FLUIDSIM_OT_effect_session_trust(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class FLUIDSIM_OT_effect_create_custom(bpy.types.Operator):
+class FLUIDSIM_OT_effect_create_custom(_AuthoringOperator, bpy.types.Operator):
     """Create a new custom effect from a starter template."""
 
     bl_idname = "fluidsim.effect_create_custom"
@@ -340,9 +360,13 @@ class FLUIDSIM_OT_effect_create_custom(bpy.types.Operator):
     effect_name: StringProperty(name="Name", default="New Custom Effect")
 
     def invoke(self, context, _event):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         pg = effects.add_custom_effect_from_template(
             context.scene, self.template, effect_name=self.effect_name
         )
@@ -356,7 +380,7 @@ class FLUIDSIM_OT_effect_create_custom(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class FLUIDSIM_OT_effect_convert_to_custom(bpy.types.Operator):
+class FLUIDSIM_OT_effect_convert_to_custom(_AuthoringOperator, bpy.types.Operator):
     """Detach this built-in or package effect into an editable custom effect."""
 
     bl_idname = "fluidsim.effect_convert_to_custom"
@@ -364,6 +388,8 @@ class FLUIDSIM_OT_effect_convert_to_custom(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         item, _kernel = _active(context.scene)
         if item is None:
             return {"CANCELLED"}
@@ -372,7 +398,7 @@ class FLUIDSIM_OT_effect_convert_to_custom(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class FLUIDSIM_OT_effect_parameter_add(bpy.types.Operator):
+class FLUIDSIM_OT_effect_parameter_add(_AuthoringOperator, bpy.types.Operator):
     """Add a new artist-facing parameter to this custom effect."""
 
     bl_idname = "fluidsim.effect_parameter_add"
@@ -380,6 +406,8 @@ class FLUIDSIM_OT_effect_parameter_add(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         item, _kernel = _active(context.scene)
         if item is None:
             return {"CANCELLED"}
@@ -388,7 +416,7 @@ class FLUIDSIM_OT_effect_parameter_add(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class FLUIDSIM_OT_effect_parameter_remove(bpy.types.Operator):
+class FLUIDSIM_OT_effect_parameter_remove(_AuthoringOperator, bpy.types.Operator):
     """Remove a parameter from this custom effect."""
 
     bl_idname = "fluidsim.effect_parameter_remove"
@@ -398,6 +426,8 @@ class FLUIDSIM_OT_effect_parameter_remove(bpy.types.Operator):
     parameter_index: IntProperty(default=0, min=0)
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         item, _kernel = _active(context.scene)
         if item is None or self.parameter_index >= len(item.parameters):
             return {"CANCELLED"}
@@ -405,7 +435,7 @@ class FLUIDSIM_OT_effect_parameter_remove(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class FLUIDSIM_OT_effect_parameter_move(bpy.types.Operator):
+class FLUIDSIM_OT_effect_parameter_move(_AuthoringOperator, bpy.types.Operator):
     """Reorder a parameter up or down."""
 
     bl_idname = "fluidsim.effect_parameter_move"
@@ -416,6 +446,8 @@ class FLUIDSIM_OT_effect_parameter_move(bpy.types.Operator):
     direction: EnumProperty(items=[("UP", "Up", ""), ("DOWN", "Down", "")], default="UP")
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         item, _kernel = _active(context.scene)
         if item is None or self.parameter_index >= len(item.parameters):
             return {"CANCELLED"}
@@ -424,7 +456,7 @@ class FLUIDSIM_OT_effect_parameter_move(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class FLUIDSIM_OT_effect_kernel_add(bpy.types.Operator):
+class FLUIDSIM_OT_effect_kernel_add(_AuthoringOperator, bpy.types.Operator):
     """Add an additional simulation kernel to this effect."""
 
     bl_idname = "fluidsim.effect_kernel_add"
@@ -432,6 +464,8 @@ class FLUIDSIM_OT_effect_kernel_add(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         item, _kernel = _active(context.scene)
         if item is None:
             return {"CANCELLED"}
@@ -440,7 +474,7 @@ class FLUIDSIM_OT_effect_kernel_add(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class FLUIDSIM_OT_effect_kernel_remove(bpy.types.Operator):
+class FLUIDSIM_OT_effect_kernel_remove(_AuthoringOperator, bpy.types.Operator):
     """Remove a kernel from this effect."""
 
     bl_idname = "fluidsim.effect_kernel_remove"
@@ -450,6 +484,8 @@ class FLUIDSIM_OT_effect_kernel_remove(bpy.types.Operator):
     kernel_index: IntProperty(default=0, min=0)
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         item, _kernel = _active(context.scene)
         if item is None or self.kernel_index >= len(item.kernels):
             return {"CANCELLED"}
@@ -482,7 +518,7 @@ def _domain_field_items_callback(self, context):
     return items
 
 
-class FLUIDSIM_OT_effect_field_add(bpy.types.Operator):
+class FLUIDSIM_OT_effect_field_add(_AuthoringOperator, bpy.types.Operator):
     """Bind a solver data field to this kernel."""
 
     bl_idname = "fluidsim.effect_field_add"
@@ -494,9 +530,13 @@ class FLUIDSIM_OT_effect_field_add(bpy.types.Operator):
     access: EnumProperty(name="Access", items=effects._ACCESS_ITEMS, default="READ_WRITE_CURRENT")
 
     def invoke(self, context, _event):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         item, _kernel = _active(context.scene)
         if item is None or self.kernel_index >= len(item.kernels):
             return {"CANCELLED"}
@@ -507,7 +547,7 @@ class FLUIDSIM_OT_effect_field_add(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class FLUIDSIM_OT_effect_field_remove(bpy.types.Operator):
+class FLUIDSIM_OT_effect_field_remove(_AuthoringOperator, bpy.types.Operator):
     """Remove a field binding from this kernel."""
 
     bl_idname = "fluidsim.effect_field_remove"
@@ -518,6 +558,8 @@ class FLUIDSIM_OT_effect_field_remove(bpy.types.Operator):
     field_index: IntProperty(default=0, min=0)
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         item, _kernel = _active(context.scene)
         if item is None or self.kernel_index >= len(item.kernels):
             return {"CANCELLED"}
@@ -525,7 +567,7 @@ class FLUIDSIM_OT_effect_field_remove(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class FLUIDSIM_OT_effect_generate_boilerplate(bpy.types.Operator):
+class FLUIDSIM_OT_effect_generate_boilerplate(_AuthoringOperator, bpy.types.Operator):
     """Generate or update structured cheatsheet docstrings in the kernel Text datablock."""
 
     bl_idname = "fluidsim.effect_generate_boilerplate"
@@ -535,6 +577,8 @@ class FLUIDSIM_OT_effect_generate_boilerplate(bpy.types.Operator):
     kernel_index: IntProperty(default=0, min=0)
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         item, _kernel = _active(context.scene)
         if item is None or self.kernel_index >= len(item.kernels):
             return {"CANCELLED"}
@@ -557,7 +601,7 @@ class FLUIDSIM_OT_effect_generate_boilerplate(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class FLUIDSIM_OT_effect_validate_kernel(bpy.types.Operator):
+class FLUIDSIM_OT_effect_validate_kernel(_AuthoringOperator, bpy.types.Operator):
     """Validate AST syntax, parameter bindings, and field stage legality."""
 
     bl_idname = "fluidsim.effect_validate_kernel"
@@ -566,6 +610,8 @@ class FLUIDSIM_OT_effect_validate_kernel(bpy.types.Operator):
     kernel_index: IntProperty(default=0, min=0)
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         item, _kernel = _active(context.scene)
         if item is None:
             return {"CANCELLED"}
@@ -591,13 +637,15 @@ class FLUIDSIM_OT_effect_validate_kernel(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class FLUIDSIM_OT_effect_test_sandbox(bpy.types.Operator):
+class FLUIDSIM_OT_effect_test_sandbox(_AuthoringOperator, bpy.types.Operator):
     """Compile with Warp and execute 1 test step on synthetic buffers."""
 
     bl_idname = "fluidsim.effect_test_sandbox"
     bl_label = "Test in Sandbox"
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         item, _kernel = _active(context.scene)
         if item is None:
             return {"CANCELLED"}
@@ -635,7 +683,7 @@ class FLUIDSIM_OT_effect_test_sandbox(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class FLUIDSIM_OT_effect_install_to_library(bpy.types.Operator):
+class FLUIDSIM_OT_effect_install_to_library(_AuthoringOperator, bpy.types.Operator):
     """Package this effect and save it to your user effect library."""
 
     bl_idname = "fluidsim.effect_install_to_library"
@@ -644,6 +692,8 @@ class FLUIDSIM_OT_effect_install_to_library(bpy.types.Operator):
     conflict: EnumProperty(items=effect_library.INSTALL_CONFLICT_ITEMS, default="cancel")
 
     def invoke(self, context, _event):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         return context.window_manager.invoke_props_dialog(self)
 
     def draw(self, _context):
@@ -651,6 +701,8 @@ class FLUIDSIM_OT_effect_install_to_library(bpy.types.Operator):
         self.layout.label(text="Saving does not grant trust to custom code.")
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         item, _kernel = _active(context.scene)
         if item is None:
             return {"CANCELLED"}
@@ -667,13 +719,15 @@ class FLUIDSIM_OT_effect_install_to_library(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class FLUIDSIM_OT_open_effect_authoring_workspace(bpy.types.Operator):
+class FLUIDSIM_OT_open_effect_authoring_workspace(_AuthoringOperator, bpy.types.Operator):
     """Switch or arrange workspace for custom effect authoring."""
 
     bl_idname = "fluidsim.open_effect_authoring_workspace"
     bl_label = "Open Authoring Layout"
 
     def execute(self, context):
+        if not self._require_authoring(context):
+            return {"CANCELLED"}
         item, kernel = _active(context.scene)
         if kernel and kernel.source_text:
             area = _text_area(context)
@@ -768,7 +822,10 @@ class FLUIDSIM_PT_effect_warp_code(bpy.types.Panel):
             p_box = param_box.box()
             row = p_box.row(align=True)
             row.prop(param, "label", text="")
-            row.prop(param, "key", text="Key")
+            key_row = row.row(align=True)
+            key_locked = effects.parameter_key_is_referenced(item, param.key)
+            key_row.enabled = not key_locked
+            key_row.prop(param, "key", text="Key")
             row.prop(param, "kind", text="")
             up_op = row.operator("fluidsim.effect_parameter_move", text="", icon="TRIA_UP")
             up_op.parameter_index = p_idx
@@ -778,12 +835,18 @@ class FLUIDSIM_PT_effect_warp_code(bpy.types.Panel):
             down_op.direction = "DOWN"
             rm_op = row.operator("fluidsim.effect_parameter_remove", text="", icon="X")
             rm_op.parameter_index = p_idx
+            if key_locked:
+                p_box.label(text="To rename Key, unbind it and remove its source references; Label stays editable.")
 
             if param.kind in {"FLOAT", "INT"}:
                 r_val = p_box.row(align=True)
                 r_val.prop(param, "float_value" if param.kind == "FLOAT" else "int_value", text="Default")
-                r_val.prop(param, "minimum", text="Min")
-                r_val.prop(param, "maximum", text="Max")
+                for flag, value, label in (("has_minimum", "minimum", "Min"),
+                                           ("has_maximum", "maximum", "Max")):
+                    r_val.prop(param, flag, text=label)
+                    bound = r_val.row(align=True)
+                    bound.enabled = getattr(param, flag)
+                    bound.prop(param, value, text="")
                 r_val.prop(param, "unit", text="Unit")
             elif param.kind == "BOOL":
                 p_box.prop(param, "bool_value", text="Default")

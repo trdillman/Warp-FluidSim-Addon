@@ -319,3 +319,271 @@ def resolve_source_sampling(
         target_per_voxel=int(round(bounded)),
         diagnostics=tuple(diagnostics),
     )
+
+
+# ---------------------------------------------------------------------------
+# Quality tiers by real-world cell size (4.2).
+#
+# A tier is one cell size in metres, the way Houdini, Bifrost and Phoenix set
+# quality: Preview means the same detail on a 10 cm milk pour and a 5 m dam
+# break. Everything else follows from that size and the scene:
+#
+# - Resolution: domain length / cell size (capped at ``MAX_TIER_DIVISIONS``).
+# - Thin emitters: the cell shrinks until the thinnest liquid emitter is at
+#   least ``cells_across_emitter`` cells wide, so a narrow pour keeps its shape.
+# - Particle reserve: the expected liquid volume / cell volume x particles per
+#   cell, with headroom; without emitters, a fifth of the domain.
+# - Max substeps: from the CFL rule, top speed x frame time / cell size, with
+#   headroom; the solver still picks the actual count each frame.
+# - Cost: substeps x (a fixed part + a part per particle), scaled by how fast
+#   this machine's last run was against that model.
+# A big scene at a fine tier costs more; the sidebar says so before baking.
+# ---------------------------------------------------------------------------
+
+QUALITY_TIERS = ("DRAFT", "PREVIEW", "FINAL", "ULTRA")
+MAX_TIER_DIVISIONS = 1024
+# Share of the domain the reserve assumes is liquid when no emitter says more.
+RESERVE_LIQUID_FRACTION = 0.2
+# Room above the expected particle count before the pool has to grow.
+RESERVE_HEADROOM = 1.25
+MIN_PARTICLE_RESERVE = 262_144
+MAX_PARTICLE_RESERVE = 16_000_000
+# Viscosity and surface tension need short steps to stay stable, so a tier never
+# caps substeps below this when either is on.
+SMALL_STEP_MAX_SUBSTEPS = 12
+MAX_TIER_SUBSTEPS = 32  # the Max Substeps setting's own limit
+SUBSTEP_HEADROOM = 1.5
+GRAVITY = 9.81
+# Cost of one substep: a fixed part (grid passes and launches, which a small
+# scene still pays) plus a part per particle. Fitted to live runs on an RTX
+# 4080 SUPER with Warp 1.19: Dam Break at 2 cm (864k particles, about 12
+# steps, 60-120 ms a frame) and Milk Pour at 4 mm (88k particles, 32 steps,
+# 150-230 ms a frame, sharing the GPU with Dam Break).
+STEP_OVERHEAD_MS = 4.0
+COST_PER_PARTICLE_STEP_MS = 2.5e-6
+
+
+def frame_cost_ms(particles: float, substeps: float, speed_factor: float = 1.0) -> float:
+    """Expected milliseconds for one frame of ``particles`` at ``substeps``."""
+    return speed_factor * substeps * (STEP_OVERHEAD_MS + COST_PER_PARTICLE_STEP_MS * particles)
+
+
+@dataclass(frozen=True)
+class TierRecipe:
+    label: str
+    cell_size: float  # metres
+    cells_across_emitter: int
+    min_substeps: int
+    max_substeps: int  # floor for the CFL-derived cap
+    pressure_iterations: int
+    trace_mode: str
+    surface_resolution_mode: str
+    surface_resolution_multiplier: float
+    live_surface_publish_cadence: int
+    summary: str
+
+
+TIER_RECIPES: dict[str, TierRecipe] = {
+    "DRAFT": TierRecipe("Draft", 0.04, 2, 1, 4, 100, "MID_POINT", "SIMULATION", 1.0, 2,
+                        "Fast blocking; coarse shapes"),
+    "PREVIEW": TierRecipe("Preview", 0.02, 3, 1, 6, 200, "RK3", "SIMULATION", 1.0, 1,
+                          "Judge the motion; good shapes"),
+    "FINAL": TierRecipe("Final", 0.01, 4, 2, 8, 300, "RK3", "MULTIPLIER", 1.5, 1,
+                        "Render quality; slower"),
+    "ULTRA": TierRecipe("Ultra", 0.005, 6, 2, 10, 400, "RK3", "MULTIPLIER", 2.0, 1,
+                        "Hero shots; bake only"),
+}
+
+# Every authored setting a tier writes. Liquid presets never write these, so a
+# Quality tier and a Liquid preset can never fight over the same value.
+TIER_OWNED_SETTINGS = frozenset({
+    "resolution_divisions", "voxel_size", "max_particles", "auto_grow_particles",
+    "min_substeps", "max_substeps", "pressure_iterations", "trace_mode",
+    "surface_resolution_mode", "surface_resolution_multiplier",
+    "live_surface_publish_cadence",
+})
+
+
+@dataclass(frozen=True)
+class SceneScale:
+    """What a tier reads from the scene, in metres and seconds."""
+
+    thinnest_emitter: float | None = None  # narrowest width of any liquid emitter
+    liquid_volume: float | None = None  # cubic metres the shot is expected to hold
+    top_speed: float | None = None  # fastest launch speed of any emitter, m/s
+    frame_time: float = 1.0 / 24.0  # simulated seconds per frame
+    cfl: float = 1.0
+    # This machine's last run against :func:`frame_cost_ms`: 2.0 means twice as slow.
+    speed_factor: float | None = None
+    gravity: tuple[float, float, float] | None = None  # m/s^2; None is straight down
+
+
+@dataclass(frozen=True)
+class TierPlan:
+    tier: str
+    cell_size: float
+    divisions: int
+    particles: int  # expected liquid particles
+    reserve: int
+    expected_substeps: int
+    max_substeps: int
+    frame_ms: float
+    limits: tuple[str, ...]  # "emitter", "grid", "particles"
+
+
+def plan_tier(tier: str, domain_size, scale: SceneScale | None = None, *,
+              particles_per_voxel: float = 8.0, needs_small_steps: bool = False,
+              cell_size: float | None = None,
+              substep_bounds: tuple[int, int] | None = None) -> TierPlan:
+    """Work out ``tier`` for a domain of ``domain_size`` metres and ``scale``.
+
+    ``cell_size`` replaces the tier's own size (the authored Resolution, for
+    a cost estimate of what will actually run), and ``substep_bounds`` the
+    authored (Min, Max) Substeps the frame estimate counts. Raises ``KeyError`` for
+    Custom or an unknown tier: Custom writes nothing.
+    """
+    key = str(tier).strip().upper()
+    recipe = TIER_RECIPES[key]
+    size = _vec3(domain_size, "domain size")
+    if any(value <= 0.0 for value in size):
+        raise ValueError("domain size must be positive on every axis")
+    scale = scale or SceneScale()
+    limits = []
+    longest = max(size)
+    cell = recipe.cell_size
+    thin = scale.thinnest_emitter
+    if cell_size is not None and cell_size > 0.0:
+        cell = float(cell_size)
+    elif thin is not None and math.isfinite(thin) and thin > 0.0:
+        emitter_cell = thin / recipe.cells_across_emitter
+        if emitter_cell < cell:
+            cell = emitter_cell
+            limits.append("emitter")
+    if cell_size is None and longest / cell > MAX_TIER_DIVISIONS:
+        cell = longest / MAX_TIER_DIVISIONS
+        limits.append("grid")
+    divisions = max(MIN_RESOLUTION_DIVISIONS, math.ceil(longest / cell - 1e-9))
+    if longest / divisions < MIN_VOXEL_SIZE:
+        # The solver never runs finer than MIN_VOXEL_SIZE (resolve_quality).
+        divisions = max(MIN_RESOLUTION_DIVISIONS, math.floor(longest / MIN_VOXEL_SIZE))
+        if "emitter" in limits:
+            limits.append("smallest")
+    # A domain under MIN_RESOLUTION_DIVISIONS smallest cells still runs at the
+    # smallest cell, as resolve_quality clamps it.
+    cell = max(longest / divisions, MIN_VOXEL_SIZE)
+    box = size[0] * size[1] * size[2]
+    volume = scale.liquid_volume
+    if volume is None or not math.isfinite(volume) or volume <= 0.0:
+        volume = box * RESERVE_LIQUID_FRACTION
+    volume = min(volume, box)
+    sampling = max(1.0, min(MAX_LIQUID_SAMPLING, float(particles_per_voxel)))
+    particles = int(volume / cell ** 3 * sampling)
+    wanted = int(particles * RESERVE_HEADROOM)
+    if wanted > MAX_PARTICLE_RESERVE:
+        limits.append("particles")
+    reserve = max(MIN_PARTICLE_RESERVE, min(MAX_PARTICLE_RESERVE, wanted))
+    # Free fall across the domain along gravity (straight down by default).
+    gravity = scale.gravity if scale.gravity is not None else (0.0, 0.0, -GRAVITY)
+    pull = math.sqrt(sum(float(g) * float(g) for g in gravity))
+    fall = sum(abs(float(g)) * s for g, s in zip(gravity, size)) / pull if pull > 0.0 else 0.0
+    speed = math.sqrt(2.0 * pull * fall) if math.isfinite(pull * fall) else 0.0
+    if scale.top_speed is not None and math.isfinite(scale.top_speed):
+        speed = max(speed, scale.top_speed)
+    cfl = scale.cfl if scale.cfl and scale.cfl > 0.0 else 1.0
+    expected = max(1, math.ceil(speed * scale.frame_time / (cfl * cell) - 1e-9))
+    cap = max(recipe.max_substeps, math.ceil(expected * SUBSTEP_HEADROOM))
+    if needs_small_steps:
+        cap = max(cap, SMALL_STEP_MAX_SUBSTEPS)
+    cap = min(MAX_TIER_SUBSTEPS, cap)
+    factor = scale.speed_factor if scale.speed_factor and scale.speed_factor > 0.0 else 1.0
+    steps = min(expected, cap)
+    if substep_bounds is not None:
+        # The estimate for what will run: the authored substep limits.
+        low, high = (max(1, int(v)) for v in substep_bounds)
+        steps = max(low, min(expected, max(low, high)))
+    frame_ms = frame_cost_ms(min(particles, reserve), steps, factor)
+    return TierPlan(key, cell, divisions, particles, reserve, expected, cap,
+                    frame_ms, tuple(limits))
+
+
+def tier_divisions(tier: str, domain_size, scale: SceneScale | None = None) -> int:
+    """Cells along the longest domain axis for ``tier``."""
+    return plan_tier(tier, domain_size, scale).divisions
+
+
+def tier_settings(tier: str, domain_size, *, particles_per_voxel: float = 8.0,
+                  needs_small_steps: bool = False,
+                  scale: SceneScale | None = None) -> dict[str, Any]:
+    """The authored settings ``tier`` writes for a domain of ``domain_size`` metres.
+
+    ``needs_small_steps`` (viscosity or surface tension on) raises the substep
+    cap to at least :data:`SMALL_STEP_MAX_SUBSTEPS`. Raises ``KeyError`` for
+    Custom or an unknown tier: Custom writes nothing.
+    """
+    plan = plan_tier(tier, domain_size, scale, particles_per_voxel=particles_per_voxel,
+                     needs_small_steps=needs_small_steps)
+    recipe = TIER_RECIPES[plan.tier]
+    return {
+        "resolution_divisions": plan.divisions,
+        "max_particles": plan.reserve,
+        "auto_grow_particles": True,
+        "min_substeps": recipe.min_substeps,
+        "max_substeps": plan.max_substeps,
+        "pressure_iterations": recipe.pressure_iterations,
+        "trace_mode": recipe.trace_mode,
+        "surface_resolution_mode": recipe.surface_resolution_mode,
+        "surface_resolution_multiplier": recipe.surface_resolution_multiplier,
+        "live_surface_publish_cadence": recipe.live_surface_publish_cadence,
+    }
+
+
+def tier_summary(tier: str, domain_size, scale: SceneScale | None = None, *,
+                 particles_per_voxel: float = 8.0, needs_small_steps: bool = False,
+                 cell_size: float | None = None,
+                 substep_bounds: tuple[int, int] | None = None) -> str:
+    """One short sidebar line: the cell size and the expected frame time."""
+    plan = plan_tier(tier, domain_size, scale, particles_per_voxel=particles_per_voxel,
+                     needs_small_steps=needs_small_steps, cell_size=cell_size,
+                     substep_bounds=substep_bounds)
+    return f"{_format_length(plan.cell_size)} cells · ≈{_format_time(plan.frame_ms)}/frame"
+
+
+def tier_notice(tier: str, domain_size, scale: SceneScale | None = None, *,
+                particles_per_voxel: float = 8.0) -> str:
+    """A short plain warning when the scene bent the tier, or ''."""
+    plan = plan_tier(tier, domain_size, scale, particles_per_voxel=particles_per_voxel)
+    # Short enough for the sidebar; the tooltip-length rule is 90.
+    if "particles" in plan.limits:
+        return f"Needs {_format_count(plan.particles)} particles: try coarser"
+    if "grid" in plan.limits:
+        return "Grid at its limit: try a coarser tier"
+    if "smallest" in plan.limits:
+        return "Emitter thinner than the finest cells"
+    if "emitter" in plan.limits:
+        return "Finer cells for the thin emitter"
+    return ""
+
+
+def _format_time(ms: float) -> str:
+    if ms >= 60_000.0:
+        return f"{ms / 60_000.0:.1f} min"
+    if ms >= 1000.0:
+        return f"{ms / 1000.0:.1f} s"
+    return f"{max(1.0, ms):.0f} ms"
+
+
+def _format_length(metres: float) -> str:
+    metres = round(float(metres), 6)
+    if metres >= 1.0:
+        return f"{metres:.2f} m"
+    if metres >= 0.01:
+        return f"{metres * 100:.1f} cm"
+    return f"{metres * 1000:.1f} mm"
+
+
+def _format_count(count: float) -> str:
+    if count >= 1e6:
+        return f"{count / 1e6:.1f}M"
+    if count >= 1e3:
+        return f"{count / 1e3:.0f}k"
+    return str(int(count))

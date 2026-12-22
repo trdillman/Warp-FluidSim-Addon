@@ -10,6 +10,7 @@ work and initial empty scenes.
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
@@ -30,114 +31,114 @@ _StringProp = getattr(_props, "StringProperty", lambda **kw: None) if _props els
 # Canonical demo catalog metadata matching DEMO_SCENE_CONTRACT.md and demos/MANIFEST.md
 DEMO_CATALOG: dict[str, dict[str, Any]] = {
     "dam_break": {
-        "title": "Dam Break (Rocky Cove)",
+        "title": "Dam Break",
         "scene_title": "Dam Break (Demo)",
         "blend_filename": "dam_break.blend",
-        "preview_filename": "dam_break_preview.png",
+        "preview_filename": "dam_break.png",
         "icon": "MOD_FLUIDSIM",
-        "subtitle": "Turbulent Cove Flow & Obstacles",
-        "description": "Sudden reservoir release onto rocky cove terrain with apron and whitewater.",
-        "tags": ("256k Particles", "0.03m Voxels", "Whitewater", "Obstacles"),
-        "key_feature": "Martin & Moses front benchmark with cove terrain and jetty colliders.",
+        "subtitle": "Flood over rocks",
+        "description": "A wall of water floods a rocky cove, with spray and foam.",
+        "tags": ("Whitewater", "Obstacles"),
+        "key_feature": "Fast flow around obstacles, with whitewater.",
     },
     "crown_splash": {
         "title": "Crown Splash",
         "scene_title": "Crown Splash (Demo)",
         "blend_filename": "crown_splash.blend",
-        "preview_filename": "crown_splash_preview.png",
-        "icon": "WATER",
-        "subtitle": "High-Speed Droplet Impact",
-        "description": "Worthington crown formation from a droplet impacting a shallow liquid pool.",
-        "tags": ("259k Particles", "0.01m Voxels", "High Churn Whitewater", "Fine Detail"),
-        "key_feature": "Surface tension sheet dynamics and prompt whitewater emission.",
+        "preview_filename": "crown_splash.png",
+        "icon": "MATFLUID",
+        "subtitle": "Drop into a pool",
+        "description": "A drop hits a shallow pool and throws up a crown.",
+        "tags": ("Splash", "Whitewater"),
+        "key_feature": "Thin sheets and spray from a fast impact.",
     },
     "paddle_stir": {
         "title": "Paddle Stir",
         "scene_title": "Paddle Stir (Demo)",
         "blend_filename": "paddle_stir.blend",
-        "preview_filename": None,
+        "preview_filename": "paddle_stir.png",
         "icon": "FORCE_VORTEX",
-        "subtitle": "Moving Collider Velocity Coupling",
-        "description": "Keyframed rotating 4-blade paddle in a cylindrical tank driving liquid momentum.",
-        "tags": ("158k Particles", "0.012m Voxels", "Moving Collider", "Velocity Coupling"),
-        "key_feature": "Rotational boundary momentum transfer and obstacle wall containment.",
+        "subtitle": "Moving paddle",
+        "description": "A spinning paddle stirs water in a round tank.",
+        "tags": ("Moving Collider", "Animation"),
+        "key_feature": "Animated objects push the liquid.",
     },
     "chromatic_vortex": {
-        "title": "Chromatic Vortex",
+        "title": "Color Vortex",
         "scene_title": "Chromatic Vortex (Demo)",
         "blend_filename": "chromatic_vortex.blend",
-        "preview_filename": None,
+        "preview_filename": "chromatic_vortex.png",
         "icon": "COLOR",
-        "subtitle": "Multi-Species Color Mixing",
-        "description": "Dual dye streams (red & blue) mixing inside a glass vessel under a vortex force.",
-        "tags": ("Color Mixing", "Vortex Force", "Glass Vessel Collider", "Dye Advection"),
-        "key_feature": "Advected dye concentration field mixing with GPU color blending.",
+        "subtitle": "Colors mixing",
+        "description": "Red and blue streams swirl and mix inside a glass.",
+        "tags": ("Color Mixing", "Vortex Force"),
+        "key_feature": "Liquid carries colour and blends it.",
     },
     "buoyancy_ladder": {
         "title": "Density Ladder",
         "scene_title": "Density Ladder (Demo)",
         "blend_filename": "buoyancy_ladder.blend",
-        "preview_filename": "buoyancy_ladder_preview.png",
+        "preview_filename": "buoyancy_ladder.png",
         "icon": "SORTSIZE",
-        "subtitle": "Two-Way Rigid Coupling: Buoyancy",
-        "description": "Four blocks of 250, 500, 750 and 1500 kg/m3 drop into a pool; the liquid floats the light ones at their own depth and sinks the heavy one.",
-        "tags": ("Dynamic Colliders", "Buoyancy", "Pose Keyframes", "0.01m Voxels"),
-        "key_feature": "Each block's draft comes from its density, solved by the liquid.",
+        "subtitle": "Float or sink",
+        "description": "Four blocks of different weight drop in; light ones float, the heavy one sinks.",
+        "tags": ("Rigid Bodies", "Buoyancy"),
+        "key_feature": "Objects float at a depth set by their density.",
     },
     "water_wheel": {
         "title": "Water Wheel",
         "scene_title": "Water Wheel (Demo)",
         "blend_filename": "water_wheel.blend",
-        "preview_filename": "water_wheel_preview.png",
+        "preview_filename": "water_wheel.png",
         "icon": "MOD_SCREW",
-        "subtitle": "Two-Way Rigid Coupling: Locked Axes",
-        "description": "A falling stream turns a six-paddle wheel pinned to its axle; a floor drain keeps the water moving.",
-        "tags": ("Dynamic Collider", "Axis Locks", "Inflow + Sink", "0.01m Voxels"),
-        "key_feature": "Lock Axes turn a free body into a hinge the liquid drives.",
+        "subtitle": "Stream turns it",
+        "description": "A falling stream turns a paddle wheel on its axle.",
+        "tags": ("Rigid Bodies", "Inflow + Drain"),
+        "key_feature": "Liquid drives an object locked to one axis.",
     },
     "viscosity_race": {
         "title": "Viscosity Race",
         "scene_title": "Viscosity Race (Demo)",
         "blend_filename": "viscosity_race.blend",
-        "preview_filename": "viscosity_race_preview.png",
+        "preview_filename": "viscosity_race.png",
         "icon": "MOD_SMOOTH",
-        "subtitle": "Per-Source Viscosity",
-        "description": "Three identical columns of water, syrup and tar collapse side by side; each lane's viscosity sets how far its front runs.",
-        "tags": ("Viscosity", "From Particles", "Grippy Floor", "0.01m Voxels"),
-        "key_feature": "Each source carries its own viscosity, so one domain mixes thin and thick liquids.",
+        "subtitle": "Thin vs thick",
+        "description": "Water, syrup and tar collapse side by side; thicker liquid runs slower.",
+        "tags": ("Viscosity", "Per-Source"),
+        "key_feature": "Each source can have its own thickness.",
     },
     "deep_plunge": {
         "title": "Deep Plunge",
         "scene_title": "Deep Plunge (Demo)",
         "blend_filename": "deep_plunge.blend",
-        "preview_filename": "deep_plunge_preview.png",
+        "preview_filename": "deep_plunge.png",
         "icon": "PARTICLE_DATA",
-        "subtitle": "Narrow-Band Particles",
-        "description": "A block of water drops into a 70 cm deep tank; particles live only in a thin skin at the surface and the grid carries the calm interior.",
-        "tags": ("Narrow Band", "~9x Fewer Particles", "Multigrid", "0.02m Voxels"),
-        "key_feature": "Deep, calm volumes run on a fraction of the particles with the same water level.",
+        "subtitle": "Deep, fast tank",
+        "description": "A block of water drops into a deep tank using far fewer particles.",
+        "tags": ("Narrow Band", "Fast"),
+        "key_feature": "Narrow Band keeps particles only near the surface.",
     },
     "capillary_droplet": {
         "title": "Zero-G Droplet",
         "scene_title": "Zero-G Droplet (Demo)",
         "blend_filename": "capillary_droplet.blend",
-        "preview_filename": "capillary_droplet_preview.png",
+        "preview_filename": "capillary_droplet.png",
         "icon": "META_BALL",
-        "subtitle": "Surface Tension",
-        "description": "A 6 cm bar of liquid floats with gravity off; surface tension pulls its ends in until it settles into a round drop.",
-        "tags": ("Surface Tension", "Zero Gravity", "Viscosity", "0.002m Voxels"),
-        "key_feature": "Surface tension alone shapes the liquid: with it off, the bar just hangs there.",
+        "subtitle": "Surface tension",
+        "description": "With gravity off, surface tension pulls a bar of liquid into a ball.",
+        "tags": ("Surface Tension", "Zero Gravity"),
+        "key_feature": "Surface tension alone shapes the liquid.",
     },
     "nets_showcase": {
         "title": "Nets Showcase",
         "scene_title": "Nets Showcase (Demo)",
         "blend_filename": "nets_showcase.blend",
-        "preview_filename": None,
+        "preview_filename": "nets_showcase.png",
         "icon": "MOD_OCEAN",
-        "subtitle": "Surface Nets Mesh",
-        "description": "Three drops of different sizes fall into a marble trough one after another, in slow motion: a crown, a drop into its ripples, a drop into the wreckage.",
-        "tags": ("Surface Nets", "~0.5M Particles", "0.002m Voxels", "Slow Motion"),
-        "key_feature": "The Surface Nets render mesh keeps thin crown sheets, fingers and fine drops that the default mesh smooths away.",
+        "subtitle": "Sharp mesh",
+        "description": "Three drops fall into a trough in slow motion, meshed with Surface Nets.",
+        "tags": ("Surface Nets", "Slow Motion"),
+        "key_feature": "Keeps thin sheets and small drops in the mesh.",
         # The mesh backend is read from the environment when the solver starts and
         # cannot be saved in a .blend, so loading this demo switches it on.
         "surface_backend": "nets",
@@ -196,6 +197,10 @@ def cleanup_preview_icons():
 
 _ADDON_DIR = Path(__file__).resolve().parents[1]
 
+# Gallery thumbnails ship inside the add-on (tracked in git), rendered from the
+# live demos by ``tools/demos/render_gallery_thumbnails.py``.
+DEMO_PREVIEW_DIR = _ADDON_DIR / "resources" / "demo_previews"
+
 # Where demo files are looked for, in priority order.
 DEMO_SEARCH_DIRS: tuple[Path, ...] = (
     _ADDON_DIR.parent / "demos",  # repository checkout (development workflow)
@@ -224,7 +229,13 @@ def resolve_demo_blend_path(demo_id: str) -> Path | None:
 def resolve_demo_preview_path(demo_id: str) -> Path | None:
     """Resolve the path to a PNG preview thumbnail for demo_id, if present."""
     meta = DEMO_CATALOG.get(demo_id)
-    return _find_demo_asset(meta.get("preview_filename")) if meta else None
+    filename = meta.get("preview_filename") if meta else None
+    if not filename:
+        return None
+    shipped = DEMO_PREVIEW_DIR / filename
+    if shipped.is_file():
+        return shipped
+    return _find_demo_asset(filename)
 
 
 def demo_render_filepath(demo_id: str) -> str:
@@ -237,19 +248,30 @@ def available_demo_ids() -> tuple[str, ...]:
     return tuple(d for d in DEMO_CATALOG if resolve_demo_blend_path(d) is not None)
 
 
+# The sidebar polls the gallery on every redraw, which during playback is every frame;
+# each check stats up to three paths per demo. Demo files do not come and go while
+# a timeline plays, so the answer is reused for a moment.
+_AVAILABILITY_TTL_S = 2.0
+_availability_cache: dict[str, Any] = {"key": None, "at": 0.0, "value": False}
+
+
+def _any_demo_available() -> bool:
+    key = (available_demo_ids, DEMO_SEARCH_DIRS)
+    now = time.monotonic()
+    cache = _availability_cache
+    if cache["key"] == key and now - cache["at"] < _AVAILABILITY_TTL_S:
+        return cache["value"]
+    value = bool(available_demo_ids())
+    cache.update(key=key, at=now, value=value)
+    return value
+
+
 def demo_tooltip(demo_id: str) -> str:
-    """Hover text for a demo's load button: what it shows and what loading does."""
+    """Hover text for a demo tile: one plain line on what it shows, then what loading does."""
     meta = DEMO_CATALOG.get(demo_id)
     if not meta:
         return FLUIDSIM_OT_load_demo.bl_description
-    return "\n".join(
-        (
-            meta["description"],
-            meta["key_feature"],
-            " · ".join(meta["tags"]),
-            "Opens in a new scene; your current scene is kept.",
-        )
-    )
+    return f"{meta['description']}\nOpens in a new scene. Your scene is kept."
 
 
 def is_scene_empty(scene: bpy.types.Scene | None) -> bool:
@@ -302,7 +324,7 @@ class FLUIDSIM_OT_load_demo(_Operator):
 
     bl_idname = "fluidsim.load_demo"
     bl_label = "Load Demo Scene"
-    bl_description = "Load this demo simulation into Blender as a New Scene"
+    bl_description = "Open this demo in a new scene. Your scene is kept"
     bl_options = {"REGISTER", "UNDO"}
 
     demo_id: _StringProp(
@@ -436,12 +458,55 @@ def _demo_icon_kwargs(demo_id: str, pcoll) -> dict[str, Any]:
     return {"icon": DEMO_CATALOG[demo_id].get("icon", "MOD_FLUIDSIM")}
 
 
-class FLUIDSIM_PT_demo_gallery(FluidSimView3DPanel, _Panel):
-    """Collapsible demo shelf in the FluidSim 3D View sidebar.
+def _builtin_icon_value(name: str) -> int:
+    """Blender's integer id for a built-in icon name, or 0 when it is not one."""
+    try:
+        items = _types.UILayout.bl_rna.functions["prop"].parameters["icon"].enum_items
+        item = items.get(name)
+        return int(item.value) if item is not None else 0
+    except Exception:  # noqa: BLE001 - no RNA outside Blender
+        return 0
 
-    One button per demo keeps it short enough to sit above the workflow stages;
-    the full description lives in each button's tooltip. The shelf hides itself
-    when no demo files are on disk, so an install without them shows no dead UI.
+
+# Tiles per row in the sidebar grid. Two fit the default sidebar width with
+# room for a readable title under each thumbnail.
+GALLERY_COLUMNS = 2
+# Thumbnail size in icon units (one unit is 20 px at 1x UI scale).
+GALLERY_TILE_SCALE = 5.0
+
+
+def _draw_tile(layout, demo_id: str, meta: dict[str, Any], pcoll, available: bool) -> None:
+    """One gallery tile: thumbnail, title button and a short subtitle."""
+    tile = layout.box().column(align=True)
+    icon = _demo_icon_kwargs(demo_id, pcoll)
+    icon_value = icon.get("icon_value") or _builtin_icon_value(icon.get("icon", ""))
+    if icon_value:
+        thumb = tile.row()
+        thumb.alignment = "CENTER"
+        thumb.template_icon(icon_value=icon_value, scale=GALLERY_TILE_SCALE)
+    button = tile.row(align=True)
+    if available:
+        # The thumbnail above already carries the picture; an icon here would only
+        # squeeze the title in a two-column sidebar.
+        op = button.operator("fluidsim.load_demo", text=meta["title"])
+        op.demo_id = demo_id
+    else:
+        button.enabled = False
+        button.label(text=f"{meta['title']} (file missing)", icon="ERROR")
+    subtitle = tile.row()
+    subtitle.active = False
+    subtitle.alignment = "CENTER"
+    subtitle.label(text=meta["subtitle"])
+
+
+class FLUIDSIM_PT_demo_gallery(FluidSimView3DPanel, _Panel):
+    """Thumbnail grid of every shipped demo in the FluidSim 3D View sidebar.
+
+    Each tile shows the demo's thumbnail (or its icon when no thumbnail ships),
+    an Open button and a one-line subtitle; the button's tooltip says what the
+    demo shows. One tile that fails to draw is replaced by an error line instead
+    of hiding the tiles after it. The panel hides itself when no demo files are
+    on disk, so an install without them shows no dead UI.
     """
 
     bl_label = "Demo Gallery"
@@ -454,36 +519,29 @@ class FLUIDSIM_PT_demo_gallery(FluidSimView3DPanel, _Panel):
         scene = getattr(context, "scene", None)
         if scene is None or getattr(scene, "fluidsim", None) is None:
             return False
-        return bool(available_demo_ids())
+        return _any_demo_available()
+
+    def draw_header(self, context):
+        self.layout.label(text="", icon="IMGDISPLAY")
 
     def draw(self, context):
         layout = self.layout
         pcoll = get_preview_collection()
         available = set(available_demo_ids())
 
+        grid = layout.grid_flow(
+            row_major=True, columns=GALLERY_COLUMNS, even_columns=True,
+            even_rows=True, align=False)
+        for demo_id, meta in DEMO_CATALOG.items():
+            try:
+                _draw_tile(grid, demo_id, meta, pcoll, demo_id in available)
+            except Exception as exc:  # noqa: BLE001 - one bad tile must not hide the rest
+                print(f"FluidSim: demo tile {demo_id!r} failed to draw: {exc!r}")
+                grid.label(text=f"{meta.get('title', demo_id)}: cannot show", icon="ERROR")
+
         hint = layout.row()
         hint.active = False
-        hint.label(text="Each demo opens in a new scene.", icon="INFO")
-
-        for demo_id, meta in DEMO_CATALOG.items():
-            column = layout.column(align=True)
-            button = column.row(align=True)
-            button.scale_y = 1.4
-            if demo_id in available:
-                op = button.operator(
-                    "fluidsim.load_demo",
-                    text=meta["title"],
-                    **_demo_icon_kwargs(demo_id, pcoll),
-                )
-                op.demo_id = demo_id
-            else:
-                button.enabled = False
-                button.label(text=f"{meta['title']} (file missing)", icon="ERROR")
-
-            subtitle = column.row()
-            subtitle.active = False
-            subtitle.scale_y = 0.8
-            subtitle.label(text=meta["subtitle"])
+        hint.label(text="Opens in a new scene.", icon="INFO")
 
 
 PANEL_CLASSES = (

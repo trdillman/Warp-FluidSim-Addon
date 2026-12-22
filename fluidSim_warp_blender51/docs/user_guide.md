@@ -15,9 +15,9 @@ FluidSim Warp 4.1.0 is a sparse-grid PIC/FLIP liquid simulator for Blender
 | Area | Target |
 |---|---|
 | FluidSim | 4.1.0 |
-| Blender | Blender 5.2.0 LTS or newer 5.2.x |
-| Operating systems | Windows x64 and Linux x64 |
-| GPU qualification | Warp 1.19.0 is certified on Windows x64 with Blender 5.2.0: the headless production GPU gate passed on an RTX 4080 SUPER (evidence in `evidence/20261117-warp119-certification/`). The foreground GUI lane was not part of that run; Linux x64 remains unqualified |
+| Blender | Blender 5.2.0 LTS or newer 5.2.x (package install checked on 5.2.5) |
+| Operating systems | Windows x64. Linux x64 builds exist but are not sold or supported |
+| GPU qualification | Warp 1.19.0 is certified on Windows x64 with Blender 5.2.0: the full production gate, including the GUI lanes, passed on an RTX 4080 SUPER on 2026-12-07. Linux x64 remains unqualified |
 | Compute | NVIDIA CUDA GPU required for solver execution; CPU and macOS are not certified |
 | Warp dependency | NVIDIA Warp 1.19.0 (CUDA 13 build; certified on Windows x64 / Blender 5.2.0), installed via preferences button; 1.17.0 and 1.18.0 still load |
 | Cache compatibility | Cache v3 write/playback/resume; Cache v1 (1.0.x) is refused, and so are caches from 2.x: bake again (see [Migrating to 3.0](migrating_to_3_0.md)) |
@@ -55,8 +55,9 @@ Windows x64 / Blender 5.2.0, which Preferences states with its scope. Offline in
 without replacing the existing runtime. If Warp is already loaded, the verified
 replacement is staged and applied only after restarting Blender.
 
-The extension is packaged for both Windows x64 and Linux x64. Only Windows has
-a full recorded GPU gate run. On Linux (Ubuntu 24.04 under WSL2) the package
+FluidSim Warp is sold and supported for Windows x64 only. A Linux x64 build
+can be made from the same source for development, but it is not released.
+Only Windows has a full recorded GPU gate run. On Linux (Ubuntu 24.04 under WSL2) the package
 installs cleanly and passes every headless gate lane and 52 of 53 GUI checks.
 Blender's viewport screenshot reads back black under WSLg, which stopped the
 gate before its last GUI lane, so treat Linux as uncertified.
@@ -78,7 +79,9 @@ first: 2.0 opens only files saved by 1.1.0 or later.
 After selecting one or more mesh objects, the shortest workflow is:
 
 1. Open **Scene Properties → Setup**, click **Set Up & Play…**, choose
-   **Quick Liquid** and a product preset, then confirm.
+   **Quick Liquid**, then confirm. It applies the Preview Water preset; to use
+   another, pick it in **Scene Properties → Setup → Product Presets** and
+   click **Apply Selected Preset**.
 2. FluidSim performs runtime and capacity preflight, prepares the solver and
    outputs, and starts Blender timeline playback.
 
@@ -115,18 +118,64 @@ Other setup modes are **Quick Container**, **Quick Viscous Liquid**,
 selected closed mesh as a collider and enables a height fill. Add modes preserve
 the existing domain.
 
-### Product presets
+### Quality and Liquid
 
-| Preset | Purpose | Relative cost |
+Setup has two separate choices.
+
+**Quality** says how fine the simulation is. Each tier is one cell size in
+real-world metres (1 Blender unit = 1 m), so the same tier shows the same
+detail on a milk pour and a dam break:
+
+| Tier | Use it for | Cell size |
 |---|---|---|
-| Preview Water | Coarse interactive blocking; whitewater off | Low |
-| Production Water | General final-quality liquid and cache-v3 defaults | Medium/high |
-| Splash + Whitewater | Energetic shots with larger whitewater budgets | High |
-| Honey | Implicit high-viscosity liquid | High |
-| Thick Liquid | Stylized medium/high viscosity | Medium/high |
-| Thin Liquid | Lower-viscosity detailed motion | Medium |
-| Water Surface Tension | Physical water-like capillarity (0.072 N/m) | High at fine resolution |
-| Stylized High Tension | Explicitly nonphysical tight droplets and beads | High |
+| Draft | Fast blocking, plays quickly | 4 cm |
+| Preview | Judging the motion (default) | 2 cm |
+| Final | Final look; bake it | 1 cm |
+| Ultra | Hero shots; bake it, too slow to play live | 5 mm |
+| Custom | Your own resolution and solver settings | your choice |
+
+Everything else follows from the cell size and your scene:
+
+- **Resolution** is the domain's longest side divided by the cell size, up to
+  1024 cells.
+- **Thin emitters:** the cells get finer until the thinnest Liquid Emitter is
+  at least 2 (Draft), 3 (Preview), 4 (Final) or 6 (Ultra) cells across, so a
+  narrow pour keeps its shape. For a pour, the width is measured across its
+  flow.
+- **Particle Reserve** follows the liquid your emitters will hold over the
+  frame range (fills, plus pours at their speed), with room to spare.
+- **Max Substeps** follows the CFL rule: the fastest expected speed (a fall
+  from the domain's height, or the fastest emitter) times the frame time,
+  divided by the cell size. The solver still picks the count each frame.
+
+Under the dropdown, Setup shows the cell size and the expected time per
+frame. The time comes from this machine's last run when there is one. A big
+domain at a fine tier costs more, and Setup says when it needs a coarser
+tier. Picking a tier writes real values into the domain (Resolution, Particle
+Reserve, Substeps, Pressure Iterations, Trace, Surface Resolution and live
+surface rate), so what the panel shows is what runs. Viscosity and Surface
+Tension also raise Max Substeps to at least 12. Change any of those by hand
+and Setup says **Edited by hand** with a **Reset to {tier}** button. Custom
+never writes anything.
+
+Files saved before this change keep their old behaviour (a hidden multiplier
+on Draft and Final) until you pick a tier again.
+
+**Liquid** says how the liquid behaves. It never changes resolution:
+
+| Liquid | What it is | Cost |
+|---|---|---|
+| Water | Plain water, no foam | Low |
+| Calm Water | Smoother, calmer water | Low |
+| Splashy Water + Foam | Big splashes with foam, spray and bubbles | High |
+| Thin Liquid | Slightly thick, like oil | Medium |
+| Thick Liquid | Thick, like syrup | Medium |
+| Honey | Very thick and slow | High |
+| Small-Scale Water | Real water surface tension (0.072 N/m), for drops | High |
+| Blobby (Stylized) | Stronger than real (nonphysical) surface tension | High |
+
+Choose one and press **Apply**. Saving your own liquid keeps only behaviour
+settings, not resolution or bake settings.
 
 Built-ins are read-only JSON resources. **Save User Preset** captures only an
 explicit allow-list of solver properties and writes atomically to
@@ -214,9 +263,8 @@ the control show the effective **Cell size** and the padded **Grid** in cells:
 the solver pads each axis to whole 8 × 8 × 8 leaves, so the grid can be larger
 than the division count. If a very large count would need a cell smaller than
 the minimum cell size, a line says the resolution was capped. Changing it needs
-a Reinitialize. The Quality tier still scales the effective cell size
-(Draft coarser, Final finer) without changing the stored divisions. Files
-saved before 3.0 are converted on load; see `migrating_to_3_0.md`.
+a Reinitialize. Picking a Quality tier writes Resolution for you; see
+**Quality and Liquid**. Files saved before 3.0 are converted on load; see `migrating_to_3_0.md`.
 **Capacity & Safety** contains sparse-leaf and whitewater capacities, growth
 failure policy, current peak-memory estimate, and verified safe alternatives.
 
@@ -412,8 +460,8 @@ The **3D View → FluidSim** sidebar tab follows the order you work in. A pinned
 strip at the top shows activity, runtime readiness, Play / Pause /
 Restart and Apply Changes; below it four stages hold the settings:
 
-1. **Setup** — interface level, Quality, presets, Domain, Resolution Divisions,
-   sampling.
+1. **Setup** — Quality, Liquid, Domain, Resolution, Particles/Cell, and the
+   Basic / Advanced switch at the bottom.
 2. **Simulate** — flip ratio, viscosity, surface tension, scene gravity, and the
    live readout.
 3. **Look** — view mode, surface, whitewater, particle display and Materials.
@@ -424,8 +472,10 @@ Restart and Apply Changes; below it four stages hold the settings:
 Each control has one home, and every stage edits the same `Scene.fluidsim` /
 domain-object owners as Scene and Physics Properties.
 
-**Demo Gallery.** A collapsed **Demo Gallery** shelf above the stages lists the
-four demos (Dam Break, Crown Splash, Paddle Stir, Chromatic Vortex). Hover a
+**Demo Gallery.** A collapsed **Demo Gallery** shelf above the stages shows the
+ten demos as a two-column grid of picture tiles (Dam Break, Crown Splash,
+Paddle Stir, Color Vortex, Density Ladder, Water Wheel, Viscosity Race, Deep
+Plunge, Zero-G Droplet and Nets Showcase), each with a short subtitle. Hover a
 button for what the demo shows; click it to append that demo as a new scene and
 switch to it. Your current scene stays in the file, untouched (switch back with
 the scene selector in the top bar), and any running preview on it is released
@@ -881,6 +931,32 @@ Simulation resolution remains the default to preserve interactive performance.
 Frame cadence builds once after simulation substeps; Manual builds lazily when
 the mesh is requested. Keep the simulation surface field enabled when using
 whitewater or snippets that consume `surface_sdf`.
+
+## Surface detail options
+
+Scene Properties > Surface Reconstruction > Filters has four options that
+make a coarse, fast simulation look finer. They only change the render
+surface: the simulation and its particles stay the same, so you can turn them
+on and off while the simulation plays. All are off by default. They are part
+of the cache settings, so a cache baked with a different value will not play
+until you set the value back or bake again.
+
+| Option | What it does | Cost | Use it when |
+|---|---|---|---|
+| **Sharp Surfacing** | Draws each particle as an ellipsoid shaped by its neighbours, so calm water is flat, sheets stay closed and edges are crisp. | One neighbour search per particle | The surface looks blobby or lumpy. |
+| **Preserve Splashes** (Smooth pass) | Smooths less where particles are sparse. | Small: a density pass plus one blend per Smooth iteration | Smoothing melts splashes and drops away. |
+| **Surface Waves** | Adds small ripples finer than the surface grid, carried along by the flow. | A small wave sim on the surface | Large calm areas look too smooth. |
+| **Sheet Detail** | Splits particles in thin sheets into smaller ones the flow can tear apart. | Extra particles only where the liquid is thin | Splashes should break into lace and drops. Needs a Surface Resolution finer than the simulation (for example Resolution Multiplier 2). |
+
+Tips:
+
+- Start with **Sharp Surfacing**; it gives the biggest change for the least
+  cost. Add **Surface Waves** for open water, **Sheet Detail** for splashes.
+- Raise **Neighbour Radius** if Sharp Surfacing flickers; lower **Max
+  Stretch** if it streaks.
+- If ripples travel too far, raise **Wave Damping**.
+- Each option adds GPU time per frame; the overlay timers show it under
+  Surface.
 
 ## Safe Settings recovery
 

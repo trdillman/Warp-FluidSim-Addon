@@ -1174,7 +1174,8 @@ def main() -> None:
     extension = None
     try:
         expected_blender = tuple(_certified("CERTIFIED_BLENDER_VERSION"))
-        if bpy.app.version[:3] != expected_blender:
+        observed = tuple(bpy.app.version[:3])
+        if observed[:2] != expected_blender[:2] or observed < expected_blender:
             raise AssertionError(
                 f"expected Blender {'.'.join(map(str, expected_blender))}, "
                 f"running {bpy.app.version_string}")

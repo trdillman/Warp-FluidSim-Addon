@@ -331,6 +331,7 @@ def test_directory_open_io_failure_is_not_hidden(tmp_path, monkeypatch):
 
 # --- source identity must not depend on where the project lives ----------------
 
+@pytest.mark.usefixtures("blender_absolute_volume_path")
 def test_volume_identity_ignores_the_folder_the_file_sits_in(tmp_path):
     from fluidSim_warp_blender51.blender import cache_identity
 

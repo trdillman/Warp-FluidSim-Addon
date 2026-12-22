@@ -175,6 +175,41 @@ def test_the_catchup_bound_is_the_scene_property_not_a_constant(monkeypatch):
     assert steps == list(range(4, 21))
 
 
+def test_fatal_step_invalidates_only_deferred_geometry_without_reading_failed_solver(monkeypatch):
+    scene_bridge = _install_scene_bridge_stubs(monkeypatch)
+    output = importlib.import_module("fluidSim_warp_blender51.blender.output_publication")
+
+    scene = _scene(4)
+    sess, _ = _live_session(scene_bridge, scene, last_frame=3)
+    monkeypatch.setattr(output, "_DEFERRED_OUTPUTS", {
+        scene_bridge.scene_identity(scene): {output.SURFACE_NAME},
+    })
+    surface = SimpleNamespace(type="MESH", data=SimpleNamespace(vertices=[1, 2, 3]))
+    looked_up = []
+
+    def lookup(_scene, name, *, ensure):
+        looked_up.append((name, ensure))
+        return surface
+
+    def clear(mesh, vertices, triangles):
+        assert mesh is surface and len(vertices) == len(triangles) == 0
+        mesh.data.vertices.clear()
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("solver step failed")
+
+    monkeypatch.setattr(output, "output_object", lookup)
+    monkeypatch.setattr(output, "_swap_mesh", clear)
+    monkeypatch.setattr(scene_bridge, "step_frame", fail)
+    monkeypatch.setattr(output, "update_outputs", lambda *_a, **_k: pytest.fail("unsafe read"))
+    scene_bridge.playback.handle_frame_change(sess, scene, None)
+
+    assert not sess.active and not scene.fluidsim.live
+    assert looked_up == [(output.SURFACE_NAME, False)]
+    assert not surface.data.vertices and not output.has_deferred_outputs(scene)
+    assert "solver step failed" in sess.current_error(scene)
+
+
 def test_step_never_implicitly_writes_legacy_cache(monkeypatch):
     """Live and catch-up stepping never capture authoritative cache data."""
     scene_bridge = _install_scene_bridge_stubs(monkeypatch)

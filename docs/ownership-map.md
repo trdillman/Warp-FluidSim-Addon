@@ -47,7 +47,7 @@ A mirror re-runs its source panel's draw unchanged, so every control writes the 
 | field | tier | UI writes | consumer reads | runtime writes | UI reads | declared owner | getattr defaults | verdict |
 |---|---|---|---|---|---|---|---:|---|
 | `ui_mode` | PRESENTATION | scene | - | - | scene | scene | 0 | UI_STATE |
-| `quality` | REINITIALIZE | scene | scene | - | scene | scene | 0 | OK |
+| `quality` | REINITIALIZE | scene | scene | - | scene | scene | 4 | OK |
 | `live` | ADAPTER | - | scene | scene | - | scene | 5 | PUBLISHED |
 | `max_frame_catchup` | ADAPTER | scene | scene | - | - | scene | 1 | OK |
 | `domain_object` | REINITIALIZE | scene | scene | scene | - | scene | 1 | OK |
@@ -101,7 +101,7 @@ A mirror re-runs its source panel's draw unchanged, so every control writes the 
 | `cache_enabled` | AUTHORED_NEXT_RUN | - | - | scene | - | scene | 0 | INTERNAL |
 | `cache_path` | AUTHORED_NEXT_RUN | scene | scene | scene | scene | scene | 1 | OK |
 | `cache_compress` | AUTHORED_NEXT_RUN | scene | scene | - | - | scene | 2 | OK |
-| `cache_playback_enabled` | ADAPTER | - | scene | scene | - | scene | 12 | PUBLISHED |
+| `cache_playback_enabled` | ADAPTER | - | scene | scene | - | scene | 13 | PUBLISHED |
 | `cache_use_custom_range` | AUTHORED_NEXT_RUN | scene | scene | - | scene | scene | 3 | OK |
 | `cache_frame_start` | AUTHORED_NEXT_RUN | scene | scene | - | - | scene | 0 | OK |
 | `cache_frame_end` | AUTHORED_NEXT_RUN | scene | scene | - | - | scene | 0 | OK |
@@ -138,7 +138,7 @@ A mirror re-runs its source panel's draw unchanged, so every control writes the 
 | `time_scale` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `cfl` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `min_substeps` | LIVE | domain | domain | - | - | domain | 0 | OK |
-| `max_substeps` | LIVE | domain | domain | - | - | domain | 0 | OK |
+| `max_substeps` | LIVE | domain | domain | domain | - | domain | 0 | OK |
 | `gravity` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `use_scene_gravity` | LIVE | domain | domain | - | domain | domain | 0 | OK |
 | `resolution_divisions` | REINITIALIZE | domain | domain | domain | - | domain | 1 | OK |
@@ -150,7 +150,7 @@ A mirror re-runs its source panel's draw unchanged, so every control writes the 
 | `max_particles` | REINITIALIZE | domain | domain | - | - | domain | 2 | OK |
 | `auto_grow_particles` | LIVE | domain | domain | - | domain | domain | 0 | OK |
 | `particle_growth_failure_policy` | LIVE | domain | domain | - | - | domain | 0 | OK |
-| `particles_per_voxel` | RESET | domain | domain | - | - | domain | 1 | OK |
+| `particles_per_voxel` | RESET | domain | domain | - | - | domain | 2 | OK |
 | `sample_type` | LIVE | domain | domain | - | domain | domain | 0 | OK |
 | `flip_ratio` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `trace_mode` | LIVE | domain | domain | - | - | domain | 0 | OK |
@@ -179,13 +179,13 @@ A mirror re-runs its source panel's draw unchanged, so every control writes the 
 | `pressure_preconditioner` | LIVE | domain | domain | domain | - | domain | 1 | OK |
 | `pressure_learned_guess` | RESET | domain | domain | - | domain | domain | 0 | OK |
 | `pressure_threshold` | LIVE | domain | domain | - | - | domain | 0 | OK |
-| `viscosity_enabled` | LIVE | domain | domain | - | domain | domain | 1 | OK |
+| `viscosity_enabled` | LIVE | domain | domain | - | domain | domain | 3 | OK |
 | `viscosity_solver` | LIVE | domain | domain | - | domain | domain | 0 | OK |
 | `viscosity_constant` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `viscosity_from_particles` | LIVE | domain | domain | - | domain | domain | 1 | OK |
 | `viscosity_iterations` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `viscosity_tolerance` | LIVE | domain | domain | - | - | domain | 0 | OK |
-| `surface_tension_enabled` | RESET | domain | domain | - | domain | domain | 0 | OK |
+| `surface_tension_enabled` | RESET | domain | domain | - | domain | domain | 2 | OK |
 | `surface_tension_coefficient` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `surface_tension_density` | LIVE | domain | domain | - | - | domain | 0 | OK |
 | `surface_tension_band_voxels` | LIVE | domain | domain | - | - | domain | 0 | OK |
@@ -299,13 +299,13 @@ These have a declared scope, but nothing in the shipped add-on observes them -- 
 | `view_surface_overridden` | UNOBSERVED | (never written either) |
 | `view_particles_overridden` | UNOBSERVED | (never written either) |
 | `cache_format` | UNOBSERVED | (never written either) |
-| `cache_enabled` | INTERNAL | `fluidSim_warp_blender51/blender/setup_wizard.py:888` |
-| `stat_liquid_voxels` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:549`, `fluidSim_warp_blender51/blender/scene_bridge.py:514` |
-| `stat_surface_tension_active_voxels` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:557`, `fluidSim_warp_blender51/blender/scene_bridge.py:543` |
-| `stat_surface_tension_max_curvature` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:558`, `fluidSim_warp_blender51/blender/scene_bridge.py:545` |
-| `stat_surface_tension_max_acceleration` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:559`, `fluidSim_warp_blender51/blender/scene_bridge.py:547` |
-| `stat_surface_tension_temporary_bytes` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:560`, `fluidSim_warp_blender51/blender/scene_bridge.py:549` |
-| `stat_surface_tension_submission_ms` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:561`, `fluidSim_warp_blender51/blender/scene_bridge.py:551` |
-| `stat_surface_tension_status` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:562`, `fluidSim_warp_blender51/blender/scene_bridge.py:553` |
-| `stat_learned_guess_message` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:565`, `fluidSim_warp_blender51/blender/scene_bridge.py:559` |
+| `cache_enabled` | INTERNAL | `fluidSim_warp_blender51/blender/setup_wizard.py:935` |
+| `stat_liquid_voxels` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:553`, `fluidSim_warp_blender51/blender/scene_bridge.py:514` |
+| `stat_surface_tension_active_voxels` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:561`, `fluidSim_warp_blender51/blender/scene_bridge.py:543` |
+| `stat_surface_tension_max_curvature` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:562`, `fluidSim_warp_blender51/blender/scene_bridge.py:545` |
+| `stat_surface_tension_max_acceleration` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:563`, `fluidSim_warp_blender51/blender/scene_bridge.py:547` |
+| `stat_surface_tension_temporary_bytes` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:564`, `fluidSim_warp_blender51/blender/scene_bridge.py:549` |
+| `stat_surface_tension_submission_ms` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:565`, `fluidSim_warp_blender51/blender/scene_bridge.py:551` |
+| `stat_surface_tension_status` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:566`, `fluidSim_warp_blender51/blender/scene_bridge.py:553` |
+| `stat_learned_guess_message` | INTERNAL | `fluidSim_warp_blender51/blender/playback.py:569`, `fluidSim_warp_blender51/blender/scene_bridge.py:559` |
 

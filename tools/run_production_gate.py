@@ -169,6 +169,14 @@ SOURCE_REPORT_ACCEPTANCE = (
 # tests/gate/test_production_gate_coverage.py requires every script to be run here
 # or listed here, so a new acceptance script cannot silently go unrun.
 MANUAL_BLENDER_PROBES = {
+    "tests/acceptance/blender_effect_authoring_update_acceptance.py": (
+        "Requires a foreground session with the exact installed candidate, a private "
+        "profile and a separate CUDA allocation. Check the candidate archive and "
+        "require passed=true in the JSON report."),
+    "tests/acceptance/blender_m1_workflow.py": (
+        "Requires an isolated foreground play run and a fresh reopen process with "
+        "the same installed archive and certified Warp wheel. Retain both passing "
+        "JSON reports and their Blender Gate lease receipts."),
     "tests/acceptance/blender_saved_preview_acceptance.py": (
         "Requires an installed candidate, exact archive/source identity, a private "
         "profile and separate produce/reopen processes for both render selections; "
@@ -292,6 +300,25 @@ def _env():
     env = _blender_process_environment(os.environ, profile_dir=profile, allow_source_imports=True)
     for key in ('BLENDER_USER_RESOURCES', 'PYTHONHOME', 'PYTHONSTARTUP'):
         env.pop(key, None)
+    # Pin the certified runtime whenever this machine has one. Pytest activates
+    # that selection; leaving it unset when the caller already set PYTHONPATH
+    # makes the default 1.20 runtime win while certification still accepts the
+    # caller's 1.19. The caller's import path is kept. With none, the certified
+    # copy supplies it.
+    from tools.runtime import warp_runtime
+    certified = _version_constant("CERTIFIED_WARP_VERSION")
+    has_runtime = bool(
+        env.get(warp_runtime.DIR_ENV) or warp_runtime.runtime_root(env).is_dir())
+    if has_runtime:
+        try:
+            runtime = warp_runtime.resolve(certified, env)
+        except warp_runtime.WarpRuntimeError as error:
+            # The pytest fixtures activate a configured shared runtime even when
+            # PYTHONPATH is set. Reject an incomplete installation at admission.
+            raise SystemExit(f"The production gate requires a complete certified shared runtime. {error}") from None
+        env[warp_runtime.VERSION_ENV] = runtime.version
+        if not env.get("PYTHONPATH"):
+            env["PYTHONPATH"] = str(runtime.site)
     extra = env.get("PYTEST_PATH", DEFAULT_PYTEST_PATH)
     if extra:
         existing = env.get("PYTHONPATH", "")

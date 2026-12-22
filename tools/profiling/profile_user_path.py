@@ -92,6 +92,11 @@ USER_PATH_CONTRACT = {
 
 
 DEFAULT_SURFACE_ATTRIBUTE_KEYS = ("velocity", "motion")
+# Warp's sparse extractor reads two compacted cell totals in the add-on,
+# then two bounds and three scan totals inside Warp. The final two calls
+# fetch vertices and indices. The dense grid paths read one combined bounds
+# buffer plus vertices and indices.
+SURFACE_MESH_NUMPY_CALLS_PER_PUBLICATION = {"sparse": 9, "dense": 3, "nets": 3}
 SURFACE_ATTRIBUTE_READBACKS_PER_PUBLICATION = {
     "off": 0,
     "default": 1,
@@ -1112,6 +1117,8 @@ def _validate_contract(args, summary, sess, device, output_counts):
     )
     whitewater_count_numpy_calls = measured if whitewater_output_active else 0
     if not args.particles:
+        backend = summary["config"]["surface_mesh_backend"]
+        mesh_numpy_calls = SURFACE_MESH_NUMPY_CALLS_PER_PUBLICATION[backend]
         attribute_readbacks = expected_surface_attribute_readbacks(
             args.surface_attributes)
         attribute_numpy_calls = expected_surface_attribute_numpy_calls(
@@ -1120,12 +1127,12 @@ def _validate_contract(args, summary, sess, device, output_counts):
             expected_surface_attribute_bookkeeping_numpy_calls(
                 args.surface_attributes))
         expected_numpy = expected_surface * (
-            5 + attribute_numpy_calls + bookkeeping_numpy_calls)
+            mesh_numpy_calls + attribute_numpy_calls + bookkeeping_numpy_calls)
         expected_numpy += (
             whitewater_count_numpy_calls + whitewater_device_readbacks)
         _check(checks, "surface readback entrypoints cadence-bounded",
                entrypoints["warp_array_numpy"] == expected_numpy,
-               f"{entrypoints['warp_array_numpy']} == {expected_numpy}")
+               f"{entrypoints['warp_array_numpy']} == {expected_numpy} ({backend})")
     else:
         attribute_readbacks = 0
 
@@ -1528,6 +1535,7 @@ def _build_profile_report(args, bpy, run):
     domain_settings = scene_bridge.active_domain_settings(scene)
     if domain_settings is None:
         raise RuntimeError("profile scene has no active domain settings")
+    surface_mesh_backend = sess.solver.surface.render_extractor.backend
 
     contention_after = _nvidia_smi_snapshot()
     if solve_profiler is not None:
@@ -1623,6 +1631,7 @@ def _build_profile_report(args, bpy, run):
             "frames_requested": int(args.frames),
             "frames_measured": len(rows),
             "surface_enabled": bool(domain_settings.surface_enabled),
+            "surface_mesh_backend": surface_mesh_backend,
             "surface_visible": bool(fs.show_surface),
             "surface_attributes": str(args.surface_attributes),
             "surface_attribute_mode": str(fs.surface_attribute_mode),
@@ -1645,6 +1654,7 @@ def _build_profile_report(args, bpy, run):
             **vars(args),
             "live_surface_publish_cadence": int(
                 domain_settings.live_surface_publish_cadence),
+            "surface_mesh_backend": surface_mesh_backend,
             "enabled_surface_attributes": list(enabled_surface_attributes),
             "enabled_whitewater_attributes": list(
                 enabled_whitewater_attributes),

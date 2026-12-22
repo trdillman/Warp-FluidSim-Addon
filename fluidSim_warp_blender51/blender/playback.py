@@ -22,6 +22,10 @@ persistent = getattr(_handlers, "persistent", lambda fn: fn)
 _IN_FRAME_HANDLER = False
 _SUPPRESS_FRAME_HANDLERS = 0
 _RENDER_RESTORE_FRAME = None
+# Solver frame when the render job started. Frame changes during the job must
+# not clear it; render-end copies it onto the one-shot restore.
+_RENDER_SOLVER_FRAME = None
+_ARMED_SOLVER_FRAME = None
 _IN_MODE_TRANSITION = False
 _CACHE_CURSORS = {}
 _CACHE_OUTPUT_SETTINGS = {}
@@ -703,14 +707,39 @@ def handle_frame_change(sess, scene, depsgraph):
         sess.set_error(scene, repr(exc))
         fs.live = False
         fs.status = f"Solver error: {exc}"
-        sess.force_release(scene=scene, preserve_error=True)
+        from .output_publication import invalidate_deferred_outputs
+
+        try:
+            invalidate_deferred_outputs(scene)
+        except Exception as output_error:  # noqa: BLE001 - always release the failed solver
+            print(f"FluidSim deferred output invalidation failed: {output_error!r}")
+        finally:
+            sess.force_release(scene=scene, preserve_error=True)
         print(f"fluidSim step failed: {exc!r}")
+
+
+def note_render_solver_frame(scene):
+    """Remember which frame the solver is on when a render job starts.
+
+    Playback during the job may advance that frame. The bookkeeping restore
+    after the job is a desync only when the solver actually moved and does not
+    land on the restored timeline frame. A paused simulation whose playhead is
+    elsewhere must keep its state through a still render.
+    """
+    global _RENDER_SOLVER_FRAME
+    sess = _bridge().session()
+    if scene is not None and sess.owns_scene(scene):
+        _RENDER_SOLVER_FRAME = sess.last_frame
+    else:
+        _RENDER_SOLVER_FRAME = None
 
 
 def arm_render_frame_restore(frame):
     """Ignore exactly one Blender bookkeeping restore after a render job."""
-    global _RENDER_RESTORE_FRAME
+    global _RENDER_RESTORE_FRAME, _ARMED_SOLVER_FRAME, _RENDER_SOLVER_FRAME
     _RENDER_RESTORE_FRAME = int(frame)
+    _ARMED_SOLVER_FRAME = _RENDER_SOLVER_FRAME
+    _RENDER_SOLVER_FRAME = None
 
 
 @persistent
@@ -721,11 +750,30 @@ def _on_playback_pre(scene, *_args):
         print(f"FluidSim playback arm failed: {exc!r}")
 
 
+def catch_up_deferred_outputs(scene):
+    """Publish outputs held back during playback (hidden, render-only)."""
+    from . import output_publication
+    if scene is None or not output_publication.has_deferred_outputs(scene):
+        return
+    try:
+        output_publication.catch_up_deferred_outputs(scene, _bridge().session())
+    except Exception as exc:  # noqa: BLE001 - never break playback/render/save
+        print(f"FluidSim deferred output catch-up failed: {exc!r}")
+
+
+@persistent
+def _on_playback_post(scene, *_args):
+    catch_up_deferred_outputs(scene)
+
+
 @persistent
 def _on_frame_change(scene, depsgraph):
     global _IN_FRAME_HANDLER
-    global _RENDER_RESTORE_FRAME
+    global _RENDER_RESTORE_FRAME, _ARMED_SOLVER_FRAME
     restore_frame, _RENDER_RESTORE_FRAME = _RENDER_RESTORE_FRAME, None
+    solver_frame_at_start = None
+    if restore_frame is not None:
+        solver_frame_at_start, _ARMED_SOLVER_FRAME = _ARMED_SOLVER_FRAME, None
     if (restore_frame is not None and scene is not None
             and scene.frame_current == restore_frame):
         if getattr(getattr(scene, "fluidsim", None),
@@ -736,8 +784,23 @@ def _on_frame_change(scene, depsgraph):
             _CACHE_CURSORS.pop(scene_identity(scene), None)
         else:
             sess = _bridge().session()
-            if sess.owns_scene(scene):
-                sess.last_frame = restore_frame
+            from . import production_bake
+            # Releasing is only for a solver the render itself moved off the
+            # playhead. A paused sim whose timeline was already elsewhere
+            # still owns that state; wiping it on F12 loses the run.
+            solver_moved = (
+                solver_frame_at_start is None
+                or sess.last_frame != solver_frame_at_start)
+            if (sess.owns_scene(scene) and sess.last_frame != restore_frame
+                    and solver_moved and not production_bake.any_bake_active()):
+                fs = scene.fluidsim
+                fs.live = False
+                message = (
+                    "Render ended at a different simulation frame. Live paused; "
+                    "restart the simulation before resuming playback.")
+                sess.set_error(scene, message)
+                sess.force_release(scene=scene, preserve_error=True)
+                fs.status = message
             return
     if _IN_FRAME_HANDLER or _SUPPRESS_FRAME_HANDLERS:
         return
@@ -755,12 +818,14 @@ def register_handlers():
     with handler_registration((
         (getattr(handlers, "frame_change_post", None), _on_frame_change),
         (getattr(handlers, "animation_playback_pre", None), _on_playback_pre),
+        (getattr(handlers, "animation_playback_post", None), _on_playback_post),
     )):
         pass
 
 
 def _remove_handlers():
-    for name in ("frame_change_post", "animation_playback_pre"):
+    for name in ("frame_change_post", "animation_playback_pre",
+                 "animation_playback_post"):
         handlers = getattr(bpy.app.handlers, name, None)
         if handlers is None:
             continue
@@ -771,6 +836,9 @@ def _remove_handlers():
 
 def unregister_handlers():
     """Remove playback handlers before releasing their Solver Session."""
+    from .output_publication import clear_deferred_outputs
+
     _remove_handlers()
     clear_cache_cursors()
+    clear_deferred_outputs()
     _bridge().session().force_release()

@@ -22,6 +22,17 @@ class _Area:
         self.redraws += 1
 
 
+def test_ring_cache_distinguishes_near_complete_arcs(monkeypatch):
+    from fluidSim_warp_blender51.blender.deck import _draw
+
+    keys = []
+    monkeypatch.setattr(_draw, "_draw_cached", lambda key, _make, _color: keys.append(key))
+    for fraction in (0.996, 0.9960000001, 1.0):
+        _draw.ring(0, 0, 150, 4, fraction, (1, 1, 1, 1))
+    assert keys[0] == keys[1]
+    assert keys[0] != keys[2]
+
+
 def _context():
     return SimpleNamespace(
         area=_Area(), region=SimpleNamespace(width=1000, height=800), scene=SimpleNamespace(),

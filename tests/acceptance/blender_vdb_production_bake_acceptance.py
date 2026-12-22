@@ -25,7 +25,9 @@ def main(output_dir):
     assert bpy.ops.fluidsim.setup_scene() == {"FINISHED"}
     domain = scene_bridge.active_domain_settings(scene)
     domain.resolution_divisions = 32
-    domain.max_particles = 100000
+    # The Preview setup fits a tighter domain, so this fixed 32-cell
+    # test needs room for its initial fill without enabling auto growth.
+    domain.max_particles = 250000
     domain.auto_grow_particles = False
     domain.whitewater_enabled = False
     domain.surface_enabled = False

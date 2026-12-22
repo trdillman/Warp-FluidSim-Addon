@@ -28,7 +28,7 @@ class FLUIDSIM_OT_initialize(bpy.types.Operator):
 
     ignore_memory_safeguard: BoolProperty(
         name="Run Anyway",
-        description="Ignore the predictive memory safeguard; real CUDA allocation failures still stop initialization",
+        description="Ignore the memory estimate. A real out-of-memory error still stops it",
         default=False,
         options={"SKIP_SAVE"},
     )
@@ -432,7 +432,7 @@ class FLUIDSIM_OT_step(_FLUIDSIM_OT_session_base, bpy.types.Operator):
         default=1,
         min=1,
         max=250,
-        description="Set how many simulation frames this action advances; higher values perform more solver work before returning",
+        description="Set how many frames to step. Higher does more work before it returns",
     )
 
     def invoke(self, context, _event):
@@ -586,6 +586,7 @@ class FLUIDSIM_OT_preview_pause(bpy.types.Operator):
 
     bl_idname = "fluidsim.preview_pause"
     bl_label = "Pause"
+    bl_description = "Pause playback, keeping the current simulation and frame"
 
     def execute(self, context):
         try:

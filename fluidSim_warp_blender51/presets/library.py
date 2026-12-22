@@ -11,7 +11,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..version import VERSION_STRING
+from ..sim.quality_contract import TIER_OWNED_SETTINGS
 from .schema import SCENE_OWNED_SETTINGS, SETTING_SPECS, PresetV1
+
+# Keys a liquid preset never writes: the Quality tier owns resolution and solver
+# effort, the Bake stage owns cache settings, and leaves grow on their own.
+LIQUID_EXCLUDED_SETTINGS = TIER_OWNED_SETTINGS | frozenset({
+    "leaf_capacity", "topology_expand", "cache_compress", "checkpoint_interval",
+})
 
 _RESOURCE_DIR = Path(__file__).resolve().parents[1] / "resources" / "presets"
 _MIGRATION_MARKER = ".fluidsim_presets_migrated_v1"
@@ -302,7 +309,11 @@ def capture_scene_preset(
     # a migrated scene. ``field_source`` lets callers resolve each key to its
     # actual owner instead of snapshotting every key from one group.
     resolve = field_source or (lambda _key: settings)
-    values = {key: getattr(resolve(key), key) for key in SETTING_SPECS}
+    # A user preset is a liquid, like the built-in ones: resolution, solver
+    # effort and bake settings belong to the Quality tier and the Bake stage,
+    # so they are left out and a saved liquid never fights the tier.
+    values = {key: getattr(resolve(key), key) for key in SETTING_SPECS
+              if key not in LIQUID_EXCLUDED_SETTINGS}
     return PresetV1.from_dict(
         {
             "schema_version": 1,
@@ -332,6 +343,21 @@ def _same_setting_value(current, wanted) -> bool:
         except (OverflowError, struct.error):
             return False
     return False
+
+
+def without_quality_settings(preset: PresetV1) -> PresetV1 | None:
+    """``preset`` with Quality-owned keys removed, or ``None`` if nothing remains.
+
+    Stored presets stay strictly validated. An older liquid that held only
+    Quality keys has no liquid settings left to apply.
+    """
+    payload = preset.to_dict()
+    payload["settings"] = {
+        key: value for key, value in payload["settings"].items()
+        if key not in LIQUID_EXCLUDED_SETTINGS}
+    if not payload["settings"]:
+        return None
+    return PresetV1.from_dict(payload)
 
 
 def apply_preset(scene, preset: PresetV1, *, target=None, field_target=None) -> ApplyResult:
@@ -382,10 +408,7 @@ def apply_preset(scene, preset: PresetV1, *, target=None, field_target=None) -> 
             except Exception:
                 pass
         raise
-    message = (
-        f"Applied {preset.name}: {len(changed)} setting(s) changed; "
-        f"cost {preset.performance_cost}; scale {preset.expected_scale}"
-    )
+    message = f"Applied {preset.name}: {len(changed)} setting(s) changed"
     return ApplyResult(
         preset_id=preset.id,
         applied=tuple(preset.settings),

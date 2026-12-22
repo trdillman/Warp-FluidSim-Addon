@@ -67,6 +67,14 @@ def main(cache_root):
     bpy.ops.fluidsim.setup_scene()
     fs = scene.fluidsim
     domain = scene_bridge.active_domain_settings(scene)
+    # This fixture qualifies body collisions in a fixed world-space scene.
+    # Quick Liquid's domain fit changes with its default Quality tier.
+    fs.quality = "CUSTOM"
+    fs.domain_object.location = (0.0, 0.0, 0.48)
+    fs.domain_object.scale = (4.08, 4.08, 4.08)
+    domain.max_substeps = 4
+    domain.pressure_iterations = 120
+    bpy.context.view_layer.update()
     domain.whitewater_enabled = False
     domain.surface_enabled = False
     fs.cache_path = str(cache_root)

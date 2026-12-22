@@ -169,6 +169,47 @@ SCENE_SCHEMA_KEY = "scene_schema_version"
 CURRENT_SCENE_SCHEMA = 4
 
 
+def scene_saved_by_fluidsim(scene) -> bool | None:
+    """Whether ``scene`` was ever saved with FluidSim (any scene schema stamp).
+
+    None when it cannot be told (no Blender ID, e.g. a test stand-in).
+    """
+    getter = getattr(scene, "bl_system_properties_get", None)
+    if not callable(getter):
+        return None
+    group = _stored_scene_group(scene)
+    try:
+        return group is not None and SCENE_SCHEMA_KEY in group
+    except TypeError:
+        return None
+
+
+def scene_has_fluidsim_data(scene) -> bool:
+    """Any stored FluidSim value on ``scene`` or on one of its domain objects.
+
+    Files saved by 1.1-3.x carry no scene stamp; this is how they are known.
+    """
+    group = _stored_scene_group(scene)
+    try:
+        if group is not None and len(group.keys()):
+            return True
+    except (AttributeError, TypeError):
+        pass
+    for obj in getattr(scene, "objects", ()) or ():
+        if _stored_scene_group(obj, "fluidsim_domain") is not None:
+            return True
+    return False
+
+
+def _mark_legacy_quality(scenes) -> None:
+    try:
+        from . import quality_tiers
+
+        quality_tiers.mark_loaded_scenes(scenes)
+    except Exception as exc:  # noqa: BLE001 - opening a file must never fail here
+        print(f"FluidSim Quality check on open failed: {exc!r}")
+
+
 def scene_saved_by_deck_release(scene) -> bool:
     """Whether ``scene`` was saved by FluidSim 4.0 or later."""
     group = _stored_scene_group(scene)
@@ -365,6 +406,8 @@ def migrate_removed_particle_color_mode(scenes=None) -> int:
 
 @persistent
 def _on_load_post(_arg):
+    # First, before any migration writes: tell old FluidSim scenes from new ones.
+    _mark_legacy_quality(getattr(getattr(bpy, "data", None), "scenes", ()))
     migrate_domain_resolution()
     migrate_domain_preconditioner()
     for scene in getattr(getattr(bpy, "data", None), "scenes", ()):
@@ -403,6 +446,8 @@ def _on_blend_import_post(context):
             imported_scenes.append(data)
             if data not in scenes:
                 scenes.append(data)
+    if imported_scenes:
+        _mark_legacy_quality(imported_scenes)
     if objects or imported_scenes:
         from . import sources
 
@@ -420,7 +465,21 @@ def _on_compat_load_pre(_arg):
 @persistent
 def _on_save_pre(_arg):
     stamp_domain_schema()
+    try:
+        # Before the schema stamp: a scene new in this session keeps the 4.2
+        # Quality model after it is saved and reopened.
+        from . import quality_tiers
+
+        quality_tiers.stamp_new_scenes(getattr(bpy.data, "scenes", ()))
+    except Exception as exc:  # noqa: BLE001 - saving must never fail here
+        print(f"FluidSim Quality stamp before save failed: {exc!r}")
     stamp_scene_schema()
+    try:
+        from . import playback
+        for scene in tuple(getattr(bpy.data, "scenes", ()) or ()):
+            playback.catch_up_deferred_outputs(scene)
+    except Exception as exc:  # noqa: BLE001 - saving must never fail here
+        print(f"FluidSim deferred output catch-up before save failed: {exc!r}")
 
 
 @persistent
@@ -466,13 +525,41 @@ def register_handlers():
     ):
         try:
             # The file that is already open; sources migrate it on their own.
+            data = getattr(bpy, "data", None)
+            if data is not None and not hasattr(data, "filepath"):
+                # Restricted while enabling (Blender's stand-in has no
+                # attributes, so a defaulted read would see no file at all).
+                _retry_open_file_quality_check()
+            elif getattr(data, "filepath", ""):
+                _mark_legacy_quality(getattr(data, "scenes", ()))
             migrate_domain_resolution()
             # Only a file read from disk: a domain made in this session is new.
             if getattr(getattr(bpy, "data", None), "filepath", ""):
                 migrate_domain_preconditioner()
             migrate_removed_particle_color_mode()
         except (AttributeError, RuntimeError):  # bpy.data is restricted during enable
-            pass
+            _retry_open_file_quality_check()
+
+
+def _mark_open_file_quality():
+    """Timer body: the open file's old scenes keep their legacy Quality."""
+    try:
+        if getattr(getattr(bpy, "data", None), "filepath", ""):
+            _mark_legacy_quality(getattr(bpy.data, "scenes", ()))
+    except (AttributeError, RuntimeError):
+        pass
+    return None  # one shot
+
+
+def _retry_open_file_quality_check() -> None:
+    """Enabled while ``bpy.data`` was restricted: check the open file once it
+    is readable, so an old file is never taken for a new scene."""
+    timers = getattr(getattr(bpy, "app", None), "timers", None)
+    try:
+        if timers is not None and not timers.is_registered(_mark_open_file_quality):
+            timers.register(_mark_open_file_quality, first_interval=0.0)
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        pass
 
 
 def unregister_handlers():

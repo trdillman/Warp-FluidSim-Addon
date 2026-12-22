@@ -1,8 +1,75 @@
 # Changelog
 
+### Unreleased
+
+- **Demo Gallery is a real gallery.** All ten demos show as a two-column grid
+  of picture tiles with a short subtitle. Before, it stopped after the first
+  demo because one demo asked for an icon Blender does not have. Thumbnails
+  are rendered with `tools/demos/render_gallery_thumbnails.py` into
+  `resources/demo_previews/`; until then each tile shows its icon.
+- **Each Quality tier is one real-world cell size.** Draft 4 cm, Preview 2 cm,
+  Final 1 cm and the new Ultra 5 mm, so the same tier shows the same detail
+  on a milk pour and a dam break. The tier writes real values (Resolution,
+  Particle Reserve, Substeps, Pressure, Trace, Surface Resolution): cells get
+  finer so the thinnest emitter stays a few cells wide, the reserve follows
+  the liquid the emitters will hold, and Max Substeps follows the CFL rule for
+  the fastest expected speed. The sidebar shows the cell size and the expected
+  time per frame (from this machine's last run), and warns when a big domain
+  needs a coarser tier. Hand edits show
+  **Edited by hand** with a **Reset** button; a freshly built demo keeps its
+  own tuning as its starting point, so it no longer shows that. Files saved earlier keep the old
+  behaviour until a tier is picked again. A file saved after picking a tier should
+  not be opened in 4.1 or older: they would scale its new values again.
+- **Quality and Liquid are separate.** The eight built-in liquids were renamed
+  (Water, Calm Water, Splashy Water + Foam, Thin Liquid, Thick Liquid, Honey,
+  Small-Scale Water, Blobby) and now set only how the liquid behaves, never
+  its resolution. Saved liquids do the same.
+- **Clearer settings.** Many labels were renamed in plain words (for example
+  Resolution, Cell Size, Particle Reserve, Particles/Cell, Solid Walls,
+  Thickness, Color Mixing, Viewport HUD) and duplicate warnings removed. The
+  Basic / Advanced switch moved to the bottom of Setup.
+- **Short tooltips.** Every setting tooltip is one plain line of at most 90
+  characters; a test keeps it that way.
+- **Sturdier panels.** If one line of a panel fails to draw, the panel shows a
+  short error line and keeps the rest, instead of going blank.
+
 ## 4.1.0 — Static colliders, rigid contact and five new demos
 
 ### Changes
+
+- **Surface detail options** (Scene Properties, Surface, Filters; all off by
+  default). They change only the render surface, never the simulation, so a
+  coarse, fast sim can look finer:
+  - **Sharp Surfacing** draws each particle as an ellipsoid shaped by its
+    neighbours instead of a round ball. Calm water is flatter, thin sheets
+    stay closed and edges are crisper. Controls: Neighbour Radius, Max
+    Stretch, Flatten.
+  - **Preserve Splashes** on the Smooth pass smooths less where particles are
+    sparse, so splashes and sheets keep their shape.
+  - **Surface Waves** adds ripples finer than the surface voxels, started
+    where the liquid bends sharply and carried along by the flow. Controls:
+    Wave Detail, Wave Strength, Wave Damping.
+  - **Sheet Detail** splits particles in thin sheets and drops into smaller
+    ones that the flow pulls apart, so sheets can tear like a finer sim. It
+    needs a Surface Resolution finer than the simulation. Controls: Split,
+    Thin Below, Max Age.
+- Changing **Resolution Multiplier**, **Resolution Mode** or **Surface Voxel
+  Size** now applies to a running or paused simulation; before, the edit was
+  saved but the surface kept its old resolution until a restart.
+- **Faster live playback.** While the timeline plays, outputs the viewport is
+  not showing (for example the surface mesh in Liquid Preview mode, or any
+  output whose eye is off) are no longer copied from the GPU into Blender
+  each frame. They catch up once when playback stops, a render starts or the
+  file is saved; renders and cache playback never skip them. The Liquid Deck
+  and the Demo Gallery also redraw with less work.
+- **Liquid Preview draws particles straight from GPU memory** on Windows
+  (OpenGL), with no copy through the CPU. Anything it cannot handle falls
+  back to the previous path by itself.
+- **Nets Showcase demo** (Demo Gallery): three drops splash into a marble
+  trough, meshed with the Surface Nets method for a smoother, finer surface.
+- The package, smoke and local release checks accept any later Blender 5.2.x
+  patch, not only 5.2.0. GPU qualification (`tools/gate/qualification.py`)
+  still needs the exact certified Blender build.
 
 - Height Fill no longer spawns liquid inside collider meshes. It keeps out of
   every collider, plus a margin of about 1.5 cells around it, and it treats a
@@ -175,9 +242,16 @@
 
 ### Known limitations
 
-- Windows is the existing certification platform; this 4.1 stabilization
-  candidate with Warp 1.19 still requires its final GPU/GUI and installed
-  package campaign. Linux builds, including USD export, remain unqualified.
+- Windows is the certification platform: on 2026-12-07 the full production
+  gate, GUI lanes included, passed with Warp 1.19.0 and Blender 5.2.0 on an
+  RTX 4080 SUPER (driver 621.14), and the Windows package passed its
+  install smoke test. 4.1.0 is released for Windows x64 only; Linux builds,
+  including USD export, remain unqualified and are not distributed.
+- With Warp 1.19.0 on recent NVIDIA drivers (seen on 621.14), Warp's own
+  dense marching-cubes kernel fails to load ("device kernel image is
+  invalid"). FluidSim uses the sparse mesher on Warp 1.18 or newer, so this
+  only affects a surface backend forced to `dense` through
+  `FLUIDSIM_SURFACE_BACKEND`. Warp 1.20 does not have the problem.
 - Use one writer per cache directory. Separate Blender processes must use
   separate directories; process-local guards do not provide a cross-process
   lock.

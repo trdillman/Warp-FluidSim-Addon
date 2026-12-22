@@ -42,6 +42,49 @@ def _live_numpy(device_array, live_count, stride=1):
 
 
 @wp.kernel
+def k_pack_points_vec4(
+    positions: wp.array(dtype=wp.vec3),
+    count: int,
+    stride: int,
+    out: wp.array(dtype=wp.vec4),
+):
+    """Copy every ``stride``-th live position into a vec4 texture buffer."""
+    i = wp.tid()
+    src = i * stride
+    if src < count:
+        p = positions[src]
+        out[i] = wp.vec4(p[0], p[1], p[2], 1.0)
+    else:
+        out[i] = wp.vec4(0.0, 0.0, 0.0, 0.0)
+
+
+@dataclass(frozen=True)
+class DevicePoints:
+    """An owned device snapshot of published points (vec4 rows of ``row_width``).
+
+    ``array`` holds ``count`` packed points followed by zero padding up to a
+    whole number of ``row_width`` rows, so a draw layer can copy it straight
+    into a 2D texture without a host round trip.
+    """
+
+    array: object
+    count: int
+    row_width: int
+
+    @property
+    def rows(self):
+        return max(1, -(-int(self.count) // int(self.row_width)))
+
+    def numpy(self):
+        """Host copy of the live points (fallbacks and file saves only)."""
+        if not self.count:
+            return np.zeros((0, 3), dtype=np.float32)
+        _HOST_OUTPUT_OPERATIONS["device_readbacks"] += 1
+        return np.ascontiguousarray(
+            self.array[: self.count].numpy()[:, :3], dtype=np.float32)
+
+
+@wp.kernel
 def k_sample_particle_vorticity(
     positions: wp.array(dtype=wp.vec3),
     count: int,
@@ -201,6 +244,32 @@ class HostFrame:
                     self.solver.particles.position[:n:stride].numpy(), dtype=np.float32)
             return np.zeros((0, 3), dtype=np.float32)
         return self._get(("positions", stride), load)
+
+    def device_positions_strided(self, stride=1, row_width=2048, capacity=None):
+        """Every ``stride``-th live particle as an owned device vec4 snapshot.
+
+        No host copy: the result stays on the solver device for a draw layer
+        that can read device memory (Liquid Preview's GPU path). ``capacity``
+        sizes the buffer so it does not reallocate with every live count.
+        """
+        stride = max(1, int(stride))
+        row_width = max(1, int(row_width))
+
+        def load():
+            particles = getattr(self.solver, "particles", None)
+            if particles is None:
+                return None
+            n = int(self._live_count("particles"))
+            count = -(-n // stride) if n else 0
+            slots = max(int(capacity or 0), count, 1)
+            slots = -(-slots // row_width) * row_width
+            source = particles.position
+            out = wp.empty(slots, dtype=wp.vec4, device=source.device)
+            wp.launch(k_pack_points_vec4, dim=slots,
+                      inputs=[source, n, stride, out], device=source.device)
+            _HOST_OUTPUT_OPERATIONS["device_point_snapshots"] += 1
+            return DevicePoints(array=out, count=count, row_width=row_width)
+        return self._get(("device_positions", stride, row_width, capacity), load)
 
     @property
     def velocities(self):

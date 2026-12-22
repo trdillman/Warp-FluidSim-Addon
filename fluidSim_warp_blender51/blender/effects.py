@@ -9,6 +9,7 @@ sequencing here. They never replace the applied snapshot or grant source trust.
 from __future__ import annotations
 
 import json
+import re
 import struct
 import uuid
 from dataclasses import replace
@@ -137,8 +138,49 @@ def _parameter_keys_edited(self, context=None):
     _mark_dirty(self, context)
 
 
+def parameter_key_is_referenced(pg, key: str) -> bool:
+    """Protect bound keys and source identifiers, including pre-binding-field files.
+
+    Source text is arbitrary code: renaming identifiers here would risk changing
+    unrelated locals or shared Text datablocks. Authors must remove references
+    explicitly before changing a key. Comments are conservatively protected too.
+    """
+    original = {}
+    if pg.definition_json:
+        try:
+            definition = EffectDefinitionV2.from_dict(json.loads(pg.definition_json))
+            original = {kernel.kernel_id: kernel for kernel in definition.kernels}
+        except (ValueError, TypeError, KeyError):
+            return True  # Unknown saved references: fail closed until repaired.
+    for kernel in pg.kernels:
+        base = original.get(kernel.kernel_id)
+        if key in _kernel_parameter_keys(kernel, base):
+            return True
+        source = (kernel.source_text.as_string() if kernel.source_text is not None
+                  else (base.source if base is not None else ""))
+        if re.search(r"\b" + re.escape(key) + r"\b", source):
+            return True
+    return False
+
+
+def _parameter_key_get(self):
+    return self.get("key", "")
+
+
+def _parameter_key_set(self, value):
+    previous = self.get("key", "")
+    if previous and previous != value:
+        stack = getattr(getattr(self, "id_data", None), "fluidsim_effects", None)
+        owner = next((item for item in stack.items
+                      if any(param == self for param in item.parameters)), None) if stack else None
+        if owner is None or parameter_key_is_referenced(owner, previous):
+            raise ValueError("Unbind this parameter and remove its key from all kernel source "
+                             "before renaming it; change Label to rename its artist-facing name.")
+    self["key"] = value
+
+
 class FLUIDSIM_PG_effect_parameter(bpy.types.PropertyGroup):
-    key: StringProperty(update=_mark_structure_dirty)
+    key: StringProperty(get=_parameter_key_get, set=_parameter_key_set, update=_mark_structure_dirty)
     label: StringProperty(update=_mark_structure_dirty)
     kind: EnumProperty(items=_PARAMETER_KIND_ITEMS, default="FLOAT", update=_mark_structure_dirty)
     unit: StringProperty(default="NONE", update=_mark_structure_dirty)

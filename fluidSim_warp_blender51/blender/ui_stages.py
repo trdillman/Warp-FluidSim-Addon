@@ -24,7 +24,6 @@ from pathlib import Path
 import bpy
 
 from . import file_compat
-from ..panels import PLAYBACK_ONLY_TEXT
 from ..sim import narrow_band
 from .pending_settings import declaring_group
 from .scene_access import active_domain_settings
@@ -152,8 +151,50 @@ def _is_advanced(scene) -> bool:
 
 
 def draw_quality(layout, scene):
-    """The Quality tier, drawn on the group that owns it."""
-    return _prop(layout, scene, "quality")
+    """The Quality tier, drawn on the group that owns it, with what it means here.
+
+    Under the dropdown: a note when the tier's values were edited by hand (with
+    a one-click way back), or, on a file saved before 4.2, that the tier still
+    works as the old hidden multiplier until it is chosen again.
+    """
+    from . import quality_tiers
+
+    row = _prop(layout, scene, "quality")
+    fs = getattr(scene, "fluidsim", None)
+    tier = str(getattr(fs, "quality", "CUSTOM"))
+    if tier == "CUSTOM" or active_domain_settings(scene) is None:
+        return row
+    if not quality_tiers.is_explicit(scene):
+        if tier != "PREVIEW":
+            note = layout.row()
+            note.active = False
+            note.label(text="Older file: pick the tier again to update", icon="INFO")
+        return row
+    summary = quality_tiers.tier_summary(scene)
+    if summary:
+        line = layout.row()
+        line.active = False
+        line.label(text=summary, icon="TIME")
+    notice = quality_tiers.tier_notice(scene)
+    if notice:
+        layout.label(text=notice, icon="INFO")
+    edited = quality_tiers.edited_settings(scene)
+    if edited:
+        box = layout.row(align=True)
+        box.label(text="Edited by hand", icon="MODIFIER")
+        box.operator("fluidsim.apply_quality_tier", text=f"Reset to {tier.title()}",
+                     icon="LOOP_BACK")
+    return row
+
+
+def draw_liquid_preset(layout, scene):
+    """Liquid dropdown and its Apply button, plus which liquid was applied last."""
+    fs = scene.fluidsim
+    row = layout.row(align=True)
+    _prop(row, scene, "product_preset")
+    apply = row.row(align=True)
+    apply.enabled = fs.product_preset not in {"", "NONE"}
+    apply.operator("fluidsim.apply_product_preset", text="Apply", icon="CHECKMARK")
 
 
 def draw_narrow_band(layout, scene, domain):
@@ -205,26 +246,20 @@ class FLUIDSIM_STAGE_PT_setup(FluidSimStagePanel, bpy.types.Panel):
             box.label(text="Start here: no liquid domain yet", icon="INFO")
             draw_guided_setup_buttons(box)
 
-        layout.prop(fs, "ui_mode", expand=True)
         draw_quality(layout, scene)
+        draw_liquid_preset(layout, scene)
 
-        preset = layout.row(align=True)
-        _prop(preset, scene, "product_preset", text="")
-        apply_col = preset.row(align=True)
-        apply_col.enabled = fs.product_preset not in {"", "NONE"}
-        apply_col.operator("fluidsim.apply_product_preset", text="Apply", icon="PRESET")
-        if fs.active_preset_id:
-            layout.label(text=f"Applied: {fs.active_preset_id}", icon="CHECKMARK")
+        if domain is not None:
+            layout.separator()
+            draw_property(layout, fs, "domain_object")
+            column = layout.column(align=True)
+            for name in SETUP_DOMAIN_PROPS:
+                _prop(column, scene, name)
+            draw_resolution_readout(layout, scene)
+            draw_narrow_band(layout, scene, domain)
 
-        if domain is None:
-            return
         layout.separator()
-        draw_property(layout, fs, "domain_object")
-        column = layout.column(align=True)
-        for name in SETUP_DOMAIN_PROPS:
-            _prop(column, scene, name)
-        draw_resolution_readout(layout, scene)
-        draw_narrow_band(layout, scene, domain)
+        layout.prop(fs, "ui_mode", expand=True)
 
 
 class FLUIDSIM_STAGE_PT_setup_advanced(FluidSimStagePanel, bpy.types.Panel):
@@ -329,8 +364,10 @@ class FLUIDSIM_STAGE_PT_simulate(FluidSimStagePanel, bpy.types.Panel):
 
         body = layout
         if _playback_only():
-            layout.label(text=PLAYBACK_ONLY_TEXT, icon="ERROR")
-            layout.label(text="Simulation needs a CUDA GPU; baked caches still play.")
+            # The status panel above already says why; one short line here.
+            note = layout.row()
+            note.active = False
+            note.label(text="Simulating needs an NVIDIA GPU", icon="INFO")
             body = layout.column()
             body.enabled = False
 
@@ -543,7 +580,9 @@ class FLUIDSIM_STAGE_PT_bake(FluidSimStagePanel, bpy.types.Panel):
             # No solver here: load a cache, play it, export from it. Baking and
             # solver-driven export need CUDA, so they are not offered.
             layout.separator()
-            layout.label(text=PLAYBACK_ONLY_TEXT, icon="ERROR")
+            note = layout.row()
+            note.active = False
+            note.label(text="Baking needs an NVIDIA GPU", icon="INFO")
             draw_cache_refusal(layout, context)
             draw_cache_playback(layout, context)
             layout.separator()

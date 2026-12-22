@@ -123,6 +123,7 @@ Add-on runtime logic that runs without Blender: settings, capacity, scene bridge
 | `test_phase2_review_repairs.py` | Regressions for the Phase 2 review repairs. | CUDA |
 | `test_preset_schema_matches_properties.py` | The preset schema matches the Blender properties it assigns. | - |
 | `test_quality_contract.py` | Pure and caller-parity tests for the authoritative quality resolver. | - |
+| `test_quality_tiers.py` | Quality tiers are sized to the domain, written as real values, and never overlap the liquid presets. | - |
 | `test_registration.py` | One registration table; operators discovered from their modules. | - |
 | `test_readback_stride_and_discovery.py` | Device-side display decimation and lazy Warp discovery contracts. | - |
 | `test_scene_access.py` | Active Domain accessors and scene identity have one owner. | - |
@@ -198,6 +199,9 @@ Cache IO and output publication. Named `cache_io`, not `io`, so it cannot shadow
 
 Operators, panels, guided setup and artist workflows tested against a stub `bpy`. Kept in one folder because these files import each other.
 
+`test_effect_authoring_guards.py` covers referenced-key rename protection,
+numeric bound switches, and preference guards on authoring operators.
+
 | File | Covers | Needs |
 |---|---|---|
 | `test_artist_apply.py` | Restart decisions follow the registry and preserve progress on cancellation. | - |
@@ -211,12 +215,14 @@ Operators, panels, guided setup and artist workflows tested against a stub `bpy`
 | `test_deck_parity.py` | Every Liquid Deck control targets an existing operator or property that a panel also draws. | - |
 | `test_deck_tokens.py` | Liquid Deck colour tokens keep text and controls readable on dark and light themes. | - |
 | `test_file_compat.py` | 2.0 recognizes .blend files saved before FluidSim 1.1 and says so. | - |
+| `test_icon_names.py` | Every icon name the add-on draws exists in Blender 5.2 (`blender_5_2_icons.txt`). | - |
 | `test_operator_panel_behavior.py` | Operator and runtime regressions retained after the Properties UI migration. | CUDA |
 | `test_operator_poll_and_guards.py` | Guard regressions: operator polls, panel draw safety, released solvers, and out-of-domain topology boxes. | - |
 | `test_phase3_source_ui_schema.py` | Phase 3 source-UI schema contract. | - |
+| `test_panel_draw_guard.py` | One failing line in a panel shows an error line instead of hiding the rest. | - |
 | `test_phase4_pending_interaction.py` | Behavioral contracts for Phase-4 pending/reinitialize interaction. | - |
 | `test_simulation_admission.py` | Characterization and ownership contracts for Simulation Admission. | - |
-| `test_ui_tooltip_contract.py` | Static contract for user-facing Blender tooltip metadata. | - |
+| `test_ui_tooltip_contract.py` | Tooltips are short (90 characters, one line) and say what the setting does. | - |
 
 ## `gate/`
 
@@ -317,7 +323,7 @@ Not collected by pytest (no `test_` prefix). Each is run as `blender --backgroun
 | `blender_volume_source_acceptance.py` | Phase 2 source acceptance, a thin wrapper over `_phase2_source_acceptance_common.py`. |
 | `blender_whitewater_truth_acceptance.py` | Blender/CUDA acceptance for render-independent SDF and honest overflow. |
 
-### Manual probes, deliberately not run by the gate (9)
+### Manual probes, deliberately not run by the gate (10)
 
 | Script | Why the gate does not run it |
 |---|---|
@@ -326,6 +332,7 @@ Not collected by pytest (no `test_` prefix). Each is run as `blender --backgroun
 | `blender_artist_context_consent_acceptance.py` | needs real editor contexts and simulated ESC/RET events in a GUI session |
 | `blender_artist_workflow_acceptance.py` | GUI timeline probe: call start(report_path) in a GUI session |
 | `blender_effect_add_invoke_acceptance.py` | needs the interactive Add Effect search popup |
+| `blender_effect_authoring_update_acceptance.py` | foreground installed-package RNA/operator probe; requires isolated profile, candidate hash verification and a separately allocated CUDA lane |
 | `blender_particle_autogrowth_live_review.py` | profile-safe live review via tools/gate/launch_profile_safe_addon_review.py; leaves the GUI open |
 | `blender_performance_playback_benchmark.py` | separate foreground handler/visibility evidence; the mandatory saved-demo budget runs via tools/benchmark_versions.py |
 | `blender_phase1_source_ui_acceptance.py` | profile-safe interactive review via tools/gate/launch_profile_safe_addon_review.py |

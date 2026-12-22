@@ -411,7 +411,11 @@ class FLUIDSIM_PT_scene_setup(FluidSimScenePanel, bpy.types.Panel):
         # and the Quality target sit at the top of the first panel so every user
         # meets them before any deep-config surface.
         layout.prop(fs, "ui_mode", expand=True)
-        layout.prop(fs, "quality")
+        # One drawing of Quality and Liquid for the sidebar and Properties.
+        from .ui_stages import draw_liquid_preset, draw_quality
+
+        draw_quality(layout, context.scene)
+        draw_liquid_preset(layout, context.scene)
         if fs.setup_mode:
             layout.label(text=f"Current setup: {fs.setup_mode.replace('_', ' ').title()}", icon="MOD_FLUIDSIM")
         primary = layout.row(align=True)
@@ -427,21 +431,16 @@ class FLUIDSIM_PT_scene_setup(FluidSimScenePanel, bpy.types.Panel):
 
 
 class FLUIDSIM_PT_scene_presets(FluidSimScenePanel, bpy.types.Panel):
-    bl_label = "Product Presets"
+    bl_label = "Liquid Presets"
     bl_idname = "FLUIDSIM_PT_scene_presets"
     bl_parent_id = "FLUIDSIM_PT_scene_setup"
 
     def draw(self, context):
         layout = _layout(self)
         fs = context.scene.fluidsim
-        layout.prop(fs, "product_preset", text="Preset")
-        row = layout.row(align=True)
-        apply_row = row.row(align=True)
-        apply_row.enabled = fs.product_preset not in {"", "NONE"}
-        apply_row.operator("fluidsim.apply_product_preset", text="Apply Selected Preset", icon="PRESET")
-        row.operator("fluidsim.save_product_preset", text="Save Current Settings as Preset…", icon="FILE_TICK")
+        layout.operator("fluidsim.save_product_preset", text="Save as My Liquid…", icon="FILE_TICK")
         if fs.active_preset_id:
-            layout.label(text=f"Applied: {fs.active_preset_id}", icon="CHECKMARK")
+            layout.label(text=f"Last applied: {fs.active_preset_id}", icon="CHECKMARK")
 
 
 class FLUIDSIM_PT_scene_domain(FluidSimScenePanel, bpy.types.Panel):
@@ -1066,7 +1065,9 @@ def draw_cache_playback(layout, context):
         layout.operator("fluidsim.cache_playback_stop", text="Exit Cache Playback", icon="LOOP_BACK")
     else:
         layout.operator("fluidsim.cache_preview_start", text="Play Cache", icon="PLAY")
-    layout.label(text="Cache playback does not allocate the solver.", icon="INFO")
+    note = layout.row()
+    note.active = False
+    note.label(text="Plays saved frames. No GPU needed", icon="INFO")
 
 
 def draw_cache_bake(layout, context, show_all=False):

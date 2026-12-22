@@ -154,6 +154,25 @@ def test_strict_degenerate_refusal_is_unchanged(monkeypatch):
     assert entry is None and "degenerate" in error
 
 
+def test_filtered_mesh_reuse_records_degenerate_triangles_for_strict_consumers(monkeypatch):
+    fake = _fake_warp(monkeypatch)
+    obj = _Object([[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 1, 2]], np.eye(4))
+    depsgraph = SimpleNamespace(updates=[SimpleNamespace(id=obj)])
+    inputs = si.SceneInputs()
+    key = ("shared", 1)
+    clean, error = inputs._evaluated_mesh(
+        obj, depsgraph, key, sync_generation=inputs.begin_sync(), strict_degenerate=False)
+    assert not error and not clean["had_degenerate"]
+
+    obj.tris = np.array([[0, 1, 2], [0, 0, 1]], dtype=np.int32)
+    filtered, error = inputs._evaluated_mesh(
+        obj, depsgraph, key, sync_generation=inputs.begin_sync(), strict_degenerate=False)
+    assert not error and filtered is clean and len(fake.built) == 1
+
+    rejected, error = inputs._evaluated_mesh(obj, depsgraph, key, strict_degenerate=True)
+    assert rejected is None and "degenerate" in error
+
+
 def _staged(device_for_meshes):
     rng = np.random.default_rng(9)
     verts, tris = _random_mesh(rng, 200, unused=3)

@@ -71,6 +71,38 @@ def test_prewarmed_pointcloud_first_live_write_does_not_realloc(monkeypatch):
     assert output_publication._needs_realloc(pc, 100, wants_color=False) is False
 
 
+def test_preparation_updates_only_known_empty_cloud_to_admitted_schema(monkeypatch):
+    publication = _import_viewport(monkeypatch)
+    settings = SimpleNamespace(export_attributes=True, whitewater_attribute_age=True,
+                               whitewater_attribute_lifetime=True)
+    policy = SimpleNamespace(family="whitewater", name=publication.WHITEWATER_NAME,
+                             material="ensure_whitewater_material")
+    materials = SimpleNamespace(ensure_whitewater_material=lambda *_: None)
+    initial = publication._new_prewarmed_pointcloud(policy.name, ("type",))
+    installed = []
+
+    def install(obj, cloud, previous):
+        assert obj.data is previous
+        installed.append(cloud)
+        obj.data = cloud
+
+    monkeypatch.setattr(publication, "_install_point_datablock", install)
+    monkeypatch.setattr(publication, "_ensure_material", lambda *_: None)
+    for live_count in (None, 15, 0):
+        obj = SimpleNamespace(type="POINTCLOUD", name=policy.name, data=initial,
+                              get=lambda _tag, count=live_count: count)
+        monkeypatch.setattr(publication, "_ensure_point_object", lambda *_: obj)
+        publication._prepare_family(None, policy, materials, settings)
+        if live_count != 0:
+            assert obj.data is initial
+        else:
+            assert obj.data is installed[0]
+            keys = ("age", "lifetime", "type")
+            assert not publication._needs_realloc(obj.data, 100, False, keys)
+            publication._prepare_family(None, policy, materials, settings)
+            assert len(installed) == 1
+
+
 def test_bare_pointcloud_without_prewarm_still_needs_realloc(monkeypatch):
     """Baseline: an un-prewarmed cloud (the pre-patch state) does realloc.
 

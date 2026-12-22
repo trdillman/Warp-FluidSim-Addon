@@ -80,6 +80,8 @@ def _remove_draw_handler():
         _DRAW_HANDLE = None
     if _RENDERER is not None:
         try:
+            # CUDA retirement failures are quarantined before the renderer
+            # is released, keeping the underlying GL owners alive.
             _RENDERER.free()
         except Exception:  # noqa: BLE001 - teardown must not raise
             pass

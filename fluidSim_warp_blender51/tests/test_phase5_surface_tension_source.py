@@ -74,7 +74,7 @@ def test_phase5_presets_are_strict_and_physically_labelled(tmp_path):
         "surface_tension_coefficient"
     ]
     assert "nonphysical" in stylized.description
-    assert physical.source_version == stylized.source_version == "1.0.250"
+    assert physical.source_version == stylized.source_version == "4.2.0"
 
 
 def test_frame_stats_source_guards_json_against_infinity():

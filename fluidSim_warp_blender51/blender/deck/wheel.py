@@ -182,8 +182,7 @@ class FLUIDSIM_OT_radial_wheel(bpy.types.Operator):
     bl_idname = "fluidsim.radial_wheel"
     bl_label = "FluidSim Radial Wheel"
     bl_description = (
-        "Open a radial wheel with six actions per page; use Previous/Next, arrow "
-        "keys or scrolling to change pages. Click outside or press Esc to close")
+        "Open a wheel of six quick actions. Scroll or use arrows for more pages")
 
     @classmethod
     def poll(cls, context):
