@@ -2,7 +2,8 @@
 import copy
 import unittest
 
-from validation import validate_instrumented_solver, validate_receipts, validate_playback, validate_result
+from validation import (validate_instrumented_solver, validate_particle_snapshot,
+                        validate_receipts, validate_playback, validate_result)
 
 
 class EvidenceTests(unittest.TestCase):
@@ -51,6 +52,13 @@ class EvidenceTests(unittest.TestCase):
                                       ([1], [2, 3], ["a", "b"])):
             with self.assertRaises(RuntimeError):
                 validate_playback(1, 2, times, states, hashes)
+
+    def test_only_the_initial_particle_snapshot_may_be_empty(self):
+        validate_particle_snapshot(0, True, initial=True)
+        validate_particle_snapshot(3, True)
+        for count, finite, initial in ((0, True, False), (3, False, True), (3, False, False)):
+            with self.assertRaisesRegex(RuntimeError, "empty or nonfinite particle state"):
+                validate_particle_snapshot(count, finite, initial=initial)
 
     def test_empty_kernel_trace(self):
         with self.assertRaises(RuntimeError):

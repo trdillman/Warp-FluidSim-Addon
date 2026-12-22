@@ -22,7 +22,8 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from validation import require, validate_instrumented_solver, validate_playback, validate_result
+from validation import (require, validate_instrumented_solver, validate_particle_snapshot,
+                        validate_playback, validate_result)
 
 CFG = json.loads(sys.argv[sys.argv.index("--") + 1])
 REPO = Path(CFG["repo"])
@@ -75,9 +76,9 @@ def start():
             "live solver is not on the benchmark CUDA device")
 
 
-def digest():
+def digest(*, initial=False):
     positions = session().solver.particle_positions()
-    require(positions.size > 0 and np.isfinite(positions).all(), "empty or nonfinite particle state")
+    validate_particle_snapshot(positions.size, np.isfinite(positions).all(), initial=initial)
     return hashlib.sha256(positions.tobytes()).hexdigest()
 
 
@@ -85,7 +86,8 @@ def play(on_frame=None, *, instrumented_solver=None):
     frame_ms = []
     solver = session().solver
     initial_frame = int(solver.frame)
-    initial_hash = digest()
+    # Initial-fill sources seed during the first measured solver transition.
+    initial_hash = digest(initial=True)
     states = []
     for frame in range(scene.frame_start + 1, FRAMES + 1):
         if on_frame:

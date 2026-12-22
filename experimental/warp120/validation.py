@@ -16,6 +16,10 @@ def validate_instrumented_solver(expected, actual):
             "solver was replaced during instance-instrumented playback")
 
 
+def validate_particle_snapshot(size, finite, *, initial=False):
+    require(finite and (initial or size > 0), "empty or nonfinite particle state")
+
+
 def validate_receipts(cfg, code, child, lease):
     require(code == 0, f"Blender gate exit {code}")
     require(isinstance(child, dict) and isinstance(lease, dict), "missing/malformed receipt")
