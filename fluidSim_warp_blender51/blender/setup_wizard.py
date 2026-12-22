@@ -358,17 +358,16 @@ def _tier_cell_size(scene, selected, gravity, depsgraph) -> float | None:
 
     Sized from the selection alone, never from the domain being replaced: a
     first guess comes from the unpadded selection, the box is padded with that
-    guess, and the tier's size is taken from the padded box. None for Custom,
-    where the wizard keeps the preset's or the domain's own size.
+    guess, and the tier's size is taken from the padded box. Custom and legacy
+    scenes keep the preset's or the domain's own size.
     """
     from ..sim.quality_contract import TIER_RECIPES, tier_divisions
 
+    from .quality_tiers import is_explicit, scene_scale
+
     tier = str(getattr(scene.fluidsim, "quality", "CUSTOM")).upper()
-    if tier not in TIER_RECIPES:
+    if tier not in TIER_RECIPES or not is_explicit(scene):
         return None
-
-    from .quality_tiers import scene_scale
-
     scale = scene_scale(scene)
 
     def cell(lo, hi):
@@ -884,8 +883,8 @@ def _setup_selected_transaction(context, mode: str, preset_id: str = "") -> Setu
             _fit_domain_keeping_voxel(
                 context, scene, domain, domain_fs, bounds, wizard_voxel)
             # The scene's Quality tier sizes resolution, substeps and the
-            # particle reserve for the fitted domain (Custom keeps them).
-            if str(getattr(scene.fluidsim, "quality", "CUSTOM")) != "CUSTOM":
+            # particle reserve for the fitted domain once explicitly selected.
+            if tier_voxel is not None:
                 quality_tiers.apply_tier(scene)
             if mode == "QUICK_CONTAINER":
                 minimum, maximum = bounds

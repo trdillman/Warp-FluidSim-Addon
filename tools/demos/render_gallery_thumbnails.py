@@ -19,6 +19,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+from tempfile import TemporaryDirectory
 
 import bpy
 
@@ -77,6 +78,35 @@ def _frame_camera(scene, demo_id: str) -> None:
     scene.camera = cam
 
 
+def _publish_thumbnail(render, path: str) -> None:
+    # Stage on the checkout volume, outside the extension copied by packagers.
+    # The previous thumbnail survives until a complete render is ready to publish.
+    artifact_dir = os.path.join(REPO, "artifacts")
+    os.makedirs(artifact_dir, exist_ok=True)
+    with TemporaryDirectory(prefix="gallery-thumbnail-", dir=artifact_dir) as staging:
+        staged = os.path.join(staging, os.path.basename(path))
+        render.filepath = staged
+        try:
+            outcome = bpy.ops.render.render(write_still=True)
+        finally:
+            render.filepath = path
+        if "FINISHED" not in outcome or not os.path.isfile(staged):
+            raise RuntimeError(f"thumbnail render did not write an image: {outcome}")
+        with open(staged, "rb") as image:
+            signature = image.read(8)
+            image.seek(max(8, os.fstat(image.fileno()).st_size - 12))
+            footer = image.read()
+        if signature != b"\x89PNG\r\n\x1a\n" or footer != b"\x00\x00\x00\x00IEND\xae\x42\x60\x82":
+            raise RuntimeError("thumbnail render did not write a complete PNG")
+        loaded = bpy.data.images.load(staged, check_existing=False)
+        try:
+            if tuple(loaded.size) != (SIZE, SIZE):
+                raise RuntimeError("thumbnail render did not write a PNG at the gallery size")
+        finally:
+            bpy.data.images.remove(loaded)
+        os.replace(staged, path)
+
+
 def render_demo(demo_id: str) -> str:
     bpy.ops.wm.read_homefile(use_empty=True)
     enable_repo_addon(REPO, default_set=False, persistent=False)
@@ -86,41 +116,42 @@ def render_demo(demo_id: str) -> str:
     scene = bpy.context.window.scene if bpy.context.window else bpy.data.scenes[-1]
     from fluidSim_warp_blender51.blender import scene_bridge
 
-    if not scene.fluidsim.live:
-        scene.fluidsim.live = True
-    start = scene.frame_start
-    target = start + SHOT_FRAMES.get(demo_id, 40)
-    began = time.perf_counter()
-    for frame in range(start + 1, target + 1):
-        scene.frame_set(frame)
-    sess = scene_bridge.session()
-    if not (sess.active and sess.frame_stats):
-        raise RuntimeError(f"{demo_id}: live solver inactive at frame {target}")
-    # Playback switches Live off when a frame is refused (for example a
-    # capacity limit) but keeps the solver; that run stopped early.
-    reached = int(getattr(sess, "last_frame", -1))
-    if not scene.fluidsim.live or reached != target:
-        raise RuntimeError(
-            f"{demo_id}: simulation stopped early (live={scene.fluidsim.live}, "
-            f"reached frame {reached} of {target}): {scene.fluidsim.status}")
-    step_s = time.perf_counter() - began
+    try:
+        if not scene.fluidsim.live:
+            scene.fluidsim.live = True
+        start = scene.frame_start
+        target = start + SHOT_FRAMES.get(demo_id, 40)
+        began = time.perf_counter()
+        for frame in range(start + 1, target + 1):
+            scene.frame_set(frame)
+        sess = scene_bridge.session()
+        if not (sess.active and sess.frame_stats):
+            raise RuntimeError(f"{demo_id}: live solver inactive at frame {target}")
+        # Playback switches Live off when a frame is refused (for example a
+        # capacity limit) but keeps the solver; that run stopped early.
+        reached = int(getattr(sess, "last_frame", -1))
+        if not scene.fluidsim.live or reached != target:
+            raise RuntimeError(
+                f"{demo_id}: simulation stopped early (live={scene.fluidsim.live}, "
+                f"reached frame {reached} of {target}): {scene.fluidsim.status}")
+        step_s = time.perf_counter() - began
 
-    _frame_camera(scene, demo_id)
-    render = scene.render
-    render.engine = _eevee_engine()
-    render.resolution_x = render.resolution_y = SIZE
-    render.resolution_percentage = 100
-    render.image_settings.file_format = "PNG"
-    render.image_settings.color_mode = "RGB"
-    render.film_transparent = False
-    eevee = getattr(scene, "eevee", None)
-    if eevee is not None and hasattr(eevee, "taa_render_samples"):
-        eevee.taa_render_samples = 16
-    os.makedirs(OUT_DIR, exist_ok=True)
-    path = os.path.join(OUT_DIR, f"{demo_id}.png")
-    render.filepath = path
-    bpy.ops.render.render(write_still=True)
-    scene.fluidsim.live = False
+        _frame_camera(scene, demo_id)
+        render = scene.render
+        render.engine = _eevee_engine()
+        render.resolution_x = render.resolution_y = SIZE
+        render.resolution_percentage = 100
+        render.image_settings.file_format = "PNG"
+        render.image_settings.color_mode = "RGB"
+        render.film_transparent = False
+        eevee = getattr(scene, "eevee", None)
+        if eevee is not None and hasattr(eevee, "taa_render_samples"):
+            eevee.taa_render_samples = 16
+        os.makedirs(OUT_DIR, exist_ok=True)
+        path = os.path.join(OUT_DIR, f"{demo_id}.png")
+        _publish_thumbnail(render, path)
+    finally:
+        scene.fluidsim.live = False
     print(f"GALLERY-THUMBNAIL {demo_id} frame={target} sim_s={step_s:.1f} -> {path}")
     return path
 
