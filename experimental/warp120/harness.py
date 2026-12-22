@@ -19,6 +19,10 @@ import traceback
 from pathlib import Path
 
 import bpy
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from validation import require, validate_playback, validate_result
 
 CFG = json.loads(sys.argv[sys.argv.index("--") + 1])
 REPO = Path(CFG["repo"])
@@ -29,20 +33,26 @@ bpy.ops.wm.open_mainfile(filepath=str(REPO / "demos" / f"{CFG['demo']}.blend"))
 enable_repo_addon(str(REPO))
 import warp as wp  # noqa: E402
 
+require(wp.__version__ == CFG["warp_full_version"], "unexpected Warp version")
+require(Path(CFG["warp_site"]).resolve() in Path(wp.__file__).resolve().parents,
+        "Warp was imported outside the selected runtime")
 wp.config.kernel_cache_dir = CFG["cache"]
 if CFG.get("wide") is not None:
     wp.config.enable_wide_array_access = bool(CFG["wide"])
 wp.init()
 DEVICE = "cuda:0"
+require(wp.get_device(DEVICE).is_cuda, "CUDA device unavailable")
 PKG = "fluidSim_warp_blender51"
 bridge = sys.modules[PKG + ".blender.scene_bridge"]
 scene = bpy.context.scene
 fs = scene.fluidsim
 fs.cache_enabled = False
 fs.cache_playback_enabled = False
-FRAMES = int(CFG.get("frames") or scene.frame_end)
+FRAMES = int(CFG.get("frames", scene.frame_end))
+require(scene.frame_start < FRAMES <= scene.frame_end, "invalid measured frame range")
 
-result = {"demo": CFG["demo"], "warp": wp.__version__, "warp_file": wp.__file__,
+result = {"run_id": CFG["run_id"], "mode": CFG["mode"], "device": DEVICE,
+          "lease_id": os.environ.get("BGATE_LEASE_ID"), "demo": CFG["demo"], "warp": wp.__version__, "warp_file": wp.__file__,
           "wide": getattr(wp.config, "enable_wide_array_access", None),
           "pid": os.getpid(), "frames": FRAMES, "runs": []}
 
@@ -63,11 +73,16 @@ def start():
 
 def digest():
     positions = session().solver.particle_positions()
-    return hashlib.sha256(positions.tobytes()).hexdigest()[:16]
+    require(positions.size > 0 and np.isfinite(positions).all(), "empty or nonfinite particle state")
+    return hashlib.sha256(positions.tobytes()).hexdigest()
 
 
 def play(on_frame=None):
     frame_ms = []
+    solver = session().solver
+    initial_frame = int(solver.frame)
+    initial_hash = digest()
+    states = []
     for frame in range(scene.frame_start + 1, FRAMES + 1):
         if on_frame:
             on_frame(frame)
@@ -75,13 +90,22 @@ def play(on_frame=None):
         begin = time.perf_counter()
         scene.frame_set(frame)
         solver = session().solver
+        require(solver is not None and fs.live, "solver stopped during playback")
         solver.surface_mesh()
         wp.synchronize_device(DEVICE)
         frame_ms.append((time.perf_counter() - begin) * 1000)
+        states.append(int(solver.frame))
     solver = session().solver
     verts, tris = solver.surface_mesh()
-    final = {"particles": int(fs.stat_particles), "whitewater": int(fs.stat_whitewater),
-             "tris": int(tris.size // 3), "hash": digest(),
+    final_hash = digest()
+    validate_playback(initial_frame, FRAMES - scene.frame_start, frame_ms, states,
+                      [initial_hash, final_hash])
+    require(np.isfinite(verts).all() and verts.size > 0 and tris.size > 0,
+            "invalid/empty surface output")
+    require(int(fs.stat_particles) > 0, "no active particles")
+    final = {"initial_hash": initial_hash, "frame_ms": frame_ms, "solver_frames": states,
+             "particles": int(fs.stat_particles), "whitewater": int(fs.stat_whitewater),
+             "tris": int(tris.size // 3), "hash": final_hash,
              "solver_frame": int(solver.frame), "status": fs.status}
     return frame_ms, final
 
@@ -254,10 +278,20 @@ def mode_hook():
 try:
     {"check": mode_check, "stages": mode_stages, "kernels": mode_kernels,
      "hostprofile": mode_hostprofile, "hook": mode_hook}[CFG["mode"]]()
+    validate_result(CFG, result)
     result["ok"] = True
 except Exception:  # noqa: BLE001
     result["ok"] = False
     result["error"] = traceback.format_exc()
     print(result["error"], flush=True)
-Path(CFG["out"]).write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+out = Path(CFG["out"])
+tmp = out.with_suffix(".partial.json")
+try:
+    tmp.write_text(json.dumps(result, indent=1, default=str, allow_nan=False), encoding="utf-8")
+except ValueError:
+    result = {"ok": False, "run_id": CFG["run_id"], "error": traceback.format_exc()}
+    tmp.write_text(json.dumps(result, indent=1), encoding="utf-8")
+tmp.replace(out)
 print("HARNESS-DONE", result["ok"], flush=True)
+if not result["ok"]:
+    raise RuntimeError("benchmark evidence rejected")
