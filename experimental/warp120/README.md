@@ -23,3 +23,24 @@ python experimental/warp120/run_bcd.py SUFFIX exclusive
 | `g_scan_ab.py` | whole-frame A/B of a reused scan buffer |
 
 Hooks run with `... bl.py LABEL 1.20 dam_break hook hook='"<path to hook>"'`.
+
+## Evidence contract
+
+Use a fresh LABEL/SUFFIX for every campaign; existing labels are reserved to
+avoid overwriting evidence. Only exclusive, local, sampled clean leases are
+accepted. A missing report, nonzero Blender exit, stale or mismatched receipt,
+wrong Warp import, invalid timing, non-advancing solver, empty output, or
+missing required probe work aborts the campaign with a nonzero exit. Keep the
+JSON, lease receipt and log together. The child's `ok` alone is not a verdict.
+Optional graph capability errors are recorded as errors, never as successful
+graph timings. No result is a production release qualification.
+
+Run the pure evidence regressions from the repository root:
+
+```
+python -m unittest discover -s experimental/warp120
+```
+
+Then rerun A/B/C/D and G on Blender 5.2 with both local runtime versions and
+fresh labels. Review the raw results and graph-specific errors before adopting
+any features. The production addon and runtime pins are unchanged.
