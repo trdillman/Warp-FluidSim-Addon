@@ -1348,6 +1348,7 @@ def _record_published_surface(scene, payload):
     )
     try:
         handler.sync_registration()
+        handler.tag_redraw()
     except Exception:  # noqa: BLE001
         pass
     return _LATEST_PUBLISHED_SURFACE
