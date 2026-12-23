@@ -1254,9 +1254,12 @@ def _prepare_profile_run(args, addon_utils, bmesh, bpy):
     configure_output_attribute_profile(ds, args.output_attributes)
 
     if args.particles:
+        fs.liquid_display_mode = "PARTICLES"
         fs.liquid_view_mode = "PARTICLES"
     else:
+        fs.liquid_display_mode = "SURFACE"
         fs.liquid_view_mode = "SURFACE"
+    fs.liquid_preview_enabled = False
     fs.particle_display_fraction = 1.0
     fs.cache_enabled = False  # timed manually below
 
