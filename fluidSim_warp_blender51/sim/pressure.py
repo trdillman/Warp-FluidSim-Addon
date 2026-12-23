@@ -85,8 +85,8 @@ PCG_STALL_WINDOW = 100
 # so these three constants are the single source of truth for the V-cycle.
 PRECONDITIONER_JACOBI = "JACOBI"
 PRECONDITIONER_MULTIGRID = "MULTIGRID"
-MG_PRE_SMOOTH = 2
-MG_POST_SMOOTH = 2
+MG_PRE_SMOOTH = 1
+MG_POST_SMOOTH = 1
 MG_OMEGA = 0.67
 # Hierarchy: level l (0 = the pressure grid) has leaf side 8 >> l voxels, so
 # 512, 64, 8 and 1 cells per leaf. The coarsest level is solved by a fixed
