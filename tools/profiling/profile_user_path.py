@@ -92,11 +92,10 @@ USER_PATH_CONTRACT = {
 
 
 DEFAULT_SURFACE_ATTRIBUTE_KEYS = ("velocity", "motion")
-# Warp's sparse extractor reads two compacted cell totals in the add-on,
-# then two bounds and three scan totals inside Warp. The final two calls
-# fetch vertices and indices. The dense grid paths read one combined bounds
-# buffer plus vertices and indices.
-SURFACE_MESH_NUMPY_CALLS_PER_PUBLICATION = {"sparse": 9, "dense": 3, "nets": 3}
+# The canonical-edge sparse extractor reads one packed int64 count total plus
+# vertices and indices (3 host transfers total). The dense grid paths read one
+# combined bounds buffer plus vertices and indices.
+SURFACE_MESH_NUMPY_CALLS_PER_PUBLICATION = {"sparse": 3, "dense": 3, "nets": 3}
 SURFACE_ATTRIBUTE_READBACKS_PER_PUBLICATION = {
     "off": 0,
     "default": 1,

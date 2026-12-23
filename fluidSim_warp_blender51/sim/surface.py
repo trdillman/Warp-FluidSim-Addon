@@ -34,6 +34,7 @@ from .fields import (
 )
 from .registry import register_fn
 from .surface_anisotropy import AnisotropicSurfacer, k_blend_by_weight
+from .surface_mc import SparseMCExtractor
 
 try:  # Warp >= 1.18: sparse marching cubes over a caller-supplied cell list.
     from warp.geometry import (
@@ -1736,6 +1737,7 @@ class SurfaceExtractor:
         self._dense_dim = None
         self._bounds = wp.zeros(6, dtype=wp.int32, device=device)
         # Sparse backend scratch, grown monotonically within a session.
+        self._sparse_mc = SparseMCExtractor(device) if backend == "sparse" else None
         self._cell_flags = None
         self._cell_offsets = None
         self._cells = None
@@ -1760,10 +1762,13 @@ class SurfaceExtractor:
             )
 
     def reset_buffers(self):
-        """Release cached dense extraction buffers after a simulation reset."""
+        """Release cached dense and sparse extraction buffers after a simulation reset."""
         self._mc = None
         self._dense = None
         self._dense_dim = None
+        sparse_mc = getattr(self, "_sparse_mc", None)
+        if sparse_mc is not None:
+            sparse_mc.reset()
         self._cell_flags = None
         self._cell_offsets = None
         self._cells = None
@@ -1804,54 +1809,11 @@ class SurfaceExtractor:
         return self._extract_dense(sdf_field, iso)
 
     def _extract_sparse(self, sdf_field, iso):
-        g = self.grid
-        n_leaves = int(getattr(g, "active_leaf_count", 0))
-        if n_leaves <= 0:
-            return self._empty()
-        n_candidates = n_leaves * _CELLS_PER_LEAF
-        if self._cell_flags is None or self._cell_flags.shape[0] < n_candidates:
-            self._cell_flags = wp.zeros(n_candidates, dtype=wp.int32,
-                                        device=self.device)
-            self._cell_offsets = wp.zeros(n_candidates, dtype=wp.int32,
-                                          device=self.device)
-        flags = self._cell_flags[:n_candidates]
-        offsets = self._cell_offsets[:n_candidates]
-        background = 4.0 * g.voxel_size
-        fast_launch(
-            k_mark_surface_cells, dim=n_candidates,
-            inputs=[sdf_field.data, g.leaf_table, g.leaf_coords,
-                    g.voxels_dim, g.leaves_dim, float(iso), background],
-            outputs=[flags], device=self.device,
-        )
-        wp.utils.array_scan(flags, offsets, inclusive=False)
-        # Exclusive scan: total = last offset + last flag.
-        last_offset = offsets[n_candidates - 1:n_candidates].numpy()
-        last_flag = flags[n_candidates - 1:n_candidates].numpy()
-        n_cells = int(last_offset[0]) + int(last_flag[0])
-        if n_cells == 0:
-            return self._empty()
-        if self._cells is None or self._cells.shape[0] < n_cells:
-            self._cells = wp.zeros(n_cells, dtype=wp.vec3i, device=self.device)
-            self._corner_values = wp.zeros(8 * n_cells, dtype=wp.float32,
-                                           device=self.device)
-        cells = self._cells[:n_cells]
-        values = self._corner_values[:8 * n_cells]
-        fast_launch(
-            k_compact_surface_cells, dim=n_candidates,
-            inputs=[sdf_field.data, g.leaf_table, g.leaf_coords,
-                    g.voxels_dim, g.leaves_dim, background, flags, offsets],
-            outputs=[cells, values], device=self.device,
-        )
-        vs = float(g.voxel_size)
-        o = np.asarray(g.origin, dtype=np.float64) + 0.5 * vs
-        verts, indices = _sparse_mc_from_cells(
-            cells, values,
-            origin=wp.vec3(float(o[0]), float(o[1]), float(o[2])),
-            cell_width=vs, threshold=float(iso), device=self.device,
-        )
-        verts = np.asarray(verts.numpy(), dtype=np.float32).reshape(-1, 3)
-        tris = np.asarray(indices.numpy(), dtype=np.int32).reshape(-1, 3)
-        return verts, tris
+        sparse_mc = getattr(self, "_sparse_mc", None)
+        if sparse_mc is None:
+            sparse_mc = SparseMCExtractor(self.device)
+            self._sparse_mc = sparse_mc
+        return sparse_mc.extract(self.grid, sdf_field, iso=float(iso))
 
     def _extract_dense(self, sdf_field, iso):
         g = self.grid

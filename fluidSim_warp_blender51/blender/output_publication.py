@@ -152,6 +152,24 @@ class _PaddedScratch:
 
 
 _SCRATCH = _PaddedScratch()
+_LOOP_START_CACHE = np.zeros(0, dtype=np.int32)
+_LOOP_TOTAL_CACHE = np.zeros(0, dtype=np.int32)
+
+
+def _cached_loop_start(nt: int) -> np.ndarray:
+    global _LOOP_START_CACHE
+    if len(_LOOP_START_CACHE) < nt:
+        cap = max(nt, int(nt * 1.25))
+        _LOOP_START_CACHE = np.arange(0, cap * 3, 3, dtype=np.int32)
+    return _LOOP_START_CACHE[:nt]
+
+
+def _cached_loop_total(nt: int) -> np.ndarray:
+    global _LOOP_TOTAL_CACHE
+    if len(_LOOP_TOTAL_CACHE) < nt:
+        cap = max(nt, int(nt * 1.25))
+        _LOOP_TOTAL_CACHE = np.full(cap, 3, dtype=np.int32)
+    return _LOOP_TOTAL_CACHE[:nt]
 
 
 def publish_attribute(data, spec, values, *, live_count=None):
@@ -689,8 +707,12 @@ def _swap_mesh(obj, verts, tris, colors=None, attributes=None):
         mesh.clear_geometry()
     else:
         mesh = _new_blender_id(bpy.data.meshes.new, obj.name)
-    verts = np.ascontiguousarray(verts, dtype=np.float32)
-    tris = np.ascontiguousarray(tris, dtype=np.int32)
+    if not (isinstance(verts, np.ndarray) and verts.dtype == np.float32
+            and verts.flags.c_contiguous):
+        verts = np.ascontiguousarray(verts, dtype=np.float32)
+    if not (isinstance(tris, np.ndarray) and tris.dtype == np.int32
+            and tris.flags.c_contiguous):
+        tris = np.ascontiguousarray(tris, dtype=np.int32)
     nv = len(verts)
     nt = len(tris)
     if nt and (tris.min() < 0 or tris.max() >= nv):
@@ -710,17 +732,16 @@ def _swap_mesh(obj, verts, tris, colors=None, attributes=None):
                 "vertex_index", _rna_int_buffer(tris.ravel(), unsigned=True))
         else:
             # A C int buffer is copied as a block; per-loop vertex_index is not.
-            corners.foreach_set(
-                "value", np.ascontiguousarray(tris, dtype=np.intc).ravel())
+            corners.foreach_set("value", _rna_int_buffer(tris.ravel()))
         mesh.polygons.add(nt)
         mesh.polygons.foreach_set(
             "loop_start", _rna_int_buffer(
-                np.arange(0, nt * 3, 3, dtype=np.int32), unsigned=True))
+                _cached_loop_start(nt), unsigned=True))
         if corners is None:
             # Real meshes derive loop_total from the loop_start offsets.
             mesh.polygons.foreach_set(
                 "loop_total", _rna_int_buffer(
-                    np.full(nt, 3, dtype=np.int32), unsigned=True))
+                    _cached_loop_total(nt), unsigned=True))
         mesh.shade_smooth()
     if nv:
         _write_mesh_colors(mesh, tris, colors)

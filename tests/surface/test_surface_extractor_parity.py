@@ -238,3 +238,28 @@ def test_nets_backend_errors_clearly_without_warp_1_19(cuda_device, monkeypatch)
     monkeypatch.setattr(SURF, "SURFACE_NETS_AVAILABLE", False)
     with pytest.raises(RuntimeError, match="Warp >= 1.19"):
         SURF.SurfaceExtractor(grid, cuda_device, backend="nets")
+
+
+@needs_sparse
+@pytest.mark.parametrize("iso", [-0.015, 0.015])
+def test_sparse_and_dense_match_at_nonzero_isovalue(cuda_device, iso):
+    grid, field = _sphere_field(cuda_device, *CASES["interior"])
+    dv, dt = SURF.SurfaceExtractor(grid, cuda_device, backend="dense").extract(field, iso=iso)
+    sv, st = SURF.SurfaceExtractor(grid, cuda_device, backend="sparse").extract(field, iso=iso)
+    assert len(dt) > 0
+    assert len(sv) == len(dv) and len(st) == len(dt)
+    dense_tris = {tuple(np.roll(t, -int(np.argmin(t)))) for t in dt.tolist()}
+    assert _oriented_triangles_in(sv, st, dv) == dense_tris
+
+
+@needs_sparse
+def test_sparse_extractor_reset_buffers_and_reextract(cuda_device):
+    grid, field = _sphere_field(cuda_device, *CASES["clipped_band"])
+    ext = SURF.SurfaceExtractor(grid, cuda_device, backend="sparse")
+    v1, t1 = ext.extract(field)
+    ext.reset_buffers()
+    assert ext._sparse_mc._verts is None
+    assert ext._sparse_mc._tris is None
+    v2, t2 = ext.extract(field)
+    assert v1.tobytes() == v2.tobytes()
+    assert t1.tobytes() == t2.tobytes()
