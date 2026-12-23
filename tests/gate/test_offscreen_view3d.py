@@ -573,10 +573,12 @@ def _run_viewport_block(monkeypatch, platform, *, offscreen=(True, "ok"), grab_o
         "sys": SimpleNamespace(platform=platform, path=[]),
         "bpy": SimpleNamespace(
             context=SimpleNamespace(temp_override=temp_override),
-            ops=SimpleNamespace(screen=SimpleNamespace(
+            ops=SimpleNamespace(wm=SimpleNamespace(redraw_timer=lambda **kwargs: None),
+                                screen=SimpleNamespace(
                 screenshot_area=lambda filepath: grabs.append(filepath))),
         ),
         "check": lambda name, cond, detail="": checks.append((name, bool(cond), detail)),
+        "_frame_domain_in_view": lambda override: None,
         "_view3d_override": lambda: {"area": object()},
         "_image_has_visible_content": lambda path, min_width, min_height: (
             grab_ok, "grabbed" if grab_ok else "blank"),
