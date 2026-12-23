@@ -433,6 +433,47 @@ def k_jacobi_iteration(
 
 
 @wp.kernel
+def k_prepare_warm_start_x0(
+    prev_pressure: wp.array(dtype=float),
+    voxel_type: wp.array(dtype=wp.int32),
+    num_leaves: wp.array(dtype=wp.int32),
+    x0: wp.array(dtype=float),
+):
+    """Mask the previous substep's converged pressure onto current fluid unknowns."""
+    tid = wp.tid()
+    if tid >= num_leaves[0] * LEAF_VOLUME:
+        return
+    vt = voxel_type[tid]
+    if (vt & VOXEL_FLUID) != 0 and (vt & VOXEL_COLLISION) == 0:
+        x0[tid] = finite_pressure_value(prev_pressure[tid])
+    else:
+        x0[tid] = 0.0
+
+
+class _IntraFrameWarmStart:
+    """Reuse the previous substep's converged pressure as PCG x0 (same topology)."""
+
+    active = True
+
+    def fill(self, solver, voxel_type):
+        if not solver.last_pressure_valid:
+            return False
+        fast_launch(
+            k_prepare_warm_start_x0,
+            dim=solver._dim(),
+            inputs=[solver.pressure, voxel_type, solver.grid.num_leaves, solver.x0],
+            device=solver.device,
+        )
+        return True
+
+    def observe(self, solver, voxel_type):
+        return None
+
+
+_INTRA_FRAME_WARM_START = _IntraFrameWarmStart()
+
+
+@wp.kernel
 def k_zero_pcg_vectors(
     x: wp.array(dtype=float), r: wp.array(dtype=float),
     z: wp.array(dtype=float), p: wp.array(dtype=float),
@@ -2372,7 +2413,7 @@ class PressureSolver:
 
     def project_frame(self, velocity, voxel_type, collision_velocity,
                       voxel_counts, settings, *, max_gradient,
-                      pressure_source=None):
+                      pressure_source=None, warm_start: bool = False):
         """Build, solve, and safely apply one pressure projection."""
         resolved_quality = getattr(settings, "resolved_quality", None)
         rest_count = (resolved_quality.rest_particle_count
@@ -2390,6 +2431,8 @@ class PressureSolver:
             guess = self.learned_guess
             if guess is not None and not guess.active:
                 guess = None
+            if guess is None and warm_start and self.last_pressure_valid:
+                guess = _INTRA_FRAME_WARM_START
             self.solve_pcg(
                 voxel_type, settings.pressure_iterations,
                 effective_pressure_tolerance(

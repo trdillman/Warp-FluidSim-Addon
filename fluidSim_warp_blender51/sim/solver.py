@@ -1911,7 +1911,7 @@ class FluidSolver:
         return max(float(self.settings.cfl) * self.grid.voxel_size / safe_dt,
                    1.0e-6)
 
-    def _pressure(self, dt):
+    def _pressure(self, dt, *, warm_start: bool = False):
         s = self.settings
         # Live edits mutate self.settings in place; re-read before every solve.
         self.pressure_solver.preconditioner = s.pressure_preconditioner
@@ -1923,6 +1923,7 @@ class FluidSolver:
             s,
             max_gradient=self._cfl_speed_limit(dt),
             pressure_source=lambda: self.sourcing.apply_pressure_sources(dt),
+            warm_start=warm_start,
         )
         self.stats.pressure_iterations = status["iterations"]
         self.stats.pressure_residual = status["residual"]
@@ -2562,7 +2563,8 @@ class FluidSolver:
                 try:
                     if self.narrow_band is not None:
                         self.narrow_band.before_pressure()
-                    projected = self._pressure(dt)
+                    projected = self._pressure(
+                        dt, warm_start=(substep_index > 0 and not rebuild))
                 finally:
                     if self.narrow_band is not None:
                         self.narrow_band.after_pressure()
