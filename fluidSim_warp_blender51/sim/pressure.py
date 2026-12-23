@@ -173,6 +173,58 @@ def neighbor_flat(
 
 
 @wp.kernel
+def k_count_pressure_chunks(
+    voxel_type: wp.array(dtype=wp.int32),
+    num_leaves: wp.array(dtype=wp.int32),
+    chunk_masks: wp.array(dtype=wp.uint32),
+    chunk_counts: wp.array(dtype=wp.int32),
+):
+    """Count pressure unknowns per 32-voxel chunk and emit a 32-bit mask."""
+    cid = wp.tid()
+    limit = num_leaves[0] * LEAF_VOLUME
+    base = cid * 32
+    mask = wp.uint32(0)
+    cnt = wp.int32(0)
+    if base < limit:
+        end = wp.min(32, limit - base)
+        for k in range(end):
+            vt = voxel_type[base + k]
+            if (vt & VOXEL_FLUID) != 0 and (vt & VOXEL_COLLISION) == 0:
+                mask |= wp.uint32(1) << wp.uint32(k)
+                cnt += 1
+    chunk_masks[cid] = mask
+    chunk_counts[cid] = cnt
+
+
+@wp.kernel
+def k_scatter_pressure_chunks(
+    chunk_masks: wp.array(dtype=wp.uint32),
+    chunk_counts: wp.array(dtype=wp.int32),
+    chunk_offsets: wp.array(dtype=wp.int32),
+    n_chunks: int,
+    indices: wp.array(dtype=wp.int32),
+    count: wp.array(dtype=wp.int32),
+):
+    """Scatter ascending pressure unknown indices from 32-voxel chunk masks."""
+    cid = wp.tid()
+    if cid >= n_chunks:
+        return
+    cnt = chunk_counts[cid]
+    off = chunk_offsets[cid]
+    if cid == n_chunks - 1:
+        count[0] = off + cnt
+    if cnt == 0:
+        return
+    mask = chunk_masks[cid]
+    base = cid * 32
+    pos = off
+    for k in range(32):
+        if (mask & (wp.uint32(1) << wp.uint32(k))) != wp.uint32(0):
+            indices[pos] = base + k
+            pos += 1
+
+
+@wp.kernel
 def k_mark_pressure_unknowns(
     voxel_type: wp.array(dtype=wp.int32),
     num_leaves: wp.array(dtype=wp.int32),
@@ -455,18 +507,18 @@ class _IntraFrameWarmStart:
 
     active = True
 
-    def fill(self, solver, voxel_type):
-        if not solver.last_pressure_valid:
+    def fill(self, ps, voxel_type):
+        if not ps.last_pressure_valid:
             return False
         fast_launch(
             k_prepare_warm_start_x0,
-            dim=solver._dim(),
-            inputs=[solver.pressure, voxel_type, solver.grid.num_leaves, solver.x0],
-            device=solver.device,
+            dim=max(1, ps.grid.active_voxel_count),
+            inputs=[ps.pressure, voxel_type, ps.grid.num_leaves, ps.x0],
+            device=ps.device,
         )
         return True
 
-    def observe(self, solver, voxel_type):
+    def observe(self, ps, voxel_type):
         return None
 
 
@@ -1754,6 +1806,8 @@ class PressureSolver:
         self.x0 = wp.zeros(n, dtype=float, device=device)
         self._pressure_flags = wp.zeros(n, dtype=wp.int32, device=device)
         self._pressure_offsets = wp.zeros(n, dtype=wp.int32, device=device)
+        self._pressure_chunk_masks = wp.zeros(
+            max(1, (n + 31) // 32), dtype=wp.uint32, device=device)
         self.pressure_indices = wp.zeros(n, dtype=wp.int32, device=device)
         self._pressure_count = wp.zeros(1, dtype=wp.int32, device=device)
         self.pressure_count = 0
@@ -1829,16 +1883,22 @@ class PressureSolver:
 
     def _build_pressure_index(self, voxel_type):
         n = self._dim()
+        n_chunks = max(1, (n + 31) // 32)
         fast_launch(
-            k_mark_pressure_unknowns, dim=n,
-            inputs=[voxel_type, self.grid.num_leaves, self._pressure_flags],
+            k_count_pressure_chunks, dim=n_chunks,
+            inputs=[voxel_type, self.grid.num_leaves,
+                    self._pressure_chunk_masks, self._pressure_flags],
             device=self.device,
         )
         wp.utils.array_scan(
-            self._pressure_flags[:n], self._pressure_offsets[:n], inclusive=False)
+            self._pressure_flags[:n_chunks],
+            self._pressure_offsets[:n_chunks],
+            inclusive=False,
+        )
         fast_launch(
-            k_scatter_pressure_unknowns, dim=n,
-            inputs=[self._pressure_flags, self._pressure_offsets, n,
+            k_scatter_pressure_chunks, dim=n_chunks,
+            inputs=[self._pressure_chunk_masks, self._pressure_flags,
+                    self._pressure_offsets, n_chunks,
                     self.pressure_indices, self._pressure_count],
             device=self.device,
         )
@@ -2431,13 +2491,13 @@ class PressureSolver:
             guess = self.learned_guess
             if guess is not None and not guess.active:
                 guess = None
-            if guess is None and warm_start and self.last_pressure_valid:
-                guess = _INTRA_FRAME_WARM_START
+            use_warm = bool(warm_start and self.last_pressure_valid)
             self.solve_pcg(
                 voxel_type, settings.pressure_iterations,
                 effective_pressure_tolerance(
                     settings.pressure_tolerance, self.grid.voxel_size),
-                initial_guess=guess)
+                initial_guess=guess,
+                fallback_warm_start=use_warm)
             if guess is not None:
                 guess.observe(self, voxel_type)
         # Original FIELD semantics blend into the existing pressure field.
@@ -2572,7 +2632,7 @@ class PressureSolver:
         return PCG_DEFAULT_CHECK_EVERY
 
     def solve_pcg(self, voxel_type, max_iterations, tolerance, use_coarse_guess=False,
-                  check_every=None, initial_guess=None):
+                  check_every=None, initial_guess=None, fallback_warm_start=False):
         """Solve A x = rhs on the fluid unknowns by (multigrid-)PCG.
 
         ``x0`` is zero unless ``use_coarse_guess`` (electrostatic leaf guess)
@@ -2613,6 +2673,8 @@ class PressureSolver:
             self.coarse_initial_guess(voxel_type)
         elif initial_guess is not None:
             guessed = bool(initial_guess.fill(self, voxel_type))
+        if not guessed and fallback_warm_start:
+            guessed = bool(_INTRA_FRAME_WARM_START.fill(self, voxel_type))
         self._zero_pcg_vectors(full_n, x, zero_x0=not guessed)
         fast_launch(
             k_initialize_pcg, dim=work_n,

@@ -1459,6 +1459,19 @@ class FluidSolver:
                 self.churn_tmp.data, self.ww_density.data)
         if self.narrow_band is not None:
             self.narrow_band.remap(self.old_leaf_table)
+        if self.pressure_solver.last_pressure_valid:
+            # Remap converged pressure across topology rebuilds into
+            # pressure_tmp and copy back in-place so captured PCG CUDA graphs
+            # keep their exact device pointer for ``pressure_solver.pressure``.
+            fast_launch(
+                k_remap_leaf_field, dim=self._nvox,
+                inputs=[self.pressure_solver.pressure, self.old_leaf_table,
+                        g.leaf_coords, g.num_leaves, g.leaves_dim],
+                outputs=[self.pressure_solver.pressure_tmp],
+                device=self.device,
+            )
+            wp.copy(self.pressure_solver.pressure,
+                    self.pressure_solver.pressure_tmp, count=self._nvox)
         return g.active_leaf_count
 
     # Per-substep phases
@@ -1684,7 +1697,9 @@ class FluidSolver:
     def _source(self, dt):
         return self.sourcing.apply(dt)
 
-    def _p2g(self, save_velocities: bool = False):
+    def _p2g(self, save_velocities: bool | None = None):
+        if save_velocities is None:
+            save_velocities = self.narrow_band is None
         g = self.grid
         p = self.particles
         # Gather, not scatter: one thread per active voxel pulls its own
@@ -2541,7 +2556,7 @@ class FluidSolver:
                 FrameFeaturePhase.BEFORE_SOURCING, self, time_ctx)
             self._run_sourcing_phase(dt)
             with self._phase("p2g"):
-                self._p2g(save_velocities=(self.narrow_band is None))
+                self._p2g()
             if self.narrow_band is not None:
                 self.narrow_band.prepare_grid(dt)
                 self._save_velocities()
@@ -2567,7 +2582,7 @@ class FluidSolver:
                     if self.narrow_band is not None:
                         self.narrow_band.before_pressure()
                     projected = self._pressure(
-                        dt, warm_start=(substep_index > 0 and not rebuild))
+                        dt, warm_start=self.pressure_solver.last_pressure_valid)
                 finally:
                     if self.narrow_band is not None:
                         self.narrow_band.after_pressure()
