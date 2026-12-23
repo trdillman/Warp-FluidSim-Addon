@@ -172,6 +172,8 @@ def _frame_domain_in_view(override):
     if override is None or domain is None:
         return
     view_layer = override["window"].view_layer
+    if domain.name not in view_layer.objects:
+        return
     previous_active = view_layer.objects.active
     previous_selection = [obj for obj in view_layer.objects if obj.select_get()]
     prefs_view = bpy.context.preferences.view
