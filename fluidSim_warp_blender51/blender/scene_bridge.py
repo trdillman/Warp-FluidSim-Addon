@@ -458,6 +458,13 @@ class Session:
             from . import effects  # animated effect values (B66, lane E)
 
             effects.sync_animated_effect_bindings(scene, self)
+        surface_pipe = getattr(self.solver, "surface", None)
+        prev_defer = getattr(surface_pipe, "defer_render_build", False)
+        if surface_pipe is not None:
+            from . import output_publication
+            surface_pipe.defer_render_build = bool(
+                publish_outputs
+                and output_publication.should_defer_render_surface(scene))
         try:
             stats = self._step_growing_leaves(scene)
         except EffectExecutionError as exc:
@@ -465,6 +472,9 @@ class Session:
                 # Before any caller releases the solver and its runtime error.
                 effects.publish_runtime_error(scene, exc)
             raise
+        finally:
+            if surface_pipe is not None:
+                surface_pipe.defer_render_build = prev_defer
         if effects is not None:
             effects.publish_runtime_telemetry(
                 scene, getattr(stats, "custom_effects", None) or ())

@@ -249,7 +249,10 @@ class LiquidPreviewRenderer:
             if self._texture_shaders is None:
                 self._texture_shaders = shaders.build_texture_point_shaders(gpu)
             if self._positions is None:
-                self._positions = gpu_source.PositionTexture()
+                if gpu_source.backend_type(gpu) == "VULKAN":
+                    self._positions = gpu_source.VulkanPositionTexture()
+                else:
+                    self._positions = gpu_source.PositionTexture()
             self._pos_texture = self._positions.upload(gpu, device)
             capacity = _point_capacity_for(count)
             if self._index_capacity < count:

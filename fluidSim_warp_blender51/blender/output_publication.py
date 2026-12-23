@@ -2037,6 +2037,18 @@ def _live_deferral_active(scene) -> bool:
     return scene_animation_playing(scene)
 
 
+def should_defer_render_surface(scene) -> bool:
+    """True when live playback can skip GPU render-SDF work until pause."""
+    if not _live_deferral_active(scene):
+        return False
+    ds = _domain_settings(scene)
+    if not getattr(ds, "surface_enabled", False):
+        return False
+    from .liquid_display import viewport_families
+    viewport_surface, _ = viewport_families(scene, True)
+    return not viewport_surface
+
+
 def has_deferred_outputs(scene) -> bool:
     return scene_identity(scene) in _DEFERRED_OUTPUTS
 
@@ -2072,6 +2084,9 @@ def catch_up_deferred_outputs(scene, sess):
     if not sess.active or not sess.owns_scene(scene):
         invalidate_deferred_outputs(scene)
         return None
+    surface_pipe = getattr(sess.solver, "surface", None)
+    if surface_pipe is not None:
+        surface_pipe.defer_render_build = False
     return update_outputs(scene, sess, force_surface=True, defer_hidden=False)
 
 

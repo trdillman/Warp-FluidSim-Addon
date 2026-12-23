@@ -1,21 +1,25 @@
-"""Zero-host-copy particle positions for Liquid Preview (CUDA -> OpenGL).
+"""Zero-host-copy particle positions for Liquid Preview (CUDA -> OpenGL/Vulkan).
 
 Publication can hand Liquid Preview an owned device snapshot of the particle
 positions (:class:`~..sim.frame_output.DevicePoints`) instead of a NumPy copy.
-This module copies that snapshot straight into a Blender ``GPUTexture`` with
-CUDA-OpenGL interop: the texture is registered with CUDA once, and every new
-frame is one map / device-to-array copy / unmap on the Warp stream, issued from
-the draw callback where Blender's GL context is current. The sprite shaders
-then fetch positions from the texture instead of a vertex buffer.
+On OpenGL, this module copies that snapshot straight into a Blender
+``GPUTexture`` with CUDA-OpenGL interop: the texture is registered with CUDA
+once, and every new frame is one map / device-to-array copy / unmap on the Warp
+stream, issued from the draw callback where Blender's GL context is current.
+On Windows Vulkan (Blender 5.3+), :class:`VulkanPositionTexture` publishes the
+device snapshot through ``blender-vulkan-interop`` (:class:`SDKTransport`) into
+an external-memory RGBA32F ``GPUTexture``. The sprite shaders then fetch
+positions from the texture instead of a vertex buffer.
 
-Only the OpenGL backend on Windows with an NVIDIA driver is supported. Any
-failure disables the path for the session and the preview falls back to the
-CPU upload, so the worst case is the old behaviour.
+Only Windows with an NVIDIA driver on OpenGL or Blender 5.3+ Vulkan is
+supported. Any failure disables the path for the session and the preview falls
+back to the CPU upload, so the worst case is the old behaviour.
 """
 
 from __future__ import annotations
 
 import ctypes
+import importlib.util
 import os
 import sys
 
@@ -74,18 +78,37 @@ def available(gpu_module=None):
     return _platform_ok(gpu_module)
 
 
-def _platform_ok(gpu_module=None):
-    """Windows, Blender's OpenGL backend: where CUDA-GL interop applies."""
-    if sys.platform != "win32":
-        return False
+def backend_type(gpu_module=None):
+    """Return Blender's active GPU backend name (``OPENGL``, ``VULKAN``, ...)."""
     try:
         if gpu_module is None:
             import gpu as gpu_module
-        if gpu_module.platform.backend_type_get() != "OPENGL":
-            return False
+        return str(gpu_module.platform.backend_type_get() or "").upper()
     except Exception:  # noqa: BLE001 - background mode or no GPU module
+        return ""
+
+
+def _vulkan_sdk_available():
+    """True when Blender 5.3+ and ``blender_vulkan_interop`` are available."""
+    try:
+        import bpy
+        if getattr(bpy.app, "version", (0, 0, 0)) < (5, 3, 0):
+            return False
+    except Exception:  # noqa: BLE001 - headless unit tests without bpy
+        pass
+    return importlib.util.find_spec("blender_vulkan_interop") is not None
+
+
+def _platform_ok(gpu_module=None):
+    """Windows OpenGL (CUDA-GL) or Windows Vulkan on Blender 5.3+ (SDK)."""
+    if sys.platform != "win32":
         return False
-    return True
+    backend = backend_type(gpu_module)
+    if backend == "OPENGL":
+        return True
+    if backend == "VULKAN":
+        return _vulkan_sdk_available()
+    return False
 
 
 def _check(code, what):
@@ -262,4 +285,115 @@ class PositionTexture:
         self._context = None
         self.texture = self._framebuffer = None
         self._size = (0, 0)
+        _QUARANTINED.discard(self)
+
+
+def _make_unpack_vec4_to_vec3(wp):
+    def unpack_vec4_to_vec3(src, dst, count):
+        i = wp.tid()
+        if i < count:
+            p = src[i]
+            dst[i] = wp.vec3(p[0], p[1], p[2])
+
+    unpack_vec4_to_vec3.__annotations__ = {
+        "src": wp.array(dtype=wp.vec4),
+        "dst": wp.array(dtype=wp.vec3),
+        "count": int,
+    }
+    return wp.kernel(unpack_vec4_to_vec3)
+
+
+class VulkanPositionTexture:
+    """An RGBA32F texture of particle positions, fed via ``SDKTransport``."""
+
+    def __init__(self, *, transport_factory=None):
+        self.texture = None
+        self._transport = None
+        self._transport_factory = transport_factory
+        self._capacity = 0
+        self._size = (0, 0)
+        self._vec3_buf = None
+        self._unpack_kernel = None
+        self._device = None
+        self.copies = 0
+
+    @property
+    def size(self):
+        return self._size
+
+    def _ensure(self, count, device):
+        if (self._transport is not None and self._capacity >= count
+                and self._device == device):
+            return
+        self.free()
+        target = max(int(count), ROW_WIDTH)
+        capacity = 1 << (target - 1).bit_length()
+        factory = self._transport_factory
+        if factory is None:
+            from ..sdk_interop import SDKTransport
+            factory = SDKTransport
+        self._transport = factory(capacity)
+        self._capacity = capacity
+        self._device = device
+
+    def upload(self, gpu, points):
+        """Publish a :class:`DevicePoints` snapshot via Vulkan interop."""
+        del gpu  # SDKTransport acquires its GPUTexture from the active draw context.
+        import warp as wp
+
+        array = points.array
+        device = array.device
+        if not getattr(device, "is_cuda", False):
+            raise RuntimeError("positions are not on a CUDA device")
+        count = int(points.count)
+        if count <= 0:
+            raise RuntimeError("cannot upload empty device snapshot")
+        if int(array.shape[0]) < count:
+            raise RuntimeError("device snapshot is smaller than its count")
+        if self in _QUARANTINED:
+            raise RuntimeError("Vulkan preview transport must be retired before reuse")
+        self._ensure(count, device)
+        if (self._vec3_buf is None or int(self._vec3_buf.shape[0]) < self._capacity
+                or self._vec3_buf.device != device):
+            self._vec3_buf = wp.empty(self._capacity, dtype=wp.vec3, device=device)
+        if self._unpack_kernel is None:
+            self._unpack_kernel = _make_unpack_vec4_to_vec3(wp)
+        wp.launch(
+            self._unpack_kernel,
+            dim=count,
+            inputs=[array, self._vec3_buf, count],
+            device=device,
+        )
+        if not self._transport.publish(self._vec3_buf, count, step=1):
+            raise RuntimeError("Vulkan interop transport refused publish")
+        packet = self._transport.frame()
+        if packet is None or packet.texture is None:
+            raise RuntimeError("Vulkan interop transport returned no texture")
+        self.texture = packet.texture
+        self._size = (int(packet.width), int(packet.height))
+        self.copies += 1
+        return self.texture
+
+    def quarantine(self, error):
+        _QUARANTINED.add(self)
+        disable(error)
+
+    def free(self):
+        transport = self._transport
+        self._transport = None
+        self.texture = None
+        self._vec3_buf = None
+        self._device = None
+        self._capacity = 0
+        self._size = (0, 0)
+        if transport is not None:
+            try:
+                result = transport.close()
+            except Exception as error:
+                self.quarantine(error)
+                raise
+            if result != "completed":
+                error = RuntimeError(f"Vulkan interop transport close returned {result!r}")
+                self.quarantine(error)
+                raise error
         _QUARANTINED.discard(self)

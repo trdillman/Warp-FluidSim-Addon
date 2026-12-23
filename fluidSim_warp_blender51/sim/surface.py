@@ -221,6 +221,9 @@ class SurfacePipeline:
     #: Sheet Detail state (sim/sheet_detail.py); class scope for the same
     #: object.__new__ reason.
     sheet = None
+    #: When True during live playback in Preview/Off mode, after_frame() skips
+    #: the GPU render-SDF build so authoritative meshing happens once on Pause.
+    defer_render_build: bool = False
 
     def splat_mode(self) -> str:
         return getattr(self, "sdf_splat_mode", None) or default_sdf_splat_mode()
@@ -921,9 +924,12 @@ class SurfacePipeline:
             self.release_sheet()
         cadence = int(getattr(s, "surface_update_cadence", int(SurfaceUpdateCadence.FRAME)))
         if s.surface_enabled and cadence == int(SurfaceUpdateCadence.FRAME):
-            with self.solver._phase("surface"):
-                self.build(build_render=True, build_lowres=bool(
-                    getattr(s, "surface_build_lowres_sdf", False)))
+            if not (self.defer_render_build
+                    and not self.sheet_detail_enabled()
+                    and not bool(getattr(s, "surface_waves_enabled", False))):
+                with self.solver._phase("surface"):
+                    self.build(build_render=True, build_lowres=bool(
+                        getattr(s, "surface_build_lowres_sdf", False)))
         if s.surface_enabled and bool(getattr(s, "surface_waves_enabled", False)):
             with self.solver._phase("surface"):  # waves are surface work
                 self.step_waves()

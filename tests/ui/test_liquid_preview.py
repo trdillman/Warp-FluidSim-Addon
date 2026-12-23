@@ -69,7 +69,7 @@ def test_preview_settings_live_on_the_scene_display_group():
         "liquid_preview_whitewater": "BoolProperty",
     }
     kw = {name: fields[name][1] for name in PREVIEW_SETTINGS}
-    assert _literal(kw["liquid_preview_enabled"]["default"]) is False
+    assert _literal(kw["liquid_preview_enabled"]["default"]) is True
     assert _literal(kw["liquid_preview_scale"]["default"]) == 0.5
     assert 0.0 < _literal(kw["liquid_preview_scale"]["min"])
     assert _literal(kw["liquid_preview_scale"]["max"]) == 1.0
@@ -1692,4 +1692,157 @@ def test_renderer_falls_back_to_cpu_when_the_gpu_copy_fails(monkeypatch, capsys)
         assert "using CPU upload" in capsys.readouterr().out
     finally:
         renderer.free()
+        gpu_source.reset()
+
+
+def test_should_defer_render_surface_in_preview_and_off_modes(monkeypatch):
+    from fluidSim_warp_blender51.blender import output_publication
+
+    domain = SimpleNamespace(surface_enabled=True)
+    monkeypatch.setattr(output_publication, "_domain_settings", lambda _s: domain)
+    monkeypatch.setattr(output_publication, "_live_deferral_active", lambda _s: True)
+    scene = SimpleNamespace(
+        fluidsim=SimpleNamespace(
+            liquid_display_mode="PREVIEW",
+            liquid_preview_enabled=True,
+            show_surface=False,
+        )
+    )
+    assert output_publication.should_defer_render_surface(scene) is True
+
+    scene.fluidsim.liquid_display_mode = "OFF"
+    assert output_publication.should_defer_render_surface(scene) is True
+
+    scene.fluidsim.liquid_display_mode = "SURFACE"
+    assert output_publication.should_defer_render_surface(scene) is False
+
+    scene.fluidsim.liquid_display_mode = "PARTICLES"
+    assert output_publication.should_defer_render_surface(scene) is True
+
+    scene.fluidsim.liquid_display_mode = "PREVIEW"
+    monkeypatch.setattr(output_publication, "_live_deferral_active", lambda _s: False)
+    assert output_publication.should_defer_render_surface(scene) is False
+
+
+def test_vulkan_platform_ok_and_renderer_selects_vulkan_position_texture(monkeypatch):
+    from fluidSim_warp_blender51.blender import output_publication
+    from fluidSim_warp_blender51.blender.liquid_preview import gpu_source, passes
+
+    fake_gpu_vk = SimpleNamespace(
+        platform=SimpleNamespace(backend_type_get=lambda: "VULKAN")
+    )
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(gpu_source, "_vulkan_sdk_available", lambda: True)
+    assert gpu_source.backend_type(fake_gpu_vk) == "VULKAN"
+    assert gpu_source._platform_ok(fake_gpu_vk) is True
+
+    monkeypatch.setattr(gpu_source, "_vulkan_sdk_available", lambda: False)
+    assert gpu_source._platform_ok(fake_gpu_vk) is False
+
+    log = _install_gpu_double(monkeypatch)
+    sys.modules["gpu"].platform = SimpleNamespace(backend_type_get=lambda: "VULKAN")
+    uploads = []
+
+    class _FakeVulkanPositions:
+        def upload(self, gpu, points):
+            uploads.append(("vk", points.count))
+            return "vk-pos-texture"
+
+        def free(self):
+            uploads.append(("vk", "freed"))
+
+    monkeypatch.setattr(gpu_source, "available", lambda *_a: True)
+    monkeypatch.setattr(gpu_source, "VulkanPositionTexture", _FakeVulkanPositions)
+    monkeypatch.setattr(
+        gpu_source,
+        "PositionTexture",
+        lambda: pytest.fail("OpenGL PositionTexture should not be used on VULKAN"),
+    )
+    _positions, points = _device_points(count=8)
+    record = dataclasses.replace(
+        _publish(output_publication, _payload(particles_visible=False)),
+        device_positions=points,
+    )
+    renderer = passes.LiquidPreviewRenderer()
+    renderer.draw(
+        record,
+        view_matrix=np.eye(4),
+        projection_matrix=_region_data().window_matrix,
+        viewport=(0, 0, 640, 360),
+        settings=passes.PreviewSettings(),
+    )
+    assert uploads == [("vk", 8)]
+    assert renderer.gpu_uploads == 1
+    assert ("range", "POINTS", 8) in log.draws
+    renderer.free()
+    assert uploads[-1] == ("vk", "freed")
+
+
+def test_vulkan_position_texture_upload_and_quarantine(monkeypatch):
+    from fluidSim_warp_blender51.blender.liquid_preview import gpu_source
+    from fluidSim_warp_blender51.blender.sdk_interop import TexturePacket
+
+    gpu_source.reset()
+    gpu_source._QUARANTINED.clear()
+    published = []
+    close_result = ["completed"]
+
+    class _FakeTransport:
+        def __init__(self, capacity):
+            self.capacity = capacity
+            self.closed = False
+
+        def publish(self, positions, count, step=1):
+            published.append((self.capacity, count, step, positions))
+            return True
+
+        def frame(self):
+            return TexturePacket(
+                texture="vk-tex",
+                count=published[-1][1],
+                width=2048,
+                height=1,
+                revision=0,
+                generation=1,
+            )
+
+        def close(self):
+            self.closed = True
+            return close_result[0]
+
+    class _FakeArray:
+        def __init__(self, n):
+            self.shape = (n,)
+            self.device = SimpleNamespace(is_cuda=True)
+
+    fake_wp = SimpleNamespace(
+        vec3="vec3",
+        vec4="vec4",
+        array=lambda dtype=None: dtype,
+        kernel=lambda fn: fn,
+        empty=lambda n, dtype=None, device=None: _FakeArray(n),
+        launch=lambda kernel, dim=0, inputs=(), device=None: None,
+    )
+    monkeypatch.setitem(sys.modules, "warp", fake_wp)
+
+    vk_pos = gpu_source.VulkanPositionTexture(transport_factory=_FakeTransport)
+    points = SimpleNamespace(array=_FakeArray(2048), count=12, row_width=2048, rows=1)
+    try:
+        tex = vk_pos.upload(None, points)
+        assert tex == "vk-tex"
+        assert vk_pos.size == (2048, 1)
+        assert vk_pos.copies == 1
+        assert published[0][0] == 2048 and published[0][1] == 12
+        vk_pos.free()
+        assert vk_pos not in gpu_source._QUARANTINED
+
+        # Non-completed close must quarantine the transport and disable GPU path.
+        close_result[0] = "pending"
+        vk_pos.upload(None, points)
+        with pytest.raises(RuntimeError, match="pending"):
+            vk_pos.free()
+        assert vk_pos in gpu_source._QUARANTINED
+        assert not gpu_source.available()
+    finally:
+        gpu_source._QUARANTINED.clear()
         gpu_source.reset()

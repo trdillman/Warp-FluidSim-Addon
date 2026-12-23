@@ -1137,10 +1137,10 @@ class FLUIDSIM_PG_scene(bpy.types.PropertyGroup):
         name="Viewport", items=(("PREVIEW", "Liquid Preview", "Draw the particles as a smooth liquid"),
                                 ("SURFACE", "Outputs", "Show the surface and/or particles whose eye is on"),
                                 ("OFF", "Off", "Show no liquid in the 3D view; rendering is unaffected")),
-        default="SURFACE", update=_on_liquid_display_changed,
+        default="PREVIEW", update=_on_liquid_display_changed,
         description="What the 3D view shows: a smooth preview, the outputs, or nothing")
     liquid_preview_enabled: BoolProperty(
-        name="Liquid Preview", default=False,
+        name="Liquid Preview", default=True,
         update=_on_liquid_preview_changed,
         description="Draw particles as a smooth liquid in the 3D view. View only")
     liquid_preview_scale: FloatProperty(
