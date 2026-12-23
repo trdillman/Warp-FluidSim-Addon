@@ -892,16 +892,17 @@ class SurfacePipeline:
         self.invalidate()
         return True
 
-    def after_substep(self):
+    def after_substep(self, *, run_whitewater: bool = True):
         from .enums import SurfaceUpdateCadence
 
         s = self.solver.settings
         sdf_ready = True
         with self.solver._phase("surface"):
             # The solver-grid SDF is a whitewater dependency, not a render
-            # product. Always refresh it before whitewater, regardless of
-            # render mesh enablement, visibility, resolution, or cadence.
-            if s.whitewater_enabled:
+            # product. Refresh it before whitewater runs (once per frame on
+            # the final substep in step_frame), regardless of render mesh
+            # enablement, visibility, resolution, or cadence.
+            if s.whitewater_enabled and run_whitewater:
                 sdf_ready = self.ensure_solver_sdf_current()
             cadence = int(getattr(s, "surface_update_cadence", int(SurfaceUpdateCadence.FRAME)))
             if (sdf_ready and s.surface_enabled

@@ -2141,7 +2141,7 @@ class FluidSolver:
         """Rebuild current-frame surface data after realtime setting changes."""
         self.surface.rebuild()
 
-    def _whitewater(self, dt, sdf_ready=True):
+    def _whitewater(self, dt, sdf_ready=True, *, advect_substeps: int = 1):
         s = self.settings
         if not s.whitewater_enabled:
             return
@@ -2199,38 +2199,41 @@ class FluidSolver:
             getattr(self, "_whitewater_launch_bound", ww.host_count)
             + self._np_dim())
         nww = max(1, self._whitewater_launch_bound)
-        fast_launch(
-            k_advect_whitewater, dim=nww,
-            inputs=[ww.position, ww.velocity, ww.age, ww.life,
-                    ww.alive, ww.type, ww.count,
-                    self.vel.u, self.vel.v, self.vel.w,
-                    self.vel.wu, self.vel.wv, self.vel.ww,
-                    self.surface_sdf.data, self.collision_sdf.data,
-                    self.ww_density.data,
-                    g.leaf_table, g.voxels_dim, g.leaves_dim,
-                    g.origin, s.voxel_size, dt, wp.vec3(*s.gravity),
-                    type_policy.spray_enter_height,
-                    type_policy.spray_exit_height,
-                    type_policy.bubble_enter_depth,
-                    type_policy.bubble_exit_depth,
-                    type_policy.min_spray_speed,
-                    type_policy.spray_exit_speed,
-                    s.ww_foam_advection,
-                    s.ww_foam_preservation,
-                    s.ww_foam_density_influence,
-                    s.ww_bubble_drag,
-                    s.ww_bubble_buoyancy,
-                    s.ww_spray_drag,
-                    s.ww_spray_gravity_scale,
-                    s.ww_foam_life_multiplier,
-                    s.ww_bubble_life_multiplier,
-                    s.ww_spray_life_multiplier,
-                    wp.vec3(*s.domain_min), wp.vec3(*s.domain_max),
-                    ww.capacity],
-            outputs=[ww.dead],
-            device=self.device,
-        )
-        ww.recycle_dead_slots(nww)
+        steps = max(1, int(advect_substeps))
+        adv_dt = dt / float(steps)
+        for _ in range(steps):
+            fast_launch(
+                k_advect_whitewater, dim=nww,
+                inputs=[ww.position, ww.velocity, ww.age, ww.life,
+                        ww.alive, ww.type, ww.count,
+                        self.vel.u, self.vel.v, self.vel.w,
+                        self.vel.wu, self.vel.wv, self.vel.ww,
+                        self.surface_sdf.data, self.collision_sdf.data,
+                        self.ww_density.data,
+                        g.leaf_table, g.voxels_dim, g.leaves_dim,
+                        g.origin, s.voxel_size, adv_dt, wp.vec3(*s.gravity),
+                        type_policy.spray_enter_height,
+                        type_policy.spray_exit_height,
+                        type_policy.bubble_enter_depth,
+                        type_policy.bubble_exit_depth,
+                        type_policy.min_spray_speed,
+                        type_policy.spray_exit_speed,
+                        s.ww_foam_advection,
+                        s.ww_foam_preservation,
+                        s.ww_foam_density_influence,
+                        s.ww_bubble_drag,
+                        s.ww_bubble_buoyancy,
+                        s.ww_spray_drag,
+                        s.ww_spray_gravity_scale,
+                        s.ww_foam_life_multiplier,
+                        s.ww_bubble_life_multiplier,
+                        s.ww_spray_life_multiplier,
+                        wp.vec3(*s.domain_min), wp.vec3(*s.domain_max),
+                        ww.capacity],
+                outputs=[ww.dead],
+                device=self.device,
+            )
+            ww.recycle_dead_slots(nww)
 
     def _finalize_whitewater(self):
         """Compact, publish, and return the live whitewater count per frame."""
@@ -2581,9 +2584,15 @@ class FluidSolver:
                 self._lifecycle(dt)
             with self._phase("relax"):
                 self._relax()
-            sdf_ready = self.surface.after_substep()
-            with self._phase("whitewater"):
-                self._whitewater(dt, sdf_ready=sdf_ready)
+            run_ww = substep_index == substeps - 1
+            sdf_ready = self.surface.after_substep(run_whitewater=run_ww)
+            if run_ww:
+                with self._phase("whitewater"):
+                    self._whitewater(
+                        frame_dt,
+                        sdf_ready=sdf_ready,
+                        advect_substeps=(2 if substeps > 1 else 1),
+                    )
             self.features.run(
                 FrameFeaturePhase.AFTER_PARTICLE_UPDATE, self, time_ctx)
             self.sim_time += dt

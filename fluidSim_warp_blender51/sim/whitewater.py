@@ -160,7 +160,9 @@ def k_compute_churn(
     if tid >= num_leaves[0] * C.LEAF_VOLUME:
         return
     vt = voxel_type[tid]
-    old = churn[tid] * wp.exp(-decay * dt)
+    decay_dt = decay * dt
+    decay_factor = wp.exp(-decay_dt)
+    old = churn[tid] * decay_factor
     if (vt & C.VOXEL_FLUID) == 0 or (vt & C.VOXEL_COLLISION) != 0:
         churn[tid] = old
         return
@@ -207,7 +209,10 @@ def k_compute_churn(
     turb = wp.length(curl) * h
     if n_count > 0.0:
         turb += wp.sqrt(variance / n_count)
-    churn[tid] = old + gain * turb * dt
+    eff_dt = dt
+    if decay_dt > 1.0e-5:
+        eff_dt = (1.0 - decay_factor) / decay
+    churn[tid] = old + gain * turb * eff_dt
 
 
 register_fn(k_compute_churn, "fluidSimComputeChurn",

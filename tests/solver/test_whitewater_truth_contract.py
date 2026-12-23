@@ -111,8 +111,8 @@ def test_solver_sdf_failure_fails_whitewater_closed_without_launching_churn(monk
 
 def test_phase_order_is_solver_sdf_then_whitewater():
     source = inspect.getsource(FluidSolver.step_frame)
-    assert source.index("sdf_ready = self.surface.after_substep()") < source.index(
-        "self._whitewater(dt, sdf_ready=sdf_ready)")
+    assert source.index("self.surface.after_substep(") < source.index(
+        "self._whitewater(")
 
 
 def test_frame_stats_publish_explicit_whitewater_contract():
