@@ -2235,13 +2235,22 @@ class FluidSolver:
         """Compact, publish, and return the live whitewater count per frame."""
         ww = self.whitewater
         active_whitewater = ww.refresh_host_count()
+        self._whitewater_launch_bound = active_whitewater
         if not self.settings.whitewater_enabled:
             ww.update_type_counts(active_whitewater)
             return active_whitewater
+        if active_whitewater == 0:
+            ww.type_counts.zero_()
+            if getattr(self, "_ww_density_nonzero", True):
+                self.ww_density.data[:self._nvox].zero_()
+                self._ww_density_nonzero = False
+            return 0
 
         ww.compact(active_whitewater)
         active_whitewater = ww.refresh_host_count()
+        self._whitewater_launch_bound = active_whitewater
         self._splat_whitewater_density(active_whitewater)
+        self._ww_density_nonzero = active_whitewater > 0
         return active_whitewater
 
     def _splat_whitewater_density(self, active_whitewater):

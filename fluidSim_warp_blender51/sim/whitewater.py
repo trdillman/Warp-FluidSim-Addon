@@ -339,6 +339,8 @@ def k_commit_whitewater_candidates(
 ):
     """Commit ascending-liquid-tid winners to free slots, then the pool tail."""
     tid = wp.tid()
+    if plan[1] == 0:
+        return
     if candidates[tid] == 0:
         return
     rank = offsets[tid]
@@ -447,9 +449,9 @@ def k_advect_whitewater(
     push makes slot reuse (and therefore the cache) nondeterministic.
     """
     tid = wp.tid()
-    ww_dead[tid] = 0
     if tid >= ww_count[0]:
         return
+    ww_dead[tid] = 0
     if ww_alive[tid] == 0:
         return
     p = ww_positions[tid]
@@ -608,6 +610,8 @@ def k_recycle_whitewater_dead_slots(
     """
     _block, lane = wp.tid()
     live = wp.max(wp.min(ww_count[0], n), 0)
+    if live <= 0:
+        return
     chunk = (live + WW_RECYCLE_BLOCK - 1) // WW_RECYCLE_BLOCK
     begin = lane * chunk
     end = wp.min(begin + chunk, live)
@@ -728,6 +732,7 @@ class WhitewaterSystem:
         self.count.zero_()
         self.alive.zero_()
         self.type.zero_()
+        self.dead.zero_()
         self.free_count.zero_()
         self.type_counts.zero_()
         self.host_count = 0
@@ -1032,8 +1037,10 @@ class WhitewaterSystem:
         self.count, self._count2 = self._count2, self.count
         if count_hint is None:
             self.alive.zero_()
+            self.dead.zero_()
         else:
             self.alive[:cap].zero_()
+            self.dead[:cap].zero_()
         fast_launch(
             k_ww_mark_alive, dim=cap, inputs=[self.count],
             outputs=[self.alive],
