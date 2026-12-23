@@ -1239,6 +1239,10 @@ def _record_published_points(
             types = _read_only_view(raw_types, np.int32)
     pointer = getattr(scene, "as_pointer", None)
     frame = getattr(scene, "frame_current", None)
+    if device_positions is not None:
+        from .liquid_preview import gpu_source
+        if gpu_source.backend_type() == "VULKAN":
+            gpu_source.stage_vulkan_points(device_positions)
     _LATEST_PUBLISHED_POINTS = PublishedPoints(
         frame_id=next(_PUBLISHED_FRAME_IDS),
         scene_frame=int(frame) if isinstance(frame, (int, np.integer)) else None,

@@ -1752,7 +1752,7 @@ def test_vulkan_platform_ok_and_renderer_selects_vulkan_position_texture(monkeyp
             uploads.append(("vk", "freed"))
 
     monkeypatch.setattr(gpu_source, "available", lambda *_a: True)
-    monkeypatch.setattr(gpu_source, "VulkanPositionTexture", _FakeVulkanPositions)
+    monkeypatch.setattr(gpu_source, "shared_vulkan_texture", _FakeVulkanPositions)
     monkeypatch.setattr(
         gpu_source,
         "PositionTexture",

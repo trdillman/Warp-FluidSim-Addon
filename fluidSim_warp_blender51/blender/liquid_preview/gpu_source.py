@@ -304,7 +304,13 @@ def _make_unpack_vec4_to_vec3(wp):
 
 
 class VulkanPositionTexture:
-    """An RGBA32F texture of particle positions, fed via ``SDKTransport``."""
+    """An RGBA32F texture of particle positions, fed via ``SDKTransport``.
+
+    ``SDKTransport`` must be activated and published outside ``POST_VIEW`` draw
+    callbacks (its setup runs a known-answer self-test in a top-level GPU
+    scope), while :meth:`acquire` retrieves the ``GPUTexture`` inside the
+    viewport's ``POST_VIEW`` draw callback.
+    """
 
     def __init__(self, *, transport_factory=None):
         self.texture = None
@@ -315,6 +321,7 @@ class VulkanPositionTexture:
         self._vec3_buf = None
         self._unpack_kernel = None
         self._device = None
+        self._staged_points = None
         self.copies = 0
 
     @property
@@ -336,9 +343,8 @@ class VulkanPositionTexture:
         self._capacity = capacity
         self._device = device
 
-    def upload(self, gpu, points):
-        """Publish a :class:`DevicePoints` snapshot via Vulkan interop."""
-        del gpu  # SDKTransport acquires its GPUTexture from the active draw context.
+    def stage(self, points):
+        """Activate transport (if needed) and publish ``points`` outside draw."""
         import warp as wp
 
         array = points.array
@@ -366,13 +372,32 @@ class VulkanPositionTexture:
         )
         if not self._transport.publish(self._vec3_buf, count, step=1):
             raise RuntimeError("Vulkan interop transport refused publish")
+        self._staged_points = points
+
+    def acquire(self):
+        """Acquire the published ``GPUTexture`` inside the viewport draw callback."""
+        import warp as wp
+
+        if self._transport is None:
+            raise RuntimeError("Vulkan interop transport is not staged")
         packet = self._transport.frame()
+        if packet is None and self._device is not None:
+            # Cold JIT or first-frame producer latency: wait once on the stream and retry.
+            wp.synchronize_stream(wp.get_stream(self._device))
+            packet = self._transport.frame()
         if packet is None or packet.texture is None:
             raise RuntimeError("Vulkan interop transport returned no texture")
         self.texture = packet.texture
         self._size = (int(packet.width), int(packet.height))
         self.copies += 1
         return self.texture
+
+    def upload(self, gpu, points):
+        """Stage (if not already staged) and acquire the ``GPUTexture``."""
+        del gpu  # SDKTransport acquires its GPUTexture from the active draw context.
+        if self._staged_points is not points:
+            self.stage(points)
+        return self.acquire()
 
     def quarantine(self, error):
         _QUARANTINED.add(self)
@@ -384,6 +409,7 @@ class VulkanPositionTexture:
         self.texture = None
         self._vec3_buf = None
         self._device = None
+        self._staged_points = None
         self._capacity = 0
         self._size = (0, 0)
         if transport is not None:
@@ -397,3 +423,36 @@ class VulkanPositionTexture:
                 self.quarantine(error)
                 raise error
         _QUARANTINED.discard(self)
+
+
+_SHARED_VULKAN: VulkanPositionTexture | None = None
+
+
+def shared_vulkan_texture() -> VulkanPositionTexture:
+    """Return the process-shared Vulkan position texture transport."""
+    global _SHARED_VULKAN
+    if _SHARED_VULKAN is None:
+        _SHARED_VULKAN = VulkanPositionTexture()
+    return _SHARED_VULKAN
+
+
+def stage_vulkan_points(points) -> bool:
+    """Stage ``DevicePoints`` into the shared Vulkan transport outside draw."""
+    if not available() or backend_type() != "VULKAN":
+        return False
+    try:
+        shared_vulkan_texture().stage(points)
+        return True
+    except Exception as exc:  # noqa: BLE001 - fall back to CPU upload
+        disable(exc)
+        free_shared_vulkan_texture()
+        return False
+
+
+def free_shared_vulkan_texture() -> None:
+    """Release the process-shared Vulkan transport."""
+    global _SHARED_VULKAN
+    tex = _SHARED_VULKAN
+    _SHARED_VULKAN = None
+    if tex is not None:
+        tex.free()

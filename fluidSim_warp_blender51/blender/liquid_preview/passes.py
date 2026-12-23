@@ -250,7 +250,7 @@ class LiquidPreviewRenderer:
                 self._texture_shaders = shaders.build_texture_point_shaders(gpu)
             if self._positions is None:
                 if gpu_source.backend_type(gpu) == "VULKAN":
-                    self._positions = gpu_source.VulkanPositionTexture()
+                    self._positions = gpu_source.shared_vulkan_texture()
                 else:
                     self._positions = gpu_source.PositionTexture()
             self._pos_texture = self._positions.upload(gpu, device)
@@ -277,7 +277,10 @@ class LiquidPreviewRenderer:
         self._index_capacity = 0
         if positions is not None:
             try:
-                positions.free()
+                if positions is gpu_source._SHARED_VULKAN:
+                    gpu_source.free_shared_vulkan_texture()
+                else:
+                    positions.free()
             except Exception as error:
                 # The wrapper retains its CUDA and GL owners even if this
                 # renderer is discarded by the draw handler during teardown.
