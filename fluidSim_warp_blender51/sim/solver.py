@@ -1127,6 +1127,10 @@ class FluidSolver:
         sheet_arrays, sheet_scalars = self.surface.export_sheet_state()
         arrays.update(sheet_arrays)
         wave_scalars = {**wave_scalars, **sheet_scalars}
+        if self.pressure_solver.last_pressure_valid and active_voxels:
+            arrays["pressure_warm_start"] = np.ascontiguousarray(
+                host_prefix(self.pressure_solver.pressure, active_voxels),
+                dtype=np.float32)
         return {
             "arrays": arrays,
             "scalars": {
@@ -1145,6 +1149,8 @@ class FluidSolver:
                 "particle_optional_channels": ",".join(
                     self.particles.optional_channels),
                 "whitewater_type_schema_version": WHITEWATER_TYPE_SCHEMA_VERSION,
+                "pressure_warm_start_valid": bool(
+                    self.pressure_solver.last_pressure_valid and active_voxels),
             },
             "source_state": self.sourcing.export_checkpoint_state(),
         }
@@ -1230,6 +1236,21 @@ class FluidSolver:
                 json.loads(str(scalars.get("rigid_body_uids", "[]"))),
                 arrays["rigid_state"])
         self._rebuild_transient_state_after_restore()
+        if (bool(scalars.get("pressure_warm_start_valid", False))
+                and "pressure_warm_start" in arrays and active_voxels):
+            p_src = np.ascontiguousarray(
+                arrays["pressure_warm_start"], dtype=np.float32)
+            if p_src.size >= active_voxels:
+                self.pressure_solver.pressure.zero_()
+                wp.copy(
+                    self.pressure_solver.pressure,
+                    wp.array(p_src[:active_voxels], dtype=float, device=self.device),
+                    count=active_voxels,
+                )
+                self.pressure_solver.last_pressure_valid = True
+        else:
+            self.pressure_solver.last_pressure_valid = False
+        wp.synchronize_device(self.device)
         # Surface waves are state, not scratch: restore them after the
         # surface reset above so a resumed bake keeps its wave detail.
         self.surface.import_wave_state(arrays, scalars)

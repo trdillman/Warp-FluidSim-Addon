@@ -419,7 +419,7 @@ def test_profile_contract_accounts_for_empty_whitewater_count_readbacks():
         whitewater_counts=[0, 0, 0, 0, 0, 0],
         whitewater_keys=["type"],
         device_readbacks=4,
-        numpy_entrypoints=46,
+        numpy_entrypoints=22,
     )
 
     assert checks["surface readback entrypoints cadence-bounded"]["ok"] is True
@@ -432,7 +432,7 @@ def test_profile_contract_derives_nonempty_whitewater_reads_from_enabled_keys():
         whitewater_counts=[0, 2, 2, 0, 3, 3],
         whitewater_keys=["velocity", "speed", "age", "type"],
         device_readbacks=20,
-        numpy_entrypoints=62,
+        numpy_entrypoints=38,
     )
 
     assert checks["surface readback entrypoints cadence-bounded"]["ok"] is True
@@ -440,7 +440,7 @@ def test_profile_contract_derives_nonempty_whitewater_reads_from_enabled_keys():
     assert checks["HostFrame reports the same bounded device readbacks"]["ok"] is True
 
 
-@pytest.mark.parametrize(("backend", "expected"), [("sparse", 46), ("dense", 22), ("nets", 22)])
+@pytest.mark.parametrize(("backend", "expected"), [("sparse", 22), ("dense", 22), ("nets", 22)])
 def test_each_mesh_backend_still_rejects_an_extra_readback(backend, expected):
     case = dict(whitewater_counts=[0] * 6, whitewater_keys=["type"], device_readbacks=4,
                 backend=backend)
