@@ -2583,7 +2583,8 @@ class FluidSolver:
             with self._phase("lifecycle"):
                 self._lifecycle(dt)
             with self._phase("relax"):
-                self._relax()
+                if (substeps - 1 - substep_index) % 2 == 0:
+                    self._relax()
             run_ww = substep_index == substeps - 1
             sdf_ready = self.surface.after_substep(run_whitewater=run_ww)
             if run_ww:
