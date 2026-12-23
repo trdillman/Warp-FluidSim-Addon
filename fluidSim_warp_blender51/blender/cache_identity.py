@@ -30,7 +30,10 @@ def _settings_record(scene) -> dict:
 
 def _rna_record(group, *, ignored=frozenset()) -> dict:
     record = {}
-    for name, prop in sorted(group.bl_rna.properties.items()):
+    for name, prop in sorted(
+        group.bl_rna.properties.items(),
+        key=lambda item: item[0],
+    ):
         if (
             name == "rna_type"
             or name in ignored
