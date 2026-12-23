@@ -20,12 +20,22 @@ SURFACE_GPU_PLAYBACK_ENV = "FLUIDSIM_SURFACE_GPU_PLAYBACK"
 
 
 def surface_gpu_playback_enabled(gpu_module=None) -> bool:
-    """True when zero-copy GPU shaded surface playback is allowed."""
-    if os.environ.get(SURFACE_GPU_PLAYBACK_ENV, "1").strip().lower() in {
-        "0", "off", "false", "no",
-    }:
+    """True when zero-copy GPU shaded surface playback is allowed.
+
+    On Windows Vulkan, ``SDKTransport`` is a fixed-capacity particle transport
+    whose capacity growth tears down and recreates Vulkan external memory
+    (~2.5 s stall per power-of-two triangle-count doubling). Surface mode on
+    Vulkan therefore uses the direct ``SparseMCExtractor`` + ``_swap_mesh``
+    real Blender Mesh path by default unless ``FLUIDSIM_SURFACE_GPU_PLAYBACK=force``.
+    """
+    env = os.environ.get(SURFACE_GPU_PLAYBACK_ENV, "1").strip().lower()
+    if env in {"0", "off", "false", "no"}:
         return False
-    return gpu_source.available(gpu_module)
+    if not gpu_source.available(gpu_module):
+        return False
+    if gpu_source.backend_type(gpu_module) == "VULKAN" and env != "force":
+        return False
+    return True
 
 
 @dataclass(frozen=True)
