@@ -25,6 +25,8 @@ No ``bpy`` imports allowed in this module.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 import warp as wp
 
@@ -559,6 +561,68 @@ def k_mc_emit_tris(
             tris_out[dst + s] = vid
 
 
+@wp.kernel
+def k_mc_accum_vertex_normals(
+    verts: wp.array(dtype=wp.vec3),
+    tris: wp.array(dtype=wp.int32),
+    n_tris: int,
+    normals_out: wp.array(dtype=wp.vec3),
+):
+    """Accumulate area-weighted face normals onto vertices on the GPU."""
+    t = wp.tid()
+    if t >= n_tris:
+        return
+    base = t * 3
+    i0 = tris[base]
+    i1 = tris[base + 1]
+    i2 = tris[base + 2]
+    v0 = verts[i0]
+    v1 = verts[i1]
+    v2 = verts[i2]
+    fn = wp.cross(v1 - v0, v2 - v0)
+    wp.atomic_add(normals_out, i0, fn)
+    wp.atomic_add(normals_out, i1, fn)
+    wp.atomic_add(normals_out, i2, fn)
+
+
+@wp.kernel
+def k_mc_pack_surface_texels(
+    verts: wp.array(dtype=wp.vec3),
+    tris: wp.array(dtype=wp.int32),
+    normals: wp.array(dtype=wp.vec3),
+    n_corners: int,
+    packed_out: wp.array(dtype=wp.vec4),
+):
+    """Pack non-indexed triangle corners into interleaved (pos, normal) RGBA32F texels."""
+    c = wp.tid()
+    if c >= n_corners:
+        return
+    vid = tris[c]
+    p = verts[vid]
+    n = normals[vid]
+    nlen = wp.length(n)
+    if nlen > 1.0e-12:
+        n = n / nlen
+    else:
+        n = wp.vec3(0.0, 0.0, 1.0)
+    dst = c * 2
+    packed_out[dst] = wp.vec4(p[0], p[1], p[2], 1.0)
+    packed_out[dst + 1] = wp.vec4(n[0], n[1], n[2], 0.0)
+
+
+@dataclass(frozen=True)
+class DeviceSurfaceMesh:
+    """GPU-resident interleaved (pos, normal) RGBA32F surface triangle stream."""
+
+    array: object
+    count: int
+    row_width: int
+    rows: int
+    n_verts: int
+    n_tris: int
+    n_corners: int
+
+
 def _empty_mesh() -> tuple[np.ndarray, np.ndarray]:
     return (
         np.zeros((0, 3), dtype=np.float32),
@@ -578,6 +642,8 @@ class SparseMCExtractor:
         self._edge_vert_id = None
         self._verts = None
         self._tris = None
+        self._normals = None
+        self._packed = None
 
     def reset(self) -> None:
         self._edge_mask = None
@@ -587,6 +653,8 @@ class SparseMCExtractor:
         self._edge_vert_id = None
         self._verts = None
         self._tris = None
+        self._normals = None
+        self._packed = None
 
     def _ensure_cell_buffers(self, n_vox: int, n_total: int) -> None:
         if self._edge_mask is None or self._edge_mask.shape[0] < n_vox:
@@ -608,13 +676,21 @@ class SparseMCExtractor:
             cap = max(n_idx, int(n_idx * _GROW_HEADROOM))
             self._tris = wp.empty(cap, dtype=wp.int32, device=self.device)
 
-    def extract(self, grid, sdf_field, iso: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+    def _ensure_device_mesh_buffers(self, n_verts: int, n_texels: int) -> None:
+        if self._normals is None or self._normals.shape[0] < n_verts:
+            cap = max(n_verts, int(n_verts * _GROW_HEADROOM))
+            self._normals = wp.empty(cap, dtype=wp.vec3, device=self.device)
+        if self._packed is None or self._packed.shape[0] < n_texels:
+            cap = max(n_texels, int(n_texels * _GROW_HEADROOM))
+            self._packed = wp.empty(cap, dtype=wp.vec4, device=self.device)
+
+    def _extract_gpu(self, grid, sdf_field, iso: float = 0.0) -> tuple[int, int]:
         n_leaves = int(getattr(grid, "active_leaf_count", 0))
         if n_leaves <= 0:
-            return _empty_mesh()
+            return 0, 0
         vdim = grid.voxels_dim
         if int(vdim[0]) < 2 or int(vdim[1]) < 2 or int(vdim[2]) < 2:
-            return _empty_mesh()
+            return 0, 0
 
         n_vox = n_leaves * C.LEAF_VOLUME
         n_halo = n_leaves * _HALO_CELLS_PER_LEAF
@@ -670,7 +746,7 @@ class SparseMCExtractor:
         n_verts = packed >> 32
         n_tris = packed & 0xFFFFFFFF
         if n_verts == 0 or n_tris == 0:
-            return _empty_mesh()
+            return 0, 0
 
         self._ensure_output_buffers(n_verts, n_tris)
         verts_out = self._verts[:n_verts]
@@ -716,7 +792,58 @@ class SparseMCExtractor:
             outputs=[tris_out],
             device=self.device,
         )
+        return n_verts, n_tris
 
-        verts = np.asarray(verts_out.numpy(), dtype=np.float32).reshape(-1, 3)
-        tris = np.asarray(tris_out.numpy(), dtype=np.int32).reshape(-1, 3)
+    def extract(self, grid, sdf_field, iso: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+        n_verts, n_tris = self._extract_gpu(grid, sdf_field, iso=iso)
+        if n_verts == 0 or n_tris == 0:
+            return _empty_mesh()
+        verts = np.asarray(self._verts[:n_verts].numpy(), dtype=np.float32).reshape(-1, 3)
+        tris = np.asarray(self._tris[: n_tris * 3].numpy(), dtype=np.int32).reshape(-1, 3)
         return verts, tris
+
+    def extract_device(
+        self,
+        grid,
+        sdf_field,
+        iso: float = 0.0,
+        *,
+        row_width: int = 2048,
+    ) -> DeviceSurfaceMesh | None:
+        """Extract GPU-resident interleaved (pos, normal) RGBA32F triangle stream."""
+        n_verts, n_tris = self._extract_gpu(grid, sdf_field, iso=iso)
+        if n_verts == 0 or n_tris == 0:
+            return None
+        n_corners = n_tris * 3
+        n_texels = n_corners * 2
+        rw = max(1, int(row_width))
+        rows = (n_texels + rw - 1) // rw
+        padded_texels = rows * rw
+        self._ensure_device_mesh_buffers(n_verts, padded_texels)
+
+        normals = self._normals[:n_verts]
+        normals.zero_()
+        fast_launch(
+            k_mc_accum_vertex_normals,
+            dim=n_tris,
+            inputs=[self._verts, self._tris, n_tris],
+            outputs=[normals],
+            device=self.device,
+        )
+        packed = self._packed[:padded_texels]
+        fast_launch(
+            k_mc_pack_surface_texels,
+            dim=n_corners,
+            inputs=[self._verts, self._tris, normals, n_corners],
+            outputs=[packed],
+            device=self.device,
+        )
+        return DeviceSurfaceMesh(
+            array=packed,
+            count=n_texels,
+            row_width=rw,
+            rows=rows,
+            n_verts=n_verts,
+            n_tris=n_tris,
+            n_corners=n_corners,
+        )

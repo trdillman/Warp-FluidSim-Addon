@@ -263,3 +263,27 @@ def test_sparse_extractor_reset_buffers_and_reextract(cuda_device):
     v2, t2 = ext.extract(field)
     assert v1.tobytes() == v2.tobytes()
     assert t1.tobytes() == t2.tobytes()
+
+
+@needs_sparse
+def test_sparse_extract_device_matches_host_and_has_unit_normals(cuda_device):
+    grid, field = _sphere_field(cuda_device, *CASES["interior"])
+    ext = SURF.SurfaceExtractor(grid, cuda_device, backend="sparse")
+    verts, tris = ext.extract(field)
+    dev = ext.extract_device(field, row_width=256)
+    assert dev is not None
+    assert dev.n_verts == len(verts)
+    assert dev.n_tris == len(tris)
+    assert dev.n_corners == len(tris) * 3
+    assert dev.count == dev.n_corners * 2
+    assert dev.row_width == 256
+    assert dev.rows * dev.row_width >= dev.count
+
+    packed = dev.array.numpy()[:dev.count].reshape(dev.n_corners, 2, 4)
+    pos = packed[:, 0, :3]
+    norms = packed[:, 1, :3]
+    expected_pos = verts[tris.reshape(-1)]
+    np.testing.assert_allclose(pos, expected_pos, atol=1e-6)
+    lengths = np.linalg.norm(norms, axis=1)
+    assert np.all(np.isfinite(norms))
+    np.testing.assert_allclose(lengths, 1.0, atol=1e-4)

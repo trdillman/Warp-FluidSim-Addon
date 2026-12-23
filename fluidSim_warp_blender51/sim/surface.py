@@ -986,6 +986,22 @@ class SurfacePipeline:
             host.invalidate_surface()
         return self.mesh_cache
 
+    def device_mesh(self, *, row_width: int = 2048):
+        """Extract a GPU-resident surface mesh for zero-copy live viewport draw.
+
+        Returns ``None`` when surface waves are enabled, the extractor is not
+        GPU sparse, or the surface is empty.
+        """
+        s = self.solver.settings
+        if not s.surface_enabled:
+            return None
+        if bool(getattr(s, "surface_waves_enabled", False)):
+            return None
+        if self.built_key != self.build_key():
+            self.build(build_render=True, build_lowres=False)
+        return self.render_extractor.extract_device(
+            self.render_sdf, row_width=row_width)
+
     def _ensure_waves(self):
         from .surface_waves import SurfaceWaves
 
@@ -1052,6 +1068,22 @@ class SurfacePipeline:
             self.mesh_cache = (verts, tris)
             self.mesh_key = key
         return self.mesh_cache
+
+    def device_mesh(self, *, row_width: int = 2048):
+        """Extract a GPU-resident surface mesh for zero-copy live viewport draw.
+
+        Returns ``None`` when surface waves are enabled, the extractor is not
+        GPU sparse, or the surface is empty.
+        """
+        s = self.solver.settings
+        if not s.surface_enabled:
+            return None
+        if bool(getattr(s, "surface_waves_enabled", False)):
+            return None
+        if self.built_key != self.build_key():
+            self.build(build_render=True, build_lowres=False)
+        return self.render_extractor.extract_device(
+            self.render_sdf, row_width=row_width)
 
     def metadata(self):
         s = self.solver.settings
@@ -1807,6 +1839,17 @@ class SurfaceExtractor:
         if self.backend == "sparse":
             return self._extract_sparse(sdf_field, iso)
         return self._extract_dense(sdf_field, iso)
+
+    def extract_device(self, sdf_field, iso=0.0, *, row_width: int = 2048):
+        """Return a GPU-resident :class:`DeviceSurfaceMesh` or ``None``."""
+        if self.backend != "sparse":
+            return None
+        sparse_mc = getattr(self, "_sparse_mc", None)
+        if sparse_mc is None:
+            sparse_mc = SparseMCExtractor(self.device)
+            self._sparse_mc = sparse_mc
+        return sparse_mc.extract_device(
+            self.grid, sdf_field, iso=float(iso), row_width=row_width)
 
     def _extract_sparse(self, sdf_field, iso):
         sparse_mc = getattr(self, "_sparse_mc", None)

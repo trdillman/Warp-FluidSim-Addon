@@ -21,6 +21,7 @@ TOGGLE_KEY = "L"
 _DRAW_HANDLE = None
 _KEYMAP_ITEMS: list = []
 _RENDERER = None
+_SURFACE_RENDERER = None
 _FAILURE: str | None = None
 bpy = sys.modules.get("bpy")
 
@@ -52,6 +53,8 @@ def is_draw_registered() -> bool:
 
 
 def _preview_wanted() -> bool:
+    if output_publication.latest_published_surface() is not None:
+        return True
     try:
         scenes = list(bpy.data.scenes)
     except (AttributeError, TypeError):
@@ -71,7 +74,7 @@ def _add_draw_handler():
 
 
 def _remove_draw_handler():
-    global _DRAW_HANDLE, _RENDERER
+    global _DRAW_HANDLE, _RENDERER, _SURFACE_RENDERER
     if _DRAW_HANDLE is not None:
         try:
             bpy.types.SpaceView3D.draw_handler_remove(_DRAW_HANDLE, "WINDOW")
@@ -86,6 +89,12 @@ def _remove_draw_handler():
         except Exception:  # noqa: BLE001 - teardown must not raise
             pass
         _RENDERER = None
+    if _SURFACE_RENDERER is not None:
+        try:
+            _SURFACE_RENDERER.free()
+        except Exception:  # noqa: BLE001 - teardown must not raise
+            pass
+        _SURFACE_RENDERER = None
 
 
 def sync_registration():
@@ -119,12 +128,29 @@ def _fail(exc):
 
 
 def _draw_frame(context):
-    global _RENDERER
+    global _RENDERER, _SURFACE_RENDERER
     scene = getattr(context, "scene", None)
     if scene is None:
         return
     fs = scene.fluidsim
+    region_data = getattr(context, "region_data", None)
+    if region_data is None:
+        return
     if not fs.liquid_preview_enabled:
+        if getattr(fs, "liquid_display_mode", "SURFACE") != "SURFACE":
+            return
+        surf_record = output_publication.latest_published_surface_for_scene(scene)
+        if surf_record is None:
+            return
+        from .surface_gpu_renderer import SurfaceGPURenderer
+
+        if _SURFACE_RENDERER is None:
+            _SURFACE_RENDERER = SurfaceGPURenderer()
+        _SURFACE_RENDERER.draw(
+            surf_record,
+            view_matrix=region_data.view_matrix,
+            projection_matrix=region_data.window_matrix,
+        )
         return
     record = output_publication.latest_published_points()
     if record is None:
@@ -132,9 +158,6 @@ def _draw_frame(context):
     pointer = getattr(scene, "as_pointer", None)
     if (record.scene_key is not None and callable(pointer)
             and record.scene_key != pointer()):
-        return
-    region_data = getattr(context, "region_data", None)
-    if region_data is None:
         return
     import gpu
 

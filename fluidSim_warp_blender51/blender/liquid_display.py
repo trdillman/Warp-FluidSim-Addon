@@ -19,8 +19,11 @@ def mode_changed(settings, context):
     _SYNCING = True
     try:
         settings.liquid_preview_enabled = settings.liquid_display_mode == "PREVIEW"
+        from . import output_publication
         from .liquid_preview import handler
         from .pending_settings import SceneUpdate, request_scene_update
+        if settings.liquid_display_mode != "SURFACE":
+            output_publication.clear_published_surface()
         handler.sync_registration()
         handler.tag_redraw()
         scene = getattr(settings, "id_data", None) or getattr(context, "scene", None)
@@ -63,7 +66,13 @@ def viewport_families(scene, surface_enabled):
 
 def _viewport_geometry(scene, surface_enabled, surface):
     """Final ordinary geometry, shared by visibility writes and UI readback."""
+    from . import output_publication as output
+
     show_surface, show_particles = viewport_families(scene, surface_enabled)
+    if show_surface and output.latest_published_surface_for_scene(scene) is not None:
+        # Live GPU shaded surface draws directly in POST_VIEW; hide the stale
+        # Blender Mesh datablock until Pause/Render materializes it.
+        return False, show_particles
     if show_surface and (surface is None or not len(
             getattr(getattr(surface, "data", None), "vertices", (1,)))):
         return False, True

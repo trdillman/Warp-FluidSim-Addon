@@ -1166,6 +1166,10 @@ class PublicationPayload:
     # ``sim.frame_output.DevicePoints``) used instead of a host readback when
     # nothing else needs the positions on the CPU.
     device_particles: object = None
+    # Live SURFACE playback only: an owned GPU-resident Marching Cubes triangle
+    # stream (``sim.surface_mc.DeviceSurfaceMesh``) drawn directly in POST_VIEW
+    # without CPU vertex/triangle readback or ``_swap_mesh``.
+    device_surface: object = None
 
 
 @dataclass(frozen=True)
@@ -1211,6 +1215,7 @@ class PublishedPoints:
 
 _PUBLISHED_FRAME_IDS = itertools.count(1)
 _LATEST_PUBLISHED_POINTS: PublishedPoints | None = None
+_LATEST_PUBLISHED_SURFACE = None
 _EMPTY_POINTS = np.zeros((0, 3), dtype=np.float32)
 _EMPTY_POINTS.flags.writeable = False
 
@@ -1283,6 +1288,69 @@ def _record_published_points(
 def latest_published_points() -> PublishedPoints | None:
     """Return the most recent published point record, or ``None``."""
     return _LATEST_PUBLISHED_POINTS
+
+
+def latest_published_surface():
+    """Return the most recent GPU surface mesh record, or ``None``."""
+    return _LATEST_PUBLISHED_SURFACE
+
+
+def latest_published_surface_for_scene(scene):
+    """Return the active GPU surface record if it belongs to ``scene``."""
+    record = _LATEST_PUBLISHED_SURFACE
+    if record is None or scene is None:
+        return None
+    pointer = getattr(scene, "as_pointer", None)
+    if record.scene_key is not None and callable(pointer):
+        if record.scene_key != int(pointer()):
+            return None
+    return record
+
+
+def clear_published_surface():
+    """Forget the GPU surface mesh record (pause, mode change, or unload)."""
+    global _LATEST_PUBLISHED_SURFACE
+    _LATEST_PUBLISHED_SURFACE = None
+
+
+def _record_published_surface(scene, payload):
+    """Publish or clear the zero-copy GPU surface mesh record outside POST_VIEW."""
+    global _LATEST_PUBLISHED_SURFACE
+    device_surface = getattr(payload, "device_surface", None)
+    if device_surface is None or getattr(device_surface, "n_corners", 0) <= 0:
+        if _LATEST_PUBLISHED_SURFACE is not None:
+            _LATEST_PUBLISHED_SURFACE = None
+            try:
+                from .liquid_preview import handler
+                handler.sync_registration()
+            except Exception:  # noqa: BLE001
+                pass
+        return None
+    from .liquid_preview import gpu_source, handler
+    from .liquid_preview.surface_gpu_renderer import PublishedSurfaceMesh
+
+    if gpu_source.backend_type() == "VULKAN":
+        if not gpu_source.stage_vulkan_points(device_surface):
+            _LATEST_PUBLISHED_SURFACE = None
+            return None
+    pointer = getattr(scene, "as_pointer", None)
+    fs = getattr(scene, "fluidsim", None)
+    absorb = getattr(fs, "liquid_preview_absorption", (0.25, 0.6, 0.75))
+    absorption = (float(absorb[0]), float(absorb[1]), float(absorb[2]))
+    _LATEST_PUBLISHED_SURFACE = PublishedSurfaceMesh(
+        frame_id=next(_PUBLISHED_FRAME_IDS),
+        scene_key=int(pointer()) if callable(pointer) else None,
+        device_mesh=device_surface,
+        n_verts=int(device_surface.n_verts),
+        n_tris=int(device_surface.n_tris),
+        n_corners=int(device_surface.n_corners),
+        absorption=absorption,
+    )
+    try:
+        handler.sync_registration()
+    except Exception:  # noqa: BLE001
+        pass
+    return _LATEST_PUBLISHED_SURFACE
 
 
 def persist_preview_points_for_save(scene):
@@ -1379,8 +1447,9 @@ def seed_published_points_from_saved_outputs(scene):
 
 def clear_published_points():
     """Forget the published record (outputs removed or add-on unloading)."""
-    global _LATEST_PUBLISHED_POINTS
+    global _LATEST_PUBLISHED_POINTS, _LATEST_PUBLISHED_SURFACE
     _LATEST_PUBLISHED_POINTS = None
+    _LATEST_PUBLISHED_SURFACE = None
 
 
 def _display_stride(fs):
@@ -1475,6 +1544,14 @@ def prepare_live_payload(scene, host, publish_surface=True, *, defer_hidden=Fals
     surface_deferred = bool(
         defer_hidden and not viewport_surface and fs.show_surface
         and getattr(ds, "surface_enabled", False))
+    device_surface = None
+    if (defer_hidden and publish_surface and viewport_surface
+            and not surface_deferred
+            and getattr(ds, "surface_enabled", False)
+            and str(getattr(fs, "surface_attribute_mode", "NONE")).upper() == "NONE"):
+        device_surface = _live_device_surface(solver)
+        if device_surface is not None:
+            surface_deferred = True
     if (publish_surface and not surface_deferred
             and (fs.show_surface or viewport_surface)
             and getattr(ds, "surface_enabled", False)):
@@ -1492,7 +1569,7 @@ def prepare_live_payload(scene, host, publish_surface=True, *, defer_hidden=Fals
         verts = np.zeros((0, 3), dtype=np.float32)
         tris = np.zeros((0, 3), dtype=np.int32)
         surface_attributes = {}
-    if viewport_surface and publish_surface and not len(verts):
+    if viewport_surface and publish_surface and not len(verts) and device_surface is None:
         viewport_particles = True
         if not len(positions):
             positions = host.positions_strided(step)
@@ -1544,7 +1621,26 @@ def prepare_live_payload(scene, host, publish_surface=True, *, defer_hidden=Fals
                                     (PARTICLES_NAME, particles_deferred))
             if held),
         device_particles=device_particles if not len(positions) else None,
+        device_surface=device_surface,
     )
+
+
+def _live_device_surface(solver):
+    """Extract GPU-resident surface mesh for zero-copy live playback, or ``None``."""
+    surface = getattr(solver, "surface", None)
+    device_mesh_fn = getattr(surface, "device_mesh", None)
+    if device_mesh_fn is None:
+        return None
+    from .liquid_preview import gpu_source
+    from .liquid_preview.surface_gpu_renderer import surface_gpu_playback_enabled
+
+    if not surface_gpu_playback_enabled():
+        return None
+    try:
+        return device_mesh_fn(row_width=gpu_source.ROW_WIDTH)
+    except Exception as exc:  # noqa: BLE001 - fall back to real Blender Mesh
+        gpu_source.disable(f"device surface extraction failed: {exc}")
+        return None
 
 
 def _preview_device_positions(host, step):
@@ -1978,6 +2074,7 @@ def publish_payload(scene, payload, *, preserve_preview_points=False):
     _record_published_points(
         scene, payload, preserve_preview_points=preserve_preview_points,
         particle_output=particle_output)
+    _record_published_surface(scene, payload)
     from .liquid_display import apply_viewport
     apply_viewport(scene)
     return _sync_render_inputs(scene)
