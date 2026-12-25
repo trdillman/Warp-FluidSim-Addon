@@ -1,6 +1,7 @@
 """CPU-only evidence rejection regressions: python -m unittest discover -s experimental/warp120."""
 import copy
 import unittest
+from c_scan import verified_dot_record
 
 from validation import (validate_instrumented_solver, validate_particle_snapshot,
                         validate_receipts, validate_playback, validate_result)
@@ -17,6 +18,32 @@ class EvidenceTests(unittest.TestCase):
 
     def test_clean(self):
         validate_receipts(self.cfg, 0, self.child, self.lease)
+
+    def test_both_dot_producers_satisfy_scan_evidence_contract(self):
+        cfg = dict(self.cfg, mode="hook", hook_name="c_scan", version="1.20")
+        dot = verified_dot_record({17.0, 17.001}, 17.0, 0.01, 5.0)
+        result = {"runs": [], "scan": [{"default_verified": True,
+                  "temp_storage_verified": True} for _ in range(7)],
+                  "dots": [{"array_inner": dict(dot), "tiled_dot": dict(dot)} for _ in range(3)]}
+        validate_result(cfg, result)
+        del result["dots"][0]["tiled_dot"]["verified"]
+        with self.assertRaisesRegex(RuntimeError, "incorrect/missing tiled dot"):
+            validate_result(cfg, result)
+
+    def test_dot_evidence_rejects_incorrect_or_nonfinite_values(self):
+        for values, exact, tolerance in ((set(), 1.0, 0.1), ({2.0}, 1.0, 0.1),
+                ({float("nan")}, 1.0, 0.1), ({float("inf")}, 1.0, 0.1),
+                ({1.0}, float("nan"), 0.1), ({1.0}, 1.0, float("inf")),
+                ({1.0}, 1.0, -0.1)):
+            with self.subTest(values=values, exact=exact, tolerance=tolerance):
+                with self.assertRaisesRegex(RuntimeError, "incorrect dot result"):
+                    verified_dot_record(values, exact, tolerance, 5.0)
+
+    def test_dot_evidence_rejects_invalid_timings(self):
+        for timing in (0.0, -1.0, float("nan"), float("inf")):
+            with self.subTest(timing=timing):
+                with self.assertRaisesRegex(RuntimeError, "invalid dot timing"):
+                    verified_dot_record({1.0}, 1.0, 0.1, timing)
 
     def test_instrumented_run_rejects_a_replaced_solver(self):
         solver = object()

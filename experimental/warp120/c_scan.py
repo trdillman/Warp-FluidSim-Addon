@@ -2,10 +2,22 @@
 
 Run by harness.py (mode "hook"); the simulation itself is not used beyond loading Warp.
 """
+import math
 import statistics
 import time
 
 from validation import require, positive
+
+
+def verified_dot_record(values, exact, tolerance, median_us):
+    """Publish the same checked evidence contract for both dot implementations."""
+    values = tuple(values)
+    require(values and math.isfinite(exact) and math.isfinite(tolerance)
+            and tolerance >= 0 and all(math.isfinite(v) and abs(v - exact) <= tolerance
+                                       for v in values), "incorrect dot result")
+    require(positive(median_us), "invalid dot timing")
+    return {"verified": True, "distinct_values": len(set(values)),
+            "value": values[0], "us": median_us}
 
 
 def run(ctx):
@@ -128,18 +140,18 @@ def run(ctx):
             out.fill_(float("nan"))
             wp.utils.array_inner(a, b, out=out)
             values.add(float(out.numpy()[0]))
-        row["array_inner"] = {"verified": verify_values(values), "distinct_values": len(values), "value": next(iter(values)),
-                              "us": measure(lambda: [wp.utils.array_inner(a, b, out=out)
-                                                     for _ in range(batch)], batch)}
+        row["array_inner"] = verified_dot_record(
+            values, exact, tol, measure(lambda: [wp.utils.array_inner(a, b, out=out)
+                                                for _ in range(batch)], batch))
         if TiledDot is not None:
             tiled = TiledDot(max_length=n, scalar_type=wp.float32, device=wp.get_device(device))
             values = set()
             for _ in range(30):
                 tiled.compute(a, b)
                 values.add(float(tiled.col(0).numpy().ravel()[0]))
-            row["tiled_dot"] = {"distinct_values": len(values), "value": next(iter(values)),
-                                "us": measure(lambda: [tiled.compute(a, b)
-                                                       for _ in range(batch)], batch)}
+            row["tiled_dot"] = verified_dot_record(
+                values, exact, tol, measure(lambda: [tiled.compute(a, b)
+                                                    for _ in range(batch)], batch))
             try:
                 with wp.ScopedCapture(device=device) as capture:
                     tiled.compute(a, b)
